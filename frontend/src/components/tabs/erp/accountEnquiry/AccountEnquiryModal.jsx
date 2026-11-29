@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ERP_TAB_COLORS as C, ERP_MODAL_INPUT_STYLE, ACCOUNT_SUMMARY_CHROME as AS } from '../erpTabPresentation'
 import { isPrimaryNavClick } from '../../../../utils/dashboardNavigation'
 import { resolveExposureDirection } from '../statementHelpers'
@@ -91,6 +91,70 @@ export default function AccountEnquiryModal({
   const statementMeta = accountEnquiryData?.statement?.meta || null
   const dateRangeRefetchTimerRef = useRef(null)
   const dateRangeInFlightKeyRef = useRef('')
+  const flatLookupAccounts = useMemo(
+    () => (filteredGroupedSummaryAccounts || []).flatMap((group) => group.accounts || []),
+    [filteredGroupedSummaryAccounts],
+  )
+  const [lookupHighlightIndex, setLookupHighlightIndex] = useState(0)
+  const lookupListRef = useRef(null)
+
+  useEffect(() => {
+    setLookupHighlightIndex(0)
+  }, [accountEnquiryCode, showEnquiryLookupMenu, flatLookupAccounts.length])
+
+  useEffect(() => {
+    if (!showEnquiryLookupMenu || lookupHighlightIndex < 0) return
+    const node = lookupListRef.current?.querySelector(`[data-modal-lookup-index="${lookupHighlightIndex}"]`)
+    node?.scrollIntoView?.({ block: 'nearest' })
+  }, [lookupHighlightIndex, showEnquiryLookupMenu])
+
+  const handleModalLookupKeyDown = (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      event.stopPropagation?.()
+      if (!showEnquiryLookupMenu) {
+        setShowEnquiryLookupMenu(true)
+        return
+      }
+      if (!flatLookupAccounts.length) return
+      setLookupHighlightIndex((prev) => (prev + 1) % flatLookupAccounts.length)
+      return
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      event.stopPropagation?.()
+      if (!showEnquiryLookupMenu) {
+        setShowEnquiryLookupMenu(true)
+        return
+      }
+      if (!flatLookupAccounts.length) return
+      setLookupHighlightIndex((prev) => (prev - 1 + flatLookupAccounts.length) % flatLookupAccounts.length)
+      return
+    }
+    if (event.key === 'Escape') {
+      if (showEnquiryLookupMenu) {
+        event.preventDefault()
+        event.stopPropagation?.()
+        setShowEnquiryLookupMenu(false)
+      }
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      if (showEnquiryLookupMenu && flatLookupAccounts.length > 0) {
+        const target = flatLookupAccounts[Math.min(lookupHighlightIndex, flatLookupAccounts.length - 1)]
+        if (target) {
+          setShowEnquiryLookupMenu(false)
+          setAccountEnquiryCode(target.accountCode)
+          setEnquiryStatus({ type: '', message: '' })
+          fetchAccountEnquiryByCode(target.accountCode)
+          return
+        }
+      }
+      setShowEnquiryLookupMenu(false)
+      fetchAccountEnquiryByCode(accountEnquiryCode)
+    }
+  }
 
   useEffect(() => {
     if (!open || !accountEnquiryData?.account?.accountCode || typeof refetchEnquiryForDateRange !== 'function') {
@@ -210,37 +274,47 @@ export default function AccountEnquiryModal({
                       onBlur={() => {
                         window.setTimeout(() => setShowEnquiryLookupMenu(false), 120)
                       }}
+                      onKeyDown={handleModalLookupKeyDown}
                       placeholder="Type account code or pick from dropdown"
                       autoComplete="off"
                       style={{ border: '1px solid #CBD5E0', padding: '0.6rem 0.8rem', fontSize: '0.95rem', width: '100%', borderRadius: '0.5rem', background: '#FFFFFF' }}
                     />
                     {showEnquiryLookupMenu && filteredGroupedSummaryAccounts.length > 0 && (
-                      <div style={{ position: 'absolute', top: 'calc(100% + 0.35rem)', left: 0, right: 0, zIndex: 5, border: `1px solid ${AS.lookupBorder}`, borderRadius: '0.6rem', background: '#FFFFFF', maxHeight: '260px', overflowY: 'auto', boxShadow: '0 10px 24px rgba(15, 23, 42, 0.12)' }}>
-                        {filteredGroupedSummaryAccounts.map((group) => (
-                          <div key={group.type}>
-                            <div style={{ position: 'sticky', top: 0, zIndex: 1, padding: '0.45rem 0.75rem', background: AS.lookupGroupBg, borderBottom: '1px solid #E5E7EB', color: AS.lookupGroupFg, fontSize: '0.76rem', fontWeight: '800', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                              {group.type}
+                      <div ref={lookupListRef} style={{ position: 'absolute', top: 'calc(100% + 0.35rem)', left: 0, right: 0, zIndex: 5, border: `1px solid ${AS.lookupBorder}`, borderRadius: '0.6rem', background: '#FFFFFF', maxHeight: '260px', overflowY: 'auto', boxShadow: '0 10px 24px rgba(15, 23, 42, 0.12)' }}>
+                        {(() => {
+                          let flatCursor = 0
+                          return filteredGroupedSummaryAccounts.map((group) => (
+                            <div key={group.type}>
+                              <div style={{ position: 'sticky', top: 0, zIndex: 1, padding: '0.45rem 0.75rem', background: AS.lookupGroupBg, borderBottom: '1px solid #E5E7EB', color: AS.lookupGroupFg, fontSize: '0.76rem', fontWeight: '800', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                                {group.type}
+                              </div>
+                              {group.accounts.map((account) => {
+                                const itemIndex = flatCursor++
+                                const isHighlighted = itemIndex === lookupHighlightIndex
+                                return (
+                                  <button
+                                    key={account._id}
+                                    type="button"
+                                    data-modal-lookup-index={itemIndex}
+                                    onMouseEnter={() => setLookupHighlightIndex(itemIndex)}
+                                    onMouseDown={(event) => {
+                                      event.preventDefault()
+                                      setShowEnquiryLookupMenu(false)
+                                      setAccountEnquiryCode(account.accountCode)
+                                      setEnquiryStatus({ type: '', message: '' })
+                                      fetchAccountEnquiryByCode(account.accountCode)
+                                    }}
+                                    style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.65rem 0.75rem', border: 'none', borderBottom: '1px solid #F3F4F6', background: isHighlighted ? 'var(--brand-soft, #FFF7ED)' : '#FFFFFF', color: C.ink, cursor: 'pointer', textAlign: 'left' }}
+                                  >
+                                    <span style={{ fontWeight: '800', minWidth: '56px', color: '#111827' }}>{account.accountCode}</span>
+                                    <span style={{ flex: 1, color: '#4B5563', fontSize: '0.86rem' }}>{account.accountName}</span>
+                                    <span style={{ color: '#6B7280', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{account.accountType}</span>
+                                  </button>
+                                )
+                              })}
                             </div>
-                            {group.accounts.map((account) => (
-                              <button
-                                key={account._id}
-                                type="button"
-                                onMouseDown={(event) => {
-                                  event.preventDefault()
-                                  setShowEnquiryLookupMenu(false)
-                                  setAccountEnquiryCode(account.accountCode)
-                                  setEnquiryStatus({ type: '', message: '' })
-                                  fetchAccountEnquiryByCode(account.accountCode)
-                                }}
-                                style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.65rem 0.75rem', border: 'none', borderBottom: '1px solid #F3F4F6', background: '#FFFFFF', color: C.ink, cursor: 'pointer', textAlign: 'left' }}
-                              >
-                                <span style={{ fontWeight: '800', minWidth: '56px', color: '#111827' }}>{account.accountCode}</span>
-                                <span style={{ flex: 1, color: '#4B5563', fontSize: '0.86rem' }}>{account.accountName}</span>
-                                <span style={{ color: '#6B7280', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{account.accountType}</span>
-                              </button>
-                            ))}
-                          </div>
-                        ))}
+                          ))
+                        })()}
                       </div>
                     )}
                   </div>

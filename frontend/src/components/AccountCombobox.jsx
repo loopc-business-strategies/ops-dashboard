@@ -175,6 +175,7 @@ const AccountCombobox = forwardRef(function AccountCombobox({
 
     if (e.key === 'ArrowDown') {
       e.preventDefault()
+      e.stopPropagation?.()
       if (!open) {
         setOpen(true)
         return
@@ -187,6 +188,7 @@ const AccountCombobox = forwardRef(function AccountCombobox({
 
     if (e.key === 'ArrowUp') {
       e.preventDefault()
+      e.stopPropagation?.()
       if (!open) {
         setOpen(true)
         return
@@ -200,6 +202,7 @@ const AccountCombobox = forwardRef(function AccountCombobox({
     if (e.key === 'Escape') {
       if (open) {
         e.preventDefault()
+        e.stopPropagation?.()
         setOpen(false)
       }
       return

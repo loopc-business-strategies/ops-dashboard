@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ERPEnquiryTabContainer } from '../ERPTabContainers'
 import { ERP_EMPTY_CARD_STYLE, ACCOUNT_SUMMARY_CHROME as AS } from '../erpTabPresentation'
 import { isPrimaryNavClick } from '../../../../utils/dashboardNavigation'
@@ -24,6 +25,45 @@ export default function ERPEnquiryTab({
   buildAccountEnquiryHref,
   persistEnquiry = false,
 }) {
+  const flatAccounts = useMemo(
+    () => (filteredGroupedSummaryAccounts || []).flatMap((group) => group.accounts || []),
+    [filteredGroupedSummaryAccounts],
+  )
+  const [highlightIndex, setHighlightIndex] = useState(0)
+  const listRef = useRef(null)
+
+  useEffect(() => {
+    setHighlightIndex(0)
+  }, [accountEnquiryCode, flatAccounts.length])
+
+  useEffect(() => {
+    if (highlightIndex < 0) return
+    const node = listRef.current?.querySelector(`[data-lookup-index="${highlightIndex}"]`)
+    node?.scrollIntoView?.({ block: 'nearest' })
+  }, [highlightIndex])
+
+  const handleLookupKeyDown = (event) => {
+    if (!flatAccounts.length) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setHighlightIndex((prev) => (prev + 1) % flatAccounts.length)
+      return
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setHighlightIndex((prev) => (prev - 1 + flatAccounts.length) % flatAccounts.length)
+      return
+    }
+    if (event.key === 'Enter') {
+      const target = flatAccounts[Math.min(highlightIndex, flatAccounts.length - 1)]
+      if (!target) return
+      event.preventDefault()
+      setAccountEnquiryCode(target.accountCode)
+      setEnquiryStatus({ type: '', message: '' })
+      fetchAccountEnquiryByCode(target.accountCode, { openModal: true })
+    }
+  }
+
   return (
     <ERPEnquiryTabContainer activeTab={activeTab} persist={persistEnquiry}>
       <div>
@@ -54,39 +94,49 @@ export default function ERPEnquiryTab({
                           setAccountEnquiryCode(e.target.value)
                           setEnquiryStatus({ type: '', message: '' })
                         }}
+                        onKeyDown={handleLookupKeyDown}
                         style={{ display: 'block', width: '100%', padding: '0.7rem 0.8rem', marginBottom: '0.75rem', background: '#FFFFFF', border: `1px solid ${AS.inputBorder}`, color: C.ink, borderRadius: '0.5rem' }}
                       />
                       {filteredGroupedSummaryAccounts.length > 0 && (
-                        <div style={{ marginTop: '-0.35rem', marginBottom: '0.75rem', border: `1px solid ${AS.lookupBorder}`, borderRadius: '0.6rem', background: '#FFFFFF', maxHeight: '300px', overflowY: 'auto', boxShadow: '0 10px 24px rgba(15, 23, 42, 0.08)' }}>
-                          {filteredGroupedSummaryAccounts.map((group) => (
-                            <div key={group.type}>
-                              <div style={{ position: 'sticky', top: 0, zIndex: 1, padding: '0.45rem 0.75rem', background: AS.lookupGroupBg, borderBottom: '1px solid #E5E7EB', color: AS.lookupGroupFg, fontSize: '0.76rem', fontWeight: '800', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                                {group.type}
+                        <div ref={listRef} style={{ marginTop: '-0.35rem', marginBottom: '0.75rem', border: `1px solid ${AS.lookupBorder}`, borderRadius: '0.6rem', background: '#FFFFFF', maxHeight: '300px', overflowY: 'auto', boxShadow: '0 10px 24px rgba(15, 23, 42, 0.08)' }}>
+                          {(() => {
+                            let flatCursor = 0
+                            return filteredGroupedSummaryAccounts.map((group) => (
+                              <div key={group.type}>
+                                <div style={{ position: 'sticky', top: 0, zIndex: 1, padding: '0.45rem 0.75rem', background: AS.lookupGroupBg, borderBottom: '1px solid #E5E7EB', color: AS.lookupGroupFg, fontSize: '0.76rem', fontWeight: '800', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                                  {group.type}
+                                </div>
+                                {group.accounts.map((account) => {
+                                  const itemIndex = flatCursor++
+                                  const isHighlighted = itemIndex === highlightIndex
+                                  return (
+                                    <a
+                                      key={account._id}
+                                      data-lookup-index={itemIndex}
+                                      href={buildAccountEnquiryHref?.(account.accountCode) || '#'}
+                                      onMouseEnter={() => setHighlightIndex(itemIndex)}
+                                      onMouseDown={(event) => {
+                                        if (!isPrimaryNavClick(event)) return
+                                        event.preventDefault()
+                                        setAccountEnquiryCode(account.accountCode)
+                                        setEnquiryStatus({ type: '', message: '' })
+                                        fetchAccountEnquiryByCode(account.accountCode, { openModal: true })
+                                      }}
+                                      onClick={(event) => {
+                                        if (!isPrimaryNavClick(event)) return
+                                        event.preventDefault()
+                                      }}
+                                      style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.65rem 0.75rem', border: 'none', borderBottom: '1px solid #F3F4F6', background: isHighlighted ? 'var(--brand-soft, #FFF7ED)' : '#FFFFFF', color: C.ink, cursor: 'pointer', textAlign: 'left', textDecoration: 'none' }}
+                                    >
+                                      <span style={{ fontWeight: '800', minWidth: '56px', color: '#111827' }}>{account.accountCode}</span>
+                                      <span style={{ flex: 1, color: '#4B5563', fontSize: '0.86rem' }}>{account.accountName}</span>
+                                      <span style={{ color: '#6B7280', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{account.accountType}</span>
+                                    </a>
+                                  )
+                                })}
                               </div>
-                              {group.accounts.map((account) => (
-                                <a
-                                  key={account._id}
-                                  href={buildAccountEnquiryHref?.(account.accountCode) || '#'}
-                                  onMouseDown={(event) => {
-                                    if (!isPrimaryNavClick(event)) return
-                                    event.preventDefault()
-                                    setAccountEnquiryCode(account.accountCode)
-                                    setEnquiryStatus({ type: '', message: '' })
-                                    fetchAccountEnquiryByCode(account.accountCode, { openModal: true })
-                                  }}
-                                  onClick={(event) => {
-                                    if (!isPrimaryNavClick(event)) return
-                                    event.preventDefault()
-                                  }}
-                                  style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.65rem 0.75rem', border: 'none', borderBottom: '1px solid #F3F4F6', background: '#FFFFFF', color: C.ink, cursor: 'pointer', textAlign: 'left', textDecoration: 'none' }}
-                                >
-                                  <span style={{ fontWeight: '800', minWidth: '56px', color: '#111827' }}>{account.accountCode}</span>
-                                  <span style={{ flex: 1, color: '#4B5563', fontSize: '0.86rem' }}>{account.accountName}</span>
-                                  <span style={{ color: '#6B7280', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{account.accountType}</span>
-                                </a>
-                              ))}
-                            </div>
-                          ))}
+                            ))
+                          })()}
                         </div>
                       )}
                       <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
