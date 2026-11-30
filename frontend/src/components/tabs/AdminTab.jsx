@@ -574,6 +574,7 @@ function UsersTab({ users, token, onRefresh, onOpenPermissions }) {
   }
 
   const handleRevokeQr = async (userId) => {
+    if (!window.confirm('Revoke this QR badge? The employee will not be able to sign in with it until you generate a new one.')) return
     try {
       const data = await authAPI.revokeFloorQr(token, userId)
       if (!data?.success) {
