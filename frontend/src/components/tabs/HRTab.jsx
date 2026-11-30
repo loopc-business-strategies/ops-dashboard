@@ -487,14 +487,23 @@ function EmployeeForm({
                     {t('hrReactivateEmployee')}
                   </button>
                 )}
-                {duplicateEmployee && typeof onOpenExisting === 'function' && (
-                  <button
-                    type="button"
-                    className="mt-2 text-sm font-semibold text-orange-700 underline underline-offset-2 hover:text-orange-800"
-                    onClick={() => onOpenExisting(duplicateEmployee)}
-                  >
-                    {t('hrOpenExistingEmployee')}
-                  </button>
+                {duplicateEmployee && (
+                  <div className="mt-2 space-y-1">
+                    {duplicateEmployee.joiningDate && (
+                      <p className="text-xs text-red-700/90">
+                        {interpolate(t('hrDuplicateJoiningDateNote'), { date: toDateInput(duplicateEmployee.joiningDate) })}
+                      </p>
+                    )}
+                    {typeof onOpenExisting === 'function' && (
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-orange-700 underline underline-offset-2 hover:text-orange-800"
+                        onClick={() => onOpenExisting(duplicateEmployee)}
+                      >
+                        {t('hrOpenExistingEmployee')}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -878,6 +887,7 @@ function EmployeeList({ token, company }) {
   const [excelBusy, setExcelBusy] = useState(false)
   const [rebateBusyId, setRebateBusyId] = useState(null)
   const [tableSort, setTableSort] = useState(DEFAULT_TABLE_SORT)
+  const [showUpcoming, setShowUpcoming] = useState(false)
   const structured = isStructuredPayrollEnabled(company)
 
   const yearOptions = useMemo(() => {
@@ -1050,13 +1060,51 @@ function EmployeeList({ token, company }) {
     }
   }), [payrollEmployees, monthMeta, filterYear, filterMonth])
 
+  const upcomingRows = useMemo(() => {
+    if (!payrollAsOf) return []
+    return employees
+      .filter((emp) => {
+        const joinKey = toDateInput(emp?.joiningDate)
+        return Boolean(joinKey && joinKey > payrollAsOf)
+      })
+      .map((emp) => {
+        const collection = resolveRebateCollection(emp, filterYear, filterMonth)
+        return {
+          id: emp._id,
+          emp,
+          upcoming: true,
+          name: emp.name || '',
+          idNumber: emp.idNumber || '',
+          employeeCode: emp.employeeCode || '',
+          phoneNumber: emp.phoneNumber || '',
+          joiningDate: toDateInput(emp.joiningDate),
+          workedDays: 0,
+          salaryAgreed: emp.salaryAgreed,
+          salaryCardNumber: emp.salaryCardNumber || '',
+          rebate: emp.rebate,
+          rebateAccumulated: null,
+          rebateCollected: collection.collected,
+          rebateCollectedAmount: collection.collected ? collection.amount : null,
+          rebateCollectedAt: collection.collectedAt,
+          accumulated: null,
+          personalTax: null,
+          socialTax: null,
+          netPayable: null,
+        }
+      })
+  }, [employees, payrollAsOf, filterYear, filterMonth])
+
   const filteredPayrollRows = useMemo(() => {
-    // Align with month-stats MTD clip: only show employees who have joined by the counted-through date.
+    // Align with month-stats MTD clip: only show employees who have joined by the counted-through date,
+    // unless the user enables "Show upcoming" or searches directly.
     const asOf = monthAsOfDate(filterYear, filterMonth, monthMeta.to)
     const q = searchQuery.trim().toLowerCase()
-    let rows = payrollRows.filter((row) => {
+    const baseRows = payrollRows.filter((row) => {
       const joinKey = toDateInput(row.emp?.joiningDate)
-      if (joinKey && joinKey > asOf) return false
+      return !(joinKey && joinKey > asOf)
+    })
+    const pool = (showUpcoming || q) ? [...baseRows, ...upcomingRows] : baseRows
+    let rows = pool.filter((row) => {
       if (!q) return true
       const name = String(row.name || '').toLowerCase()
       const idNumber = String(row.idNumber || '').toLowerCase()
@@ -1067,10 +1115,10 @@ function EmployeeList({ token, company }) {
     })
     rows = [...rows].sort((a, b) => comparePayrollRows(a, b, tableSort.key, tableSort.dir))
     return rows
-  }, [payrollRows, searchQuery, filterYear, filterMonth, tableSort, monthMeta.to])
+  }, [payrollRows, upcomingRows, showUpcoming, searchQuery, filterYear, filterMonth, tableSort, monthMeta.to])
 
   const payrollTotals = useMemo(
-    () => sumPayrollTotals(filteredPayrollRows),
+    () => sumPayrollTotals(filteredPayrollRows.filter((row) => !row.upcoming)),
     [filteredPayrollRows],
   )
 
@@ -1392,6 +1440,28 @@ function EmployeeList({ token, company }) {
         </div>
       )}
 
+      {!loading && upcomingRows.length > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 text-sm text-sky-900"
+          style={{ padding: '0.75rem 0.875rem' }}
+        >
+          <span>
+            {interpolate(t('hrUpcomingEmployeesBanner'), {
+              count: upcomingRows.length,
+              date: payrollAsOf,
+            })}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowUpcoming((v) => !v)}
+            className="rounded-lg border border-sky-300 bg-white px-3 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+          >
+            {showUpcoming ? t('hrHideUpcoming') : interpolate(t('hrShowUpcoming'), { count: upcomingRows.length })}
+          </button>
+        </div>
+      )}
+
       {!loading && payrollTotals.pendingRebateCount > 0 && (
         <div
           role="status"
@@ -1509,7 +1579,14 @@ function EmployeeList({ token, company }) {
                       className="border-b border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-orange-50/40"
                     >
                       <td className="truncate align-middle text-sm font-semibold text-slate-900" style={CELL_PAD} title={emp.name}>
-                        {emp.name}
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="truncate">{emp.name}</span>
+                          {row.upcoming && (
+                            <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
+                              {t('hrUpcomingBadge')}
+                            </span>
+                          )}
+                        </span>
                       </td>
                       <td className={`${TD} truncate`} style={CELL_PAD} title={emp.idNumber || ''}>{emp.idNumber || '—'}</td>
                       <td className={`${TD} truncate`} style={CELL_PAD} title={emp.employeeCode || ''}>{emp.employeeCode || '—'}</td>
