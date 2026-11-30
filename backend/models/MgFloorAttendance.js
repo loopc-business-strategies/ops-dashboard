@@ -9,7 +9,7 @@ const mgFloorAttendanceSchema = new mongoose.Schema(
     employeeCode: { type: String, trim: true, default: '' },
     productionRole: { type: String, trim: true, default: '' },
     floorDepartment: { type: String, trim: true, default: '' },
-    loginMethod: { type: String, enum: ['password', 'pin', 'biometric', ''], default: '' },
+    loginMethod: { type: String, enum: ['password', 'pin', 'biometric', 'qr', ''], default: '' },
     deviceLabel: { type: String, trim: true, maxlength: 120, default: '' },
     loginAt: { type: Date, required: true, default: Date.now },
     logoutAt: { type: Date, default: null },

@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native'
+import { CameraView, useCameraPermissions } from 'expo-camera'
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { useAuth, type FloorSession } from '@/src/context/AuthContext'
 import { toApiError } from '@/src/api/errors'
@@ -24,7 +26,7 @@ import {
 } from '@/src/auth/quickLogin'
 import { buttonShadow, tabletDashboard as td } from '@/src/theme'
 
-type Mode = 'password' | 'done'
+type Mode = 'qr' | 'password' | 'done'
 
 type Props = {
   visible: boolean
@@ -34,12 +36,13 @@ type Props = {
 /** Space the login button (plus sheet and backdrop padding) takes below the scrolling fields. */
 const FOOTER_HEIGHT = 120
 
-/** Employees join the tablet with Employee ID + password, or fingerprint / Face ID once turned on. */
+/** Employees join the tablet by scanning their QR badge, or with Employee ID + password / biometric. */
 export function EmployeeLoginModal({ visible, onClose }: Props) {
-  const { login } = useAuth()
-  const [mode, setMode] = useState<Mode>('password')
+  const { login, loginWithQr } = useAuth()
+  const [mode, setMode] = useState<Mode>('qr')
   const [employee, setEmployee] = useState('')
   const [password, setPassword] = useState('')
+  const [qrInput, setQrInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -47,18 +50,23 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
   const [bioReady, setBioReady] = useState(false)
   const [joined, setJoined] = useState<FloorSession | null>(null)
   const [canEnrollBio, setCanEnrollBio] = useState(false)
+  const [cameraPerm, requestCameraPerm] = useCameraPermissions()
+  /** Prevents duplicate scans while a QR login request is in flight. */
+  const qrLockRef = useRef(false)
   /** The login just used, kept only while this popup is open so the employee can save it for fingerprint. */
   const lastCred = useRef<QuickLoginCredential | null>(null)
 
   const reset = () => {
-    setMode('password')
+    setMode('qr')
     setEmployee('')
     setPassword('')
+    setQrInput('')
     setError(null)
     setNotice(null)
     setJoined(null)
     setCanEnrollBio(false)
     setBusy(false)
+    qrLockRef.current = false
     lastCred.current = null
   }
 
@@ -101,6 +109,25 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
     } finally {
       setBusy(false)
     }
+  }
+
+  const submitQr = (rawCode?: string) =>
+    run(async () => {
+      const token = String(rawCode ?? qrInput).trim()
+      if (!token) throw new Error('Scan or enter an employee QR badge.')
+      await loginWithQr(token)
+      dismiss()
+    })
+
+  const handleBarcodeScanned = ({ data }: { data: string }) => {
+    const token = String(data || '').trim()
+    if (!token || busy || qrLockRef.current) return
+    qrLockRef.current = true
+    submitQr(token).finally(() => {
+      setTimeout(() => {
+        qrLockRef.current = false
+      }, 1500)
+    })
   }
 
   const submitPassword = () =>
@@ -172,6 +199,81 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
             bottomOffset={FOOTER_HEIGHT}
             contentContainerStyle={styles.content}
           >
+            {mode !== 'done' ? (
+              <View style={styles.modeTabs}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setError(null)
+                    setMode('qr')
+                  }}
+                  style={[styles.modeTab, mode === 'qr' && styles.modeTabActive]}
+                >
+                  <Text style={[styles.modeTabText, mode === 'qr' && styles.modeTabTextActive]}>Scan QR Badge</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setError(null)
+                    setMode('password')
+                  }}
+                  style={[styles.modeTab, mode === 'password' && styles.modeTabActive]}
+                >
+                  <Text style={[styles.modeTabText, mode === 'password' && styles.modeTabTextActive]}>ID & Password</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {mode === 'qr' ? (
+              <View style={styles.section}>
+                {Platform.OS !== 'web' ? (
+                  cameraPerm?.granted ? (
+                    <View style={styles.cameraWrap}>
+                      <CameraView
+                        style={styles.camera}
+                        facing="front"
+                        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                        onBarcodeScanned={busy ? undefined : handleBarcodeScanned}
+                      />
+                      <View style={styles.cameraOverlay} pointerEvents="none">
+                        <View style={styles.scanFrame} />
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => requestCameraPerm()}
+                      style={styles.offer}
+                    >
+                      <Text style={styles.offerTitle}>Allow camera to scan QR badges</Text>
+                      <Text style={styles.offerBody}>
+                        Tap here to grant camera permission so employees can hold their QR badge in front of the tablet.
+                      </Text>
+                    </Pressable>
+                  )
+                ) : null}
+
+                <Text style={styles.or}>
+                  {Platform.OS === 'web'
+                    ? 'Scan with a USB QR scanner or paste the QR code'
+                    : 'Or scan with a USB/Bluetooth QR scanner'}
+                </Text>
+                <TextInput
+                  accessibilityLabel="QR badge code"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={[styles.input, { marginTop: 8 }]}
+                  value={qrInput}
+                  onChangeText={setQrInput}
+                  placeholder="mgqr_..."
+                  placeholderTextColor={td.textMuted}
+                  editable={!busy}
+                  returnKeyType="go"
+                  onSubmitEditing={() => submitQr()}
+                />
+              </View>
+            ) : null}
+
             {mode === 'password' && quick.length ? (
               <View style={styles.section}>
                 <Text style={styles.label}>Fingerprint / Face ID</Text>
@@ -249,6 +351,19 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
           {mode === 'done' ? (
             <Pressable accessibilityRole="button" onPress={dismiss} style={[styles.primary, buttonShadow]}>
               <Text style={styles.primaryText}>DONE</Text>
+            </Pressable>
+          ) : mode === 'qr' ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy || !qrInput.trim()}
+              onPress={() => submitQr()}
+              style={({ pressed }) => [
+                styles.primary,
+                buttonShadow,
+                { opacity: busy || !qrInput.trim() ? 0.55 : pressed ? 0.85 : 1 },
+              ]}
+            >
+              {busy ? <ActivityIndicator color={td.white} /> : <Text style={styles.primaryText}>SIGN IN WITH QR</Text>}
             </Pressable>
           ) : (
             <Pressable
@@ -340,4 +455,58 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   primaryText: { color: td.white, fontWeight: '800', fontSize: 17, letterSpacing: 0.4 },
+  modeTabs: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  modeTab: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: td.radius,
+    borderWidth: 1,
+    borderColor: td.borderLight,
+    backgroundColor: td.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeTabActive: {
+    borderColor: td.orange,
+    backgroundColor: td.cream,
+  },
+  modeTabText: {
+    color: td.textMuted,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  modeTabTextActive: {
+    color: td.orange,
+  },
+  cameraWrap: {
+    height: 220,
+    borderRadius: td.radius,
+    overflow: 'hidden',
+    backgroundColor: '#111',
+    position: 'relative',
+  },
+  camera: {
+    flex: 1,
+  },
+  cameraOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanFrame: {
+    width: 156,
+    height: 156,
+    borderRadius: 14,
+    borderWidth: 3,
+    borderColor: td.orange,
+    backgroundColor: 'transparent',
+  },
 })

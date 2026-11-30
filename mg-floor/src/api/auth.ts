@@ -17,7 +17,7 @@ export type LoginResponse = {
   message?: string
 }
 
-export type LoginMethod = 'password' | 'biometric'
+export type LoginMethod = 'password' | 'biometric' | 'qr'
 
 function checkLoginResponse(data: LoginResponse) {
   if (!data.token) throw new Error(data.message || 'Login failed — no token')
@@ -33,6 +33,15 @@ export async function login(name: string, password: string) {
     method: 'POST',
     token: null,
     body: { name, password, company: MG_TENANT },
+  })
+  return checkLoginResponse(data)
+}
+
+export async function loginWithQr(qrToken: string) {
+  const data = await apiRequest<LoginResponse>('/api/auth/qr-login', {
+    method: 'POST',
+    token: null,
+    body: { qrToken: qrToken.trim(), company: MG_TENANT },
   })
   return checkLoginResponse(data)
 }

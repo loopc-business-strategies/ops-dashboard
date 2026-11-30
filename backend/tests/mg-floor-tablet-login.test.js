@@ -223,4 +223,64 @@ describe('tablet attendance', () => {
       .set(bearer(fm))
     expect(bad.status).toBe(400)
   })
+
+  test('admin creates employee, generates QR badge, employee signs in with QR, regenerate & revoke work', async () => {
+    const admin = await createTenantUser('mg', { role: 'super_admin', floorDepartment: '' })
+    const headers = { Host: HOST, 'x-tenant': 'mg', ...bearer(admin) }
+
+    const created = await request(app).post('/api/auth/users').set(headers).send({
+      name: 'Melting Op 1',
+      password: 'password123',
+      role: 'department_user',
+      department: 'production',
+      floorDepartment: 'melting',
+      employeeCode: 'EMP-001',
+    })
+    expect(created.status).toBe(201)
+    const empId = created.body.user.id || created.body.user._id
+
+    const qrRes = await request(app).post(`/api/auth/users/${empId}/floor-qr`).set(headers)
+    expect(qrRes.status).toBe(200)
+    expect(qrRes.body.qrToken).toMatch(/^mgqr_[a-f0-9]{48}$/)
+    expect(qrRes.body.qrDataUrl).toMatch(/^data:image\/png;base64,/)
+    expect(JSON.stringify(qrRes.body)).not.toMatch(/floorQrTokenHash/)
+
+    const qrLogin = await floorClient(request(app).post('/api/auth/qr-login')).send({
+      qrToken: qrRes.body.qrToken,
+      company: 'mg',
+    })
+    expect(qrLogin.status).toBe(200)
+    expect(typeof qrLogin.body.token).toBe('string')
+    expect(qrLogin.body.user.name).toBe('Melting Op 1')
+
+    const att = await floorClient(request(app).post('/api/mg-floor/attendance/login'))
+      .set({ Authorization: `Bearer ${qrLogin.body.token}` })
+      .send({ loginMethod: 'qr' })
+    expect(att.status).toBe(201)
+
+    const qrRes2 = await request(app).post(`/api/auth/users/${empId}/floor-qr`).set(headers)
+    expect(qrRes2.status).toBe(200)
+    expect(qrRes2.body.qrToken).not.toBe(qrRes.body.qrToken)
+
+    const oldLogin = await floorClient(request(app).post('/api/auth/qr-login')).send({
+      qrToken: qrRes.body.qrToken,
+      company: 'mg',
+    })
+    expect(oldLogin.status).toBe(401)
+
+    const newLogin = await floorClient(request(app).post('/api/auth/qr-login')).send({
+      qrToken: qrRes2.body.qrToken,
+      company: 'mg',
+    })
+    expect(newLogin.status).toBe(200)
+
+    const revoke = await request(app).delete(`/api/auth/users/${empId}/floor-qr`).set(headers)
+    expect(revoke.status).toBe(200)
+
+    const afterRevoke = await floorClient(request(app).post('/api/auth/qr-login')).send({
+      qrToken: qrRes2.body.qrToken,
+      company: 'mg',
+    })
+    expect(afterRevoke.status).toBe(401)
+  })
 })

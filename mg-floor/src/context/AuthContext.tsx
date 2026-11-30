@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   fetchMe,
   login as apiLogin,
+  loginWithQr as apiLoginWithQr,
   recordAttendanceLogin,
   recordAttendanceLogout,
   type LoginMethod,
@@ -58,6 +59,7 @@ type AuthState = {
   /** Employees who logged out of this tablet today. */
   loggedOut: LoggedOutEntry[]
   login: (name: string, password: string, opts?: LoginOptions) => Promise<FloorSession>
+  loginWithQr: (qrToken: string, opts?: LoginOptions) => Promise<FloorSession>
   logoutUser: (userId: string) => Promise<void>
   /** Logs out every employee on this tablet. */
   logout: () => Promise<void>
@@ -198,6 +200,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [addSession],
   )
 
+  const loginWithQr = useCallback(
+    async (qrToken: string, opts?: LoginOptions) => addSession(await apiLoginWithQr(qrToken), 'qr', opts),
+    [addSession],
+  )
+
   const logoutUser = useCallback(
     async (userId: string) => {
       const session = sessionsRef.current.find((s) => s.user.id === userId)
@@ -316,12 +323,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sessions,
       loggedOut,
       login,
+      loginWithQr,
       logoutUser,
       logout,
       refresh,
       retryHydrate,
     }),
-    [loading, primary, hydrateError, sessions, loggedOut, login, logoutUser, logout, refresh, retryHydrate],
+    [loading, primary, hydrateError, sessions, loggedOut, login, loginWithQr, logoutUser, logout, refresh, retryHydrate],
   )
 
   return React.createElement(AuthContext.Provider, { value }, children)

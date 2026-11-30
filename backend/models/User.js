@@ -142,6 +142,17 @@ const userSchema = new mongoose.Schema(
       default: '',
     },
 
+    floorQrTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    floorQrIssuedAt: {
+      type: Date,
+      default: null,
+    },
+
     notes: {
       type: String,
       trim: true,
@@ -247,6 +258,7 @@ userSchema.index({ name: 1 })
 userSchema.index({ role: 1 })
 userSchema.index({ isActive: 1 })
 userSchema.index({ isDeleted: 1 })
+userSchema.index({ floorQrTokenHash: 1 }, { unique: true, sparse: true })
 
 // -----------------------------------------------
 // BEFORE SAVING: Hash the password automatically

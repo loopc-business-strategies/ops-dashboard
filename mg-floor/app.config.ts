@@ -46,8 +46,7 @@ const config = {
   android: {
     package: 'com.loopc.mgfloor',
     versionCode: 13,
-    permissions: ['INTERNET', 'USE_BIOMETRIC', 'USE_FINGERPRINT'],
-    blockedPermissions: ['android.permission.CAMERA'],
+    permissions: ['INTERNET', 'CAMERA', 'USE_BIOMETRIC', 'USE_FINGERPRINT'],
     usesCleartextTraffic,
     adaptiveIcon: {
       foregroundImage: './assets/images/android-icon-foreground.png',
@@ -65,6 +64,12 @@ const config = {
       'expo-local-authentication',
       {
         faceIDPermission: 'Allow MG Floor to use Face ID for employee sign-in.',
+      },
+    ],
+    [
+      'expo-camera',
+      {
+        cameraPermission: 'Allow MG Floor to use the camera to scan employee QR badges.',
       },
     ],
     './plugins/withReleaseSigning',

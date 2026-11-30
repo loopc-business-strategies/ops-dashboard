@@ -554,6 +554,46 @@ function UsersTab({ users, token, onRefresh, onOpenPermissions }) {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState('all')
   const [deptFilter, setDeptFilter] = useState('all')
+  const [qrBadge, setQrBadge] = useState(null)
+  const [qrLoadingId, setQrLoadingId] = useState(null)
+
+  const handleGenerateQr = async (u) => {
+    setQrLoadingId(u._id)
+    try {
+      const res = await fetch(`${API}/api/auth/users/${u._id}/floor-qr`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await res.json()
+      if (!data.success) {
+        notify(data.message || 'Failed to generate QR badge.')
+        return
+      }
+      setQrBadge(data)
+    } catch {
+      notify('Failed to generate QR badge.')
+    } finally {
+      setQrLoadingId(null)
+    }
+  }
+
+  const handleRevokeQr = async (userId) => {
+    try {
+      const res = await fetch(`${API}/api/auth/users/${userId}/floor-qr`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await res.json()
+      if (!data.success) {
+        notify(data.message || 'Failed to revoke QR badge.')
+        return
+      }
+      setQrBadge(null)
+      notify('Floor QR badge revoked.')
+    } catch {
+      notify('Failed to revoke QR badge.')
+    }
+  }
 
   const notify = (msg) => {
     setToast(msg)
@@ -696,6 +736,9 @@ function UsersTab({ users, token, onRefresh, onOpenPermissions }) {
                       ) : (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
                           <button type="button" onClick={() => setEditUser(u)} className="btn btn-outline btn-sm">Edit</button>
+                          <button type="button" onClick={() => handleGenerateQr(u)} disabled={qrLoadingId === u._id} className="btn btn-outline btn-sm">
+                            {qrLoadingId === u._id ? 'QR…' : 'QR Badge'}
+                          </button>
                           <button type="button" onClick={() => onOpenPermissions(u._id)} className="btn btn-outline btn-sm">Permissions</button>
                           <button type="button" onClick={() => handleToggle(u)} className="btn btn-ghost btn-sm">{u.isActive ? 'Deactivate' : 'Activate'}</button>
                           <button type="button" onClick={() => handleDelete(u)} className="btn btn-danger btn-sm">Delete</button>
@@ -718,6 +761,61 @@ function UsersTab({ users, token, onRefresh, onOpenPermissions }) {
           </div>
         </div>
       </div>
+
+      {qrBadge && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)', zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+          <div style={{ background: '#fff', borderRadius: 14, width: '100%', maxWidth: 400, padding: '1.25rem', boxShadow: '0 20px 50px rgba(0,0,0,0.2)', textAlign: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: ADMIN.ink }}>MG Floor QR Badge</h3>
+              <button type="button" onClick={() => setQrBadge(null)} style={{ border: 'none', background: 'transparent', fontSize: '1.1rem', cursor: 'pointer', color: ADMIN.inkSoft }}>✕</button>
+            </div>
+            <div style={{ fontWeight: 700, fontSize: '1rem', color: ADMIN.ink }}>{qrBadge.user?.name}</div>
+            <div style={{ fontSize: '0.82rem', color: ADMIN.inkSoft, marginBottom: '0.75rem' }}>
+              {[qrBadge.user?.employeeCode, qrBadge.user?.floorDepartment].filter(Boolean).join(' · ') || 'Floor Employee'}
+            </div>
+            <img
+              src={qrBadge.qrDataUrl}
+              alt={`QR badge for ${qrBadge.user?.name}`}
+              style={{ width: 240, height: 240, borderRadius: 10, border: `1px solid ${ADMIN.border}`, padding: 8, background: '#fff' }}
+            />
+            <div style={{ fontSize: '0.75rem', color: ADMIN.inkSoft, marginTop: '0.6rem' }}>
+              Print or laminate this QR badge. Regenerating invalidates any previous badge.
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', marginTop: '1rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  const w = window.open('', '_blank', 'width=420,height=520')
+                  if (!w) return
+                  w.document.write(`<!doctype html><html><body style="font-family:sans-serif;text-align:center;padding:24px;">
+                    <h2 style="margin:0 0 4px;">${String(qrBadge.user?.name || '')}</h2>
+                    <div style="color:#555;margin-bottom:16px;">${[qrBadge.user?.employeeCode, qrBadge.user?.floorDepartment].filter(Boolean).join(' · ')}</div>
+                    <img src="${qrBadge.qrDataUrl}" style="width:260px;height:260px;" />
+                    <script>window.onload=()=>window.print()</script>
+                  </body></html>`)
+                  w.document.close()
+                }}
+              >
+                Print Badge
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  navigator.clipboard?.writeText(qrBadge.qrToken || '')
+                  notify('QR token copied.')
+                }}
+              >
+                Copy Code
+              </button>
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRevokeQr(qrBadge.user?.id)}>
+                Revoke
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

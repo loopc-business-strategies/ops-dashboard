@@ -170,7 +170,7 @@ router.post('/auth/login-check', ...mgProtect, async (req, res) => {
 
 // ── Tablet attendance (each employee's login / logout) ──
 const attendanceLoginSchema = Joi.object({
-  loginMethod: Joi.string().valid('password', 'pin', 'biometric', '').optional(),
+  loginMethod: Joi.string().valid('password', 'pin', 'biometric', 'qr', '').optional(),
   deviceLabel: Joi.string().allow('').trim().max(120).optional(),
 })
 const attendanceQuery = Joi.object({

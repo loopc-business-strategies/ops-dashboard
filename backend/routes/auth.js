@@ -22,8 +22,10 @@
 //   PUT  /api/auth/users/:id/toggle ← activate/deactivate (super_admin only)
 // ==========================================
 
+const crypto  = require('crypto')
 const express = require('express')
 const jwt     = require('jsonwebtoken')
+const QRCode  = require('qrcode')
 const User    = require('../models/User')
 const { protect, restrictTo } = require('../middleware/auth')
 const { auditLog, auditLogForTenant } = require('../middleware/audit')
@@ -400,6 +402,61 @@ router.post('/login', validateBody(loginSchema), async (req, res) => {
     await sendToken(user, 200, res, tenant, req)
   } catch (err) {
     return sendAuthCatchError(res, err, 'Login error:')
+  }
+})
+
+// ==========================================
+// POST /api/auth/qr-login
+// Login on MG Floor tablet using an employee's printed QR badge
+// ==========================================
+const hashFloorQrToken = (raw) =>
+  crypto.createHash('sha256').update(String(raw || '').trim()).digest('hex')
+
+const qrLoginSchema = Joi.object({
+  qrToken: Joi.string().trim().min(16).max(256).required(),
+  company: Joi.string().trim().max(40).optional(),
+})
+
+router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
+  try {
+    const { company, qrToken } = req.body
+    const tenant = resolveRequestTenant(req, company)
+
+    if (!tenant) {
+      return res.status(400).json({ success: false, message: 'Valid company could not be resolved.' })
+    }
+
+    const tokenHash = hashFloorQrToken(qrToken)
+    const TenantUser = await User.getTenantModel(tenant)
+    const user = await TenantUser.findOne({
+      floorQrTokenHash: tokenHash,
+      isDeleted: { $ne: true },
+    })
+
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Invalid or revoked QR badge.' })
+    }
+
+    if (!user.isActive) {
+      return res.status(401).json({ success: false, message: 'Account deactivated. Contact your admin.' })
+    }
+
+    user.lastLogin = new Date()
+    await user.save({ validateBeforeSave: false })
+
+    await auditLogForTenant(tenant, user, {
+      resource: 'Auth',
+      resourceId: user._id,
+      action: 'login',
+      detail: `Signed in as ${user.name} (QR badge)`,
+      module: 'auth',
+      ip: req.ip || req.headers?.['x-forwarded-for'] || '',
+      userAgent: req.headers?.['user-agent'] || '',
+    })
+
+    await sendToken(user, 200, res, tenant, req)
+  } catch (err) {
+    return sendAuthCatchError(res, err, 'QR login error:')
   }
 })
 
@@ -1005,6 +1062,82 @@ router.put('/users/:id/toggle', protect, restrictTo('super_admin'), validatePara
     res.json({ success: true, message: `User ${user.isActive ? 'activated' : 'deactivated'}.`, isActive: user.isActive })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
+  }
+})
+
+// ==========================================
+// POST /api/auth/users/:id/floor-qr — generate (or regenerate) an employee's MG Floor QR badge
+// SUPER ADMIN only
+// ==========================================
+router.post('/users/:id/floor-qr', protect, restrictTo('super_admin'), validateParams(userIdParamSchema), async (req, res) => {
+  try {
+    const TenantUser = await User.getTenantModel(req.tenant)
+    const user = await TenantUser.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' })
+
+    const rawToken = `mgqr_${crypto.randomBytes(24).toString('hex')}`
+    const issuedAt = new Date()
+    user.floorQrTokenHash = hashFloorQrToken(rawToken)
+    user.floorQrIssuedAt = issuedAt
+    await user.save({ validateBeforeSave: false })
+
+    const qrDataUrl = await QRCode.toDataURL(rawToken, {
+      width: 320,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+    })
+
+    await auditLog(req, {
+      resource: 'User',
+      resourceId: user._id,
+      action: 'update',
+      detail: `Generated floor QR badge for ${user.name}`,
+      module: 'admin',
+    })
+
+    res.json({
+      success: true,
+      qrToken: rawToken,
+      qrDataUrl,
+      issuedAt,
+      user: {
+        id: user._id,
+        name: user.name,
+        employeeCode: user.employeeCode || '',
+        floorDepartment: user.floorDepartment || '',
+        role: user.role,
+      },
+    })
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to generate floor QR badge.' })
+  }
+})
+
+// ==========================================
+// DELETE /api/auth/users/:id/floor-qr — revoke an employee's MG Floor QR badge
+// SUPER ADMIN only
+// ==========================================
+router.delete('/users/:id/floor-qr', protect, restrictTo('super_admin'), validateParams(userIdParamSchema), async (req, res) => {
+  try {
+    const TenantUser = await User.getTenantModel(req.tenant)
+    const user = await TenantUser.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' })
+
+    user.floorQrTokenHash = null
+    user.floorQrIssuedAt = null
+    await user.save({ validateBeforeSave: false })
+
+    await auditLog(req, {
+      resource: 'User',
+      resourceId: user._id,
+      action: 'update',
+      detail: `Revoked floor QR badge for ${user.name}`,
+      module: 'admin',
+    })
+
+    res.json({ success: true, message: 'Floor QR badge revoked.' })
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to revoke floor QR badge.' })
   }
 })
 
