@@ -744,16 +744,18 @@ function DeptCard({
         </p>
       ) : null}
 
-      <div className="pd-dept-avg-footer">
-        <div className="pd-dept-avg-item">
-          <span>Today&apos;s Avg</span>
-          <strong>{ui.lossTodayAvg != null ? `${formatLoss(ui.lossTodayAvg)} g` : '—'}</strong>
+      {!isVault ? (
+        <div className="pd-dept-avg-footer">
+          <div className="pd-dept-avg-item">
+            <span>Today&apos;s Avg</span>
+            <strong>{ui.lossTodayAvg != null ? `${formatLoss(ui.lossTodayAvg)} g` : '—'}</strong>
+          </div>
+          <div className="pd-dept-avg-item">
+            <span>Overall Avg</span>
+            <strong>{ui.lossTotalAvg != null ? `${formatLoss(ui.lossTotalAvg)} g` : '—'}</strong>
+          </div>
         </div>
-        <div className="pd-dept-avg-item">
-          <span>Overall Avg</span>
-          <strong>{ui.lossTotalAvg != null ? `${formatLoss(ui.lossTotalAvg)} g` : '—'}</strong>
-        </div>
-      </div>
+      ) : null}
 
       <BatchProgressBar
         startedLabel={card.currentBatchCarriedOver && ui.batchStartedLabel ? `${ui.batchStartedLabel} (yesterday)` : ui.batchStartedLabel}
