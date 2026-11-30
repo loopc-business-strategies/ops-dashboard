@@ -62,6 +62,8 @@ export async function downloadPayrollPdf({
     rebatesCollectedAmount: labels.rebatesCollectedAmount || 'Rebates collected',
     collected: labels.collected || 'Collected',
     accumulatedMtd: labels.accumulatedMtd || 'Accumulated (MTD)',
+    rebateAccumulated: labels.rebateAccumulated || 'Rebate accumulated',
+    rebateAccumulatedMtd: labels.rebateAccumulatedMtd || 'Rebate accumulated (MTD)',
     personalTax: labels.personalTax || 'Personal tax',
     socialTax: labels.socialTax || 'Social tax',
     netPayable: labels.netPayable || 'Net payable',
@@ -104,6 +106,7 @@ export async function downloadPayrollPdf({
     formatCollectedAmount(row),
     formatCollected(row, L.yes, L.no),
     formatPdfMoney(row.accumulated),
+    formatPdfMoney(row.rebateAccumulated),
     formatPdfMoney(row.personalTax),
     formatPdfMoney(row.socialTax),
     formatPdfMoney(row.netPayable),
@@ -121,6 +124,7 @@ export async function downloadPayrollPdf({
       L.rebatesCollectedAmount,
       L.collected,
       L.accumulatedMtd,
+      L.rebateAccumulatedMtd,
       L.personalTax,
       L.socialTax,
       L.netPayable,
@@ -139,6 +143,7 @@ export async function downloadPayrollPdf({
       9: { halign: 'right' },
       10: { halign: 'right' },
       11: { halign: 'right' },
+      12: { halign: 'right' },
     },
   })
 
@@ -158,8 +163,9 @@ export async function downloadPayrollPdf({
     `6. ${L.totalSocialTax}: ${formatPdfMoney(totals.socialTax)}`,
     `7. ${L.netPayable}: ${formatPdfMoney(totals.netPayable)}`,
     `8. ${L.rebate}: ${formatPdfMoney(totals.rebate)}`,
-    `9. ${L.totalRebatesCollected}: ${formatPdfMoney(totals.rebateCollected)}`,
-    `10. ${L.netExpense}: ${formatPdfMoney(totals.netExpense)}`,
+    `9. ${L.rebateAccumulated}: ${formatPdfMoney(totals.rebateAccumulated)}`,
+    `10. ${L.totalRebatesCollected}: ${formatPdfMoney(totals.rebateCollected)}`,
+    `11. ${L.netExpense}: ${formatPdfMoney(totals.netExpense)}`,
   ]
   summaryLines.forEach((line, i) => {
     pdf.text(line, 40, endY + 16 + i * 14)

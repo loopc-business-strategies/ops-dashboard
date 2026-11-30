@@ -942,5 +942,7 @@
   "workedDays": "Отработано дней",
   "collected": "Получено",
   "accumulatedMtd": "Начислено (с нач. мес.)",
+  "rebateAccumulated": "Начисленный возврат",
+  "rebateAccumulatedMtd": "Начисленный возврат (с нач. мес.)",
   "grandTotals": "Итого"
 }

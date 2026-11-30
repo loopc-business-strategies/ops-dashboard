@@ -915,6 +915,8 @@
   "workedDays": "Worked days",
   "collected": "Collected",
   "accumulatedMtd": "Accumulated (MTD)",
+  "rebateAccumulated": "Rebate Accumulated",
+  "rebateAccumulatedMtd": "Rebate Accumulated (MTD)",
   "grandTotals": "Grand totals",
   "selectAllEmployees": "Select all employees",
   "attendanceStatus": "Attendance status",

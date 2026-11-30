@@ -54,6 +54,8 @@ export async function downloadPayrollExcel({
     rebatesCollectedAmount: labels.rebatesCollectedAmount || 'Rebates collected',
     rebateStatus: labels.rebateStatus || 'Rebate status',
     accumulatedMtd: labels.accumulatedMtd || 'Accumulated (MTD)',
+    rebateAccumulated: labels.rebateAccumulated || 'Rebate accumulated',
+    rebateAccumulatedMtd: labels.rebateAccumulatedMtd || 'Rebate accumulated (MTD)',
     personalTax: labels.personalTax || 'Personal tax',
     socialTax: labels.socialTax || 'Social tax',
     netPayable: labels.netPayable || 'Net payable',
@@ -87,6 +89,7 @@ export async function downloadPayrollExcel({
     L.rebatesCollectedAmount,
     L.rebateStatus,
     L.accumulatedMtd,
+    L.rebateAccumulatedMtd,
     L.personalTax,
     L.socialTax,
     L.netPayable,
@@ -105,6 +108,7 @@ export async function downloadPayrollExcel({
       row.rebateCollected ? formatMoneyCell(row.rebateCollectedAmount) : null,
       statusLabel(row, L),
       formatMoneyCell(row.accumulated),
+      formatMoneyCell(row.rebateAccumulated),
       formatMoneyCell(row.personalTax),
       formatMoneyCell(row.socialTax),
       formatMoneyCell(row.netPayable),
@@ -122,6 +126,7 @@ export async function downloadPayrollExcel({
     { width: 16 },
     { width: 14 },
     { width: 14 },
+    { width: 16 },
     { width: 14 },
     { width: 14 },
     { width: 14 },
@@ -142,6 +147,7 @@ export async function downloadPayrollExcel({
   summary.addRow([L.totalSocialTax, formatMoneyCell(totals.socialTax)])
   summary.addRow([L.netPayable || 'Net payable', formatMoneyCell(totals.netPayable)])
   summary.addRow([L.rebate, formatMoneyCell(totals.rebate)])
+  summary.addRow([L.rebateAccumulated, formatMoneyCell(totals.rebateAccumulated)])
   summary.addRow([L.totalRebatesCollected, formatMoneyCell(totals.rebateCollected)])
   summary.addRow([L.netExpense, formatMoneyCell(totals.netExpense)])
   summary.getColumn(1).width = 32

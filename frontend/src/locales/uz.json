@@ -942,5 +942,7 @@
   "workedDays": "Ishlagan kunlar",
   "collected": "Olingan",
   "accumulatedMtd": "Hisoblangan (oy boshidan)",
+  "rebateAccumulated": "Hisoblangan chegirma",
+  "rebateAccumulatedMtd": "Hisoblangan chegirma (oy boshidan)",
   "grandTotals": "Jami"
 }

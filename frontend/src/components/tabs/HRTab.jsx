@@ -86,9 +86,10 @@ function formatMoney(value) {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
 
-/** Match payroll: monthlySalary / calendarDays × workedDays, rounded to 2dp. */
-function prorateAccumulatedSalary(salaryAgreed, calendarDays, workedDays) {
-  const monthly = Number(salaryAgreed)
+/** Match payroll: monthlyAmount / calendarDays × workedDays, rounded to 2dp (used for salary & rebate). */
+function prorateMonthlyAmount(monthlyAmount, calendarDays, workedDays) {
+  if (monthlyAmount === null || monthlyAmount === undefined || monthlyAmount === '') return null
+  const monthly = Number(monthlyAmount)
   const cal = Number(calendarDays)
   const days = Number(workedDays)
   if (!Number.isFinite(monthly) || monthly < 0) return null
@@ -591,6 +592,7 @@ function useMonthFilterOptions(langCode) {
 function sumPayrollTotals(rows) {
   let gross = 0
   let rebate = 0
+  let rebateAccumulated = 0
   let rebateCollectedTotal = 0
   let personalTax = 0
   let socialTax = 0
@@ -607,6 +609,9 @@ function sumPayrollTotals(rows) {
     } else {
       employeesWithoutRebate += 1
     }
+    if (row.rebateAccumulated !== null && row.rebateAccumulated !== undefined) {
+      rebateAccumulated += Number(row.rebateAccumulated) || 0
+    }
     const collectedN = Number(row.rebateCollectedAmount)
     if (row.rebateCollected && Number.isFinite(collectedN)) rebateCollectedTotal += collectedN
     if (row.accumulated === null || row.accumulated === undefined) continue
@@ -617,6 +622,7 @@ function sumPayrollTotals(rows) {
   }
   const grossR = round2(gross)
   const rebateR = round2(rebate)
+  const rebateAccumulatedR = round2(rebateAccumulated)
   const rebateCollectedR = round2(rebateCollectedTotal)
   const personalTaxR = round2(personalTax)
   const socialTaxR = round2(socialTax)
@@ -629,6 +635,7 @@ function sumPayrollTotals(rows) {
     socialTax: socialTaxR,
     netPayable: netPayableR,
     rebate: rebateR,
+    rebateAccumulated: rebateAccumulatedR,
     rebateCollected: rebateCollectedR,
     pendingRebateCount,
     employeesWithRebate,
@@ -813,6 +820,9 @@ function comparePayrollRows(a, b, key, dir) {
     case 'accumulated':
       cmp = num(a.accumulated) - num(b.accumulated)
       break
+    case 'rebateAccumulated':
+      cmp = num(a.rebateAccumulated) - num(b.rebateAccumulated)
+      break
     case 'personalTax':
       cmp = num(a.personalTax) - num(b.personalTax)
       break
@@ -990,8 +1000,13 @@ function EmployeeList({ token, company }) {
     const byId = monthMeta.statsById[String(emp._id)]
     const byName = monthMeta.statsByName[normalizeName(emp.name)]
     const workedDays = byId !== undefined ? byId : (byName !== undefined ? byName : 0)
-    const accumulated = prorateAccumulatedSalary(
+    const accumulated = prorateMonthlyAmount(
       emp.salaryAgreed,
+      monthMeta.calendarDays,
+      workedDays,
+    )
+    const rebateAccumulated = prorateMonthlyAmount(
+      emp.rebate,
       monthMeta.calendarDays,
       workedDays,
     )
@@ -1008,6 +1023,7 @@ function EmployeeList({ token, company }) {
       workedDays,
       salaryAgreed: emp.salaryAgreed,
       rebate: emp.rebate,
+      rebateAccumulated,
       rebateCollected: collection.collected,
       rebateCollectedAmount: collection.collected ? collection.amount : null,
       rebateCollectedAt: collection.collectedAt,
@@ -1055,6 +1071,7 @@ function EmployeeList({ token, company }) {
     { label: t('totalSocialTax'), value: payrollTotals.socialTax, money: true },
     { label: t('netPayable'), value: payrollTotals.netPayable, money: true },
     { label: t('rebate'), value: payrollTotals.rebate, money: true },
+    { label: t('rebateAccumulated'), value: payrollTotals.rebateAccumulated, money: true },
     { label: t('totalRebatesCollected'), value: payrollTotals.rebateCollected, money: true },
     { label: t('netExpense'), value: payrollTotals.netExpense, money: true },
   ]
@@ -1085,6 +1102,8 @@ function EmployeeList({ token, company }) {
     collected: t('rebateStatusCollected'),
     pending: t('rebateStatusPending'),
     accumulatedMtd: t('accumulatedMtd'),
+    rebateAccumulated: t('rebateAccumulated'),
+    rebateAccumulatedMtd: t('rebateAccumulatedMtd'),
     personalTax: t('personalTax'),
     socialTax: t('socialTax'),
     netPayable: t('netPayable'),
@@ -1410,7 +1429,7 @@ function EmployeeList({ token, company }) {
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[2200px] table-fixed border-collapse">
+            <table className="w-full min-w-[2320px] table-fixed border-collapse">
               <colgroup>
                 <col style={{ width: 160 }} />
                 <col style={{ width: 130 }} />
@@ -1422,6 +1441,7 @@ function EmployeeList({ token, company }) {
                 <col style={{ width: 90 }} />
                 <col style={{ width: 120 }} />
                 <col style={{ width: 110 }} />
+                <col style={{ width: 120 }} />
                 <col style={{ width: 120 }} />
                 <col style={{ width: 120 }} />
                 <col style={{ width: 110 }} />
@@ -1450,6 +1470,7 @@ function EmployeeList({ token, company }) {
                   />
                   <SortableTh label={t('workingDays')} sortKey="workedDays" tableSort={tableSort} onSort={cycleTableSort} align="right" />
                   <SortableTh label={t('accumulated')} sortKey="accumulated" tableSort={tableSort} onSort={cycleTableSort} align="right" />
+                  <SortableTh label={t('rebateAccumulated')} sortKey="rebateAccumulated" tableSort={tableSort} onSort={cycleTableSort} align="right" />
                   <SortableTh label={t('personalTax')} sortKey="personalTax" tableSort={tableSort} onSort={cycleTableSort} align="right" />
                   <SortableTh label={t('socialTax')} sortKey="socialTax" tableSort={tableSort} onSort={cycleTableSort} align="right" />
                   <SortableTh label={t('netPayable')} sortKey="netPayable" tableSort={tableSort} onSort={cycleTableSort} align="right" />
@@ -1483,6 +1504,7 @@ function EmployeeList({ token, company }) {
                       </td>
                       <td className={TD_RIGHT} style={CELL_PAD}>{row.workedDays}</td>
                       <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{formatMoney(row.accumulated)}</td>
+                      <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{formatMoney(row.rebateAccumulated)}</td>
                       <td className={TD_RIGHT} style={CELL_PAD}>{formatMoney(row.personalTax)}</td>
                       <td className={TD_RIGHT} style={CELL_PAD}>{formatMoney(row.socialTax)}</td>
                       <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{formatMoney(row.netPayable)}</td>
