@@ -51,6 +51,7 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
   const [joined, setJoined] = useState<FloorSession | null>(null)
   const [canEnrollBio, setCanEnrollBio] = useState(false)
   const [cameraPerm, requestCameraPerm] = useCameraPermissions()
+  const [cameraFacing, setCameraFacing] = useState<'back' | 'front'>('back')
   /** Prevents duplicate scans while a QR login request is in flight. */
   const qrLockRef = useRef(false)
   /** The login just used, kept only while this popup is open so the employee can save it for fingerprint. */
@@ -122,6 +123,10 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
   const handleBarcodeScanned = ({ data }: { data: string }) => {
     const token = String(data || '').trim()
     if (!token || busy || qrLockRef.current) return
+    if (!token.startsWith('mgqr_')) {
+      setError('Not an MG Floor QR badge.')
+      return
+    }
     qrLockRef.current = true
     submitQr(token).finally(() => {
       setTimeout(() => {
@@ -228,15 +233,32 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
               <View style={styles.section}>
                 {Platform.OS !== 'web' ? (
                   cameraPerm?.granted ? (
-                    <View style={styles.cameraWrap}>
-                      <CameraView
-                        style={styles.camera}
-                        facing="front"
-                        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                        onBarcodeScanned={busy ? undefined : handleBarcodeScanned}
-                      />
-                      <View style={styles.cameraOverlay} pointerEvents="none">
-                        <View style={styles.scanFrame} />
+                    <View>
+                      <View style={styles.cameraWrap}>
+                        <CameraView
+                          style={styles.camera}
+                          facing={cameraFacing}
+                          autofocus="on"
+                          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                          onBarcodeScanned={busy ? undefined : handleBarcodeScanned}
+                        />
+                        <View style={styles.cameraOverlay} pointerEvents="none">
+                          <View style={styles.scanFrame} />
+                        </View>
+                      </View>
+                      <View style={styles.cameraControls}>
+                        <Text style={styles.cameraLabel}>
+                          Camera: {cameraFacing === 'back' ? 'Back' : 'Front'}
+                        </Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => setCameraFacing((f) => (f === 'back' ? 'front' : 'back'))}
+                          style={styles.switchCamBtn}
+                        >
+                          <Text style={styles.switchCamText}>
+                            Switch to {cameraFacing === 'back' ? 'Front' : 'Back'} Camera
+                          </Text>
+                        </Pressable>
                       </View>
                     </View>
                   ) : (
@@ -508,5 +530,29 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: td.orange,
     backgroundColor: 'transparent',
+  },
+  cameraControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  cameraLabel: {
+    color: td.textMuted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  switchCamBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: td.orange,
+    backgroundColor: td.cream,
+  },
+  switchCamText: {
+    color: td.orange,
+    fontSize: 13,
+    fontWeight: '700',
   },
 })
