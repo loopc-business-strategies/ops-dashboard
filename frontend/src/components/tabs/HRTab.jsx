@@ -35,6 +35,7 @@ const EMPTY_EMPLOYEE = {
   employeeCode: '',
   joiningDate: '',
   salaryAgreed: '',
+  salaryCardNumber: '',
   lastIncrement: '',
   rebate: '',
 }
@@ -151,6 +152,7 @@ function employeeToForm(emp, { nextCode = '' } = {}) {
     employeeCode: emp.employeeCode || '',
     joiningDate: toDateInput(emp.joiningDate),
     salaryAgreed: emp.salaryAgreed === null || emp.salaryAgreed === undefined ? '' : String(emp.salaryAgreed),
+    salaryCardNumber: emp.salaryCardNumber || '',
     lastIncrement: toDateInput(emp.lastIncrement),
     rebate: emp.rebate === null || emp.rebate === undefined ? '' : String(emp.rebate),
   }
@@ -166,6 +168,7 @@ function buildEmployeePayload(form) {
     department: 'hr',
     joiningDate: form.joiningDate || null,
     salaryAgreed: form.salaryAgreed === '' ? null : Number(form.salaryAgreed),
+    salaryCardNumber: form.salaryCardNumber.trim(),
     lastIncrement: form.lastIncrement || null,
     rebate: form.rebate === '' ? null : Number(form.rebate),
   }
@@ -552,6 +555,18 @@ function EmployeeForm({
                   <div>
                     <FieldLabel>{t('rebate')}</FieldLabel>
                     <input type="number" min="0" step="0.01" value={form.rebate} onChange={set('rebate')} placeholder={t('rebatePlaceholder')} className={DRAWER_INPUT} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <FieldLabel>{t('salaryCardNumber')}</FieldLabel>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={40}
+                      value={form.salaryCardNumber}
+                      onChange={set('salaryCardNumber')}
+                      placeholder={t('salaryCardNumberPlaceholder')}
+                      className={DRAWER_INPUT}
+                    />
                   </div>
                 </div>
               </section>
@@ -1022,6 +1037,7 @@ function EmployeeList({ token, company }) {
       joiningDate: toDateInput(emp.joiningDate),
       workedDays,
       salaryAgreed: emp.salaryAgreed,
+      salaryCardNumber: emp.salaryCardNumber || '',
       rebate: emp.rebate,
       rebateAccumulated,
       rebateCollected: collection.collected,
@@ -1046,7 +1062,8 @@ function EmployeeList({ token, company }) {
       const idNumber = String(row.idNumber || '').toLowerCase()
       const phone = String(row.phoneNumber || '').toLowerCase()
       const code = String(row.employeeCode || '').toLowerCase()
-      return name.includes(q) || idNumber.includes(q) || phone.includes(q) || code.includes(q)
+      const card = String(row.salaryCardNumber || '').toLowerCase()
+      return name.includes(q) || idNumber.includes(q) || phone.includes(q) || code.includes(q) || card.includes(q)
     })
     rows = [...rows].sort((a, b) => comparePayrollRows(a, b, tableSort.key, tableSort.dir))
     return rows
@@ -1429,7 +1446,7 @@ function EmployeeList({ token, company }) {
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[2320px] table-fixed border-collapse">
+            <table className="w-full min-w-[2480px] table-fixed border-collapse">
               <colgroup>
                 <col style={{ width: 160 }} />
                 <col style={{ width: 130 }} />
@@ -1437,6 +1454,7 @@ function EmployeeList({ token, company }) {
                 <col style={{ width: 120 }} />
                 <col style={{ width: 120 }} />
                 <col style={{ width: 120 }} />
+                <col style={{ width: 160 }} />
                 <col style={{ width: 120 }} />
                 <col style={{ width: 90 }} />
                 <col style={{ width: 120 }} />
@@ -1458,6 +1476,7 @@ function EmployeeList({ token, company }) {
                   <th className={TH} style={CELL_PAD}>{t('phone')}</th>
                   <SortableTh label={t('joiningDate')} sortKey="joiningDate" tableSort={tableSort} onSort={cycleTableSort} />
                   <SortableTh label={t('salaryAgreed')} sortKey="salaryAgreed" tableSort={tableSort} onSort={cycleTableSort} align="right" />
+                  <th className={TH} style={CELL_PAD}>{t('salaryCardNumber')}</th>
                   <th className={TH} style={CELL_PAD}>{t('lastIncrement')}</th>
                   <SortableTh label={t('rebate')} sortKey="rebate" tableSort={tableSort} onSort={cycleTableSort} align="right" />
                   <SortableTh
@@ -1497,6 +1516,7 @@ function EmployeeList({ token, company }) {
                       <td className={`${TD} truncate`} style={CELL_PAD} title={displayPhone(emp)}>{displayPhone(emp)}</td>
                       <td className={TD} style={CELL_PAD}>{formatDateDisplay(emp.joiningDate)}</td>
                       <td className={TD_MONEY} style={CELL_PAD}>{formatMoney(emp.salaryAgreed)}</td>
+                      <td className={`${TD} truncate font-mono tabular-nums`} style={CELL_PAD} title={emp.salaryCardNumber || ''}>{emp.salaryCardNumber || '—'}</td>
                       <td className={TD} style={CELL_PAD}>{formatDateDisplay(emp.lastIncrement)}</td>
                       <td className={TD_RIGHT} style={CELL_PAD}>{formatMoney(emp.rebate)}</td>
                       <td className={TD_MONEY} style={CELL_PAD}>

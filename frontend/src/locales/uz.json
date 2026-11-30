@@ -793,6 +793,8 @@
   "joiningDate": "Ishga kirgan sana",
   "lastIncrement": "Oxirgi oshirish",
   "salaryAgreed": "Kelishilgan maosh",
+  "salaryCardNumber": "Maosh karta raqami",
+  "salaryCardNumberPlaceholder": "masalan, 8600 1234 5678 9012",
   "rebate": "Qaytarim",
   "namePlaceholder": "masalan, Ali Valiyev",
   "idNumberPlaceholder": "masalan, 8501015009087",

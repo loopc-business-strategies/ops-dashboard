@@ -793,6 +793,8 @@
   "joiningDate": "Дата приёма",
   "lastIncrement": "Последнее повышение",
   "salaryAgreed": "Согласованная зарплата",
+  "salaryCardNumber": "Номер зарплатной карты",
+  "salaryCardNumberPlaceholder": "напр. 8600 1234 5678 9012",
   "rebate": "Скидка / возврат",
   "namePlaceholder": "напр. Иван Иванов",
   "idNumberPlaceholder": "напр. 8501015009087",

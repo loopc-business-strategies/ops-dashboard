@@ -68,6 +68,7 @@ const optionalProfileFields = {
   contractRef:  Joi.string().trim().allow('').max(120).optional(),
   salaryRef:    Joi.string().trim().allow('').max(120).optional(),
   salaryAgreed: Joi.alternatives().try(Joi.number().min(0), Joi.valid(null), Joi.string().trim().allow('')).optional(),
+  salaryCardNumber: Joi.string().trim().allow('').max(40).optional(),
   lastIncrement: Joi.alternatives().try(Joi.date().iso(), Joi.string().trim().allow('').max(40), Joi.valid(null)).optional(),
   rebate:       Joi.alternatives().try(Joi.number().min(0), Joi.valid(null), Joi.string().trim().allow('')).optional(),
   remarks:      Joi.string().trim().allow('').max(1000).optional(),
@@ -106,7 +107,7 @@ function pickEmployeePayload(body) {
     'name', 'idNumber', 'employeeCode', 'address', 'phoneNumber', 'department', 'rating',
     'email', 'photoUrl', 'emergencyContactName', 'emergencyContactPhone', 'joiningDate',
     'position', 'managerName', 'shift', 'status', 'contractRef', 'salaryRef',
-    'salaryAgreed', 'lastIncrement', 'rebate', 'remarks',
+    'salaryAgreed', 'salaryCardNumber', 'lastIncrement', 'rebate', 'remarks',
   ]
   const dateFields = new Set(['joiningDate', 'lastIncrement'])
   const moneyFields = new Set(['salaryAgreed', 'rebate'])

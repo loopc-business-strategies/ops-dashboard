@@ -86,6 +86,7 @@ const employeeSchema = new mongoose.Schema(
 
     // Spreadsheet-style HR list fields
     salaryAgreed: { type: Number, default: null },
+    salaryCardNumber: { type: String, trim: true, default: '' },
     lastIncrement: { type: Date, default: null },
     rebate: { type: Number, default: null },
     /** YYYY-MM keys when rebate was marked collected for that payroll month */

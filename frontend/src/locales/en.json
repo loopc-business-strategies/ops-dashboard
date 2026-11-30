@@ -793,6 +793,8 @@
   "joiningDate": "Joining Date",
   "lastIncrement": "Last Increment",
   "salaryAgreed": "Salary Agreed",
+  "salaryCardNumber": "Salary Card Number",
+  "salaryCardNumberPlaceholder": "e.g. 8600 1234 5678 9012",
   "rebate": "Rebate",
   "namePlaceholder": "e.g. John Smith",
   "idNumberPlaceholder": "e.g. AE4408434",
