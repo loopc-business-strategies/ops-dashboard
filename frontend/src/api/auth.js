@@ -66,6 +66,14 @@ const updateUserRole = async (_token, id, data) =>
 const toggleUser = async (_token, id) =>
   (await axios.put(`${BASE}/users/${id}/toggle`, {}, cfg())).data
 
+// Generate or regenerate an employee's MG Floor QR badge (super_admin only)
+const generateFloorQr = async (_token, id) =>
+  (await axios.post(`${BASE}/users/${id}/floor-qr`, {}, cfg())).data
+
+// Revoke an employee's MG Floor QR badge (super_admin only)
+const revokeFloorQr = async (_token, id) =>
+  (await axios.delete(`${BASE}/users/${id}/floor-qr`, cfg())).data
+
 // Deactivate and soft-delete a user (super_admin only)
 const deleteUser = async (_token, id, reason = '') =>
   (await axios.delete(`${BASE}/users/${id}`, { ...cfg(), data: { reason } })).data
@@ -81,5 +89,5 @@ const getNavLayout = async () =>
 const saveNavLayout = async (navLayout) =>
   (await axios.put(`${BASE}/me/nav-layout`, navLayout, cfg())).data
 
-const authAPI = { login, setup, setupStatus, getMe, logout, changePassword, getUsers, createUser, updateUserRole, toggleUser, deleteUser, updatePermissions, getNavLayout, saveNavLayout }
+const authAPI = { login, setup, setupStatus, getMe, logout, changePassword, getUsers, createUser, updateUserRole, toggleUser, generateFloorQr, revokeFloorQr, deleteUser, updatePermissions, getNavLayout, saveNavLayout }
 export default authAPI

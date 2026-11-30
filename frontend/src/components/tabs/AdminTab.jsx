@@ -560,18 +560,14 @@ function UsersTab({ users, token, onRefresh, onOpenPermissions }) {
   const handleGenerateQr = async (u) => {
     setQrLoadingId(u._id)
     try {
-      const res = await fetch(`${API}/api/auth/users/${u._id}/floor-qr`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      const data = await res.json()
-      if (!data.success) {
-        notify(data.message || 'Failed to generate QR badge.')
+      const data = await authAPI.generateFloorQr(token, u._id)
+      if (!data?.success) {
+        notify(data?.message || 'Failed to generate QR badge.')
         return
       }
       setQrBadge(data)
-    } catch {
-      notify('Failed to generate QR badge.')
+    } catch (err) {
+      notify(err?.response?.data?.message || 'Failed to generate QR badge.')
     } finally {
       setQrLoadingId(null)
     }
@@ -579,19 +575,15 @@ function UsersTab({ users, token, onRefresh, onOpenPermissions }) {
 
   const handleRevokeQr = async (userId) => {
     try {
-      const res = await fetch(`${API}/api/auth/users/${userId}/floor-qr`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      const data = await res.json()
-      if (!data.success) {
-        notify(data.message || 'Failed to revoke QR badge.')
+      const data = await authAPI.revokeFloorQr(token, userId)
+      if (!data?.success) {
+        notify(data?.message || 'Failed to revoke QR badge.')
         return
       }
       setQrBadge(null)
       notify('Floor QR badge revoked.')
-    } catch {
-      notify('Failed to revoke QR badge.')
+    } catch (err) {
+      notify(err?.response?.data?.message || 'Failed to revoke QR badge.')
     }
   }
 
