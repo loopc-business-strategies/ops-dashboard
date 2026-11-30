@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { LiveMetalRatesProvider } from '../context/LiveMetalRatesContext'
 import { applyTenantDocumentMeta, applyTenantTheme, getTenantBranding } from '../config/tenantBranding'
 import ProductionDashboardTab from '../components/production-dashboard/ProductionDashboardTab'
 import '../components/production-dashboard/ProductionDashboard.css'
@@ -41,7 +42,7 @@ function useProductionViewportVars() {
 export default function ProductionDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { user, company } = useAuth()
+  const { user, company, token } = useAuth()
 
   const branding = useMemo(
     () => getTenantBranding(user?.company || company),
@@ -97,7 +98,9 @@ export default function ProductionDashboardPage() {
         </button>
       </div>
       <div className="pd-fullscreen-body">
-        <ProductionDashboardTab />
+        <LiveMetalRatesProvider token={token} tenant={branding.key} enabled>
+          <ProductionDashboardTab />
+        </LiveMetalRatesProvider>
       </div>
     </div>
   )
