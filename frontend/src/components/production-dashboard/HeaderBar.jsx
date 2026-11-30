@@ -1,13 +1,14 @@
 import { formatClock, formatDateLong, formatShiftClock } from './formatters'
 import { IconCalendar, IconMarkCube, IconRefresh, IconChevronDown, IconEmployees, IconManager } from './PdIcons'
+import TopbarMetalTickers from '../TopbarMetalTickers'
 
 export default function HeaderBar({
   header,
   lastUpdated,
   connection: _connection,
-  hasLiveProduction,
-  vaultConnected,
-  productionStatus,
+  hasLiveProduction: _hasLiveProduction,
+  vaultConnected: _vaultConnected,
+  productionStatus: _productionStatus,
   employeesLabel,
   floorManager,
   onRefresh,
@@ -25,12 +26,6 @@ export default function HeaderBar({
   const managerText = floorManager != null && String(floorManager).trim() !== ''
     ? String(floorManager)
     : '—'
-
-  const production = productionStatus || (hasLiveProduction
-    ? { label: 'Production connected', tone: 'ok' }
-    : { label: 'Production not connected', tone: 'bad' })
-  const productionToneClass = production.tone === 'ok' || production.tone === 'bad' ? ` pd-conn--${production.tone}` : ''
-  const vaultOk = Boolean(vaultConnected)
 
   return (
     <header className="pd-header pd-header--navy pd-header--control">
@@ -58,14 +53,6 @@ export default function HeaderBar({
           <IconManager size={14} />
           FM: {managerText}
         </span>
-        <span className={`pd-conn ${vaultOk ? 'pd-conn--ok' : 'pd-conn--bad'}`}>
-          <span className="pd-conn-dot" aria-hidden />
-          {vaultOk ? 'Vault connected' : 'Vault not connected'}
-        </span>
-        <span className={`pd-conn${productionToneClass}`}>
-          <span className="pd-conn-dot" aria-hidden />
-          {production.label}
-        </span>
         <span className="pd-header-chip pd-header-chip--shift" title={`Current shift${shiftHint}`}>
           <span className="pd-shift-label">Shift: {shiftName}</span>
           <IconChevronDown size={14} className="pd-shift-chevron" />
@@ -79,6 +66,9 @@ export default function HeaderBar({
             <option value={shiftName}>{shiftName}</option>
           </select>
         </span>
+        <div className="pd-header-metals">
+          <TopbarMetalTickers />
+        </div>
       </div>
 
       <div className="pd-header-actions">
