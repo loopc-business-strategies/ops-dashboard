@@ -1123,7 +1123,7 @@ router.delete('/users/:id/floor-qr', protect, restrictTo('super_admin'), validat
     const user = await TenantUser.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
     if (!user) return res.status(404).json({ success: false, message: 'User not found.' })
 
-    user.floorQrTokenHash = null
+    user.floorQrTokenHash = undefined
     user.floorQrIssuedAt = null
     await user.save({ validateBeforeSave: false })
 
