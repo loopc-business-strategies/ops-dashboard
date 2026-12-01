@@ -103,6 +103,22 @@ const employeeSchema = new mongoose.Schema(
     },
     remarks: { type: String, trim: true, default: '' },
 
+    // Personal QR badge (SHA-256 hash of `mgemp_...` token; additive, optional)
+    qrTokenHash: {
+      type: String,
+      select: false,
+      default: undefined,
+    },
+    qrIssuedAt: {
+      type: Date,
+      default: null,
+    },
+    floorDepartment: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
     // Soft-delete fields (set by softDeleteById)
     isDeleted: { type: Boolean, default: false, index: true },
     deletedAt: { type: Date, default: null },
@@ -127,6 +143,10 @@ employeeSchema.index(
 )
 // Phone numbers may be shared across employees (common/family numbers), so keep non-unique.
 employeeSchema.index({ phoneNormalized: 1 })
+employeeSchema.index(
+  { qrTokenHash: 1 },
+  { unique: true, partialFilterExpression: { qrTokenHash: { $type: 'string' } } },
+)
 
 const EmployeeModel = createTenantModel('Employee', employeeSchema)
 

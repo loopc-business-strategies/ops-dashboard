@@ -27,6 +27,7 @@ const express = require('express')
 const jwt     = require('jsonwebtoken')
 const QRCode  = require('qrcode')
 const User    = require('../models/User')
+const Employee = require('../models/Employee')
 const { protect, restrictTo } = require('../middleware/auth')
 const { auditLog, auditLogForTenant } = require('../middleware/audit')
 const { isLocalDevEnv, isProductionEnv } = require('../utils/securityEnv')
@@ -428,10 +429,47 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
 
     const tokenHash = hashFloorQrToken(qrToken)
     const TenantUser = await User.getTenantModel(tenant)
-    const user = await TenantUser.findOne({
+    let user = await TenantUser.findOne({
       floorQrTokenHash: tokenHash,
       isDeleted: { $ne: true },
     })
+
+    // Fallback: also accept personal HR Employee QR badges (mgemp_...)
+    let matchedEmployee = null
+    if (!user) {
+      const TenantEmployee = await Employee.getTenantModel(tenant)
+      const emp = await TenantEmployee.findOne({
+        qrTokenHash: tokenHash,
+        isDeleted: { $ne: true },
+      }).lean()
+
+      if (emp) {
+        if (emp.status === 'TERMINATED' || emp.status === 'INACTIVE') {
+          return res.status(401).json({ success: false, message: 'Employee account is inactive. Contact HR.' })
+        }
+        matchedEmployee = emp
+        if (emp.employeeCode) {
+          const escapedCode = String(emp.employeeCode).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          user = await TenantUser.findOne({
+            employeeCode: new RegExp(`^${escapedCode}$`, 'i'),
+            isDeleted: { $ne: true },
+          })
+        }
+        if (!user && emp.floorDepartment) {
+          user = await TenantUser.findOne({
+            floorDepartment: normalizeFloorDepartment(emp.floorDepartment),
+            isDeleted: { $ne: true },
+            isActive: true,
+          })
+        }
+        if (!user) {
+          return res.status(403).json({
+            success: false,
+            message: 'This employee QR is active for attendance, but no floor department or login user is linked for tablet login yet.',
+          })
+        }
+      }
+    }
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid or revoked QR badge.' })
@@ -448,7 +486,9 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
       resource: 'Auth',
       resourceId: user._id,
       action: 'login',
-      detail: `Signed in as ${user.name} (QR badge)`,
+      detail: matchedEmployee
+        ? `Signed in as ${user.name} via employee QR badge (${matchedEmployee.name} / ${matchedEmployee.employeeCode || matchedEmployee._id})`
+        : `Signed in as ${user.name} (QR badge)`,
       module: 'auth',
       ip: req.ip || req.headers?.['x-forwarded-for'] || '',
       userAgent: req.headers?.['user-agent'] || '',

@@ -12,7 +12,9 @@
 //   GET/PUT /api/hr/employees/:id/salary-assignment  (LoopC structured payroll)
 // ==========================================
 
+const crypto   = require('crypto')
 const express  = require('express')
+const QRCode   = require('qrcode')
 const Employee = require('../models/Employee')
 const EmployeeRemark = require('../models/EmployeeRemark')
 const EmployeeSalaryAssignment = require('../models/EmployeeSalaryAssignment')
@@ -72,6 +74,7 @@ const optionalProfileFields = {
   lastIncrement: Joi.alternatives().try(Joi.date().iso(), Joi.string().trim().allow('').max(40), Joi.valid(null)).optional(),
   rebate:       Joi.alternatives().try(Joi.number().min(0), Joi.valid(null), Joi.string().trim().allow('')).optional(),
   remarks:      Joi.string().trim().allow('').max(1000).optional(),
+  floorDepartment: Joi.string().trim().allow('').max(80).optional(),
 }
 
 const createEmployeeSchema = Joi.object({
@@ -107,7 +110,7 @@ function pickEmployeePayload(body) {
     'name', 'idNumber', 'employeeCode', 'address', 'phoneNumber', 'department', 'rating',
     'email', 'photoUrl', 'emergencyContactName', 'emergencyContactPhone', 'joiningDate',
     'position', 'managerName', 'shift', 'status', 'contractRef', 'salaryRef',
-    'salaryAgreed', 'salaryCardNumber', 'lastIncrement', 'rebate', 'remarks',
+    'salaryAgreed', 'salaryCardNumber', 'lastIncrement', 'rebate', 'remarks', 'floorDepartment',
   ]
   const dateFields = new Set(['joiningDate', 'lastIncrement'])
   const moneyFields = new Set(['salaryAgreed', 'rebate'])
@@ -616,6 +619,141 @@ router.put('/:id/salary-assignment', protect, validateParams(employeeIdParam), v
     if (err.code === 11000) {
       return res.status(409).json({ success: false, message: 'Active salary assignment conflict. Retry.' })
     }
+    res.status(500).json({ success: false, message: 'Server error.' })
+  }
+})
+
+// ==========================================
+// PERSONAL EMPLOYEE QR BADGES (additive — never deletes or overwrites employee data)
+// ==========================================
+const hashEmployeeQrToken = (raw) =>
+  crypto.createHash('sha256').update(String(raw || '').trim()).digest('hex')
+
+const bulkQrBodySchema = Joi.object({
+  onlyMissing: Joi.boolean().default(true),
+})
+
+// POST /api/hr/employees/qr/bulk-generate — generate QR badges for all active employees (default: only those without one)
+router.post('/qr/bulk-generate', protect, validateBody(bulkQrBodySchema), async (req, res) => {
+  try {
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'You do not have permission to generate employee QR badges.' })
+    }
+    const { onlyMissing = true } = req.body || {}
+    const TenantEmployee = await Employee.getTenantModel(req.tenant)
+    const filter = {
+      isDeleted: { $ne: true },
+      status: { $ne: 'TERMINATED' },
+    }
+    if (onlyMissing) {
+      filter.qrIssuedAt = null
+    }
+    const employees = await TenantEmployee.find(filter).sort({ employeeCode: 1, name: 1 })
+    const issuedAt = new Date()
+    const badges = []
+
+    for (const emp of employees) {
+      const rawToken = `mgemp_${crypto.randomBytes(24).toString('hex')}`
+      emp.qrTokenHash = hashEmployeeQrToken(rawToken)
+      emp.qrIssuedAt = issuedAt
+      await emp.save({ validateBeforeSave: false })
+      const qrDataUrl = await QRCode.toDataURL(rawToken, { width: 220, margin: 2 })
+      badges.push({
+        id: emp._id,
+        name: emp.name,
+        employeeCode: emp.employeeCode || '',
+        department: emp.department || '',
+        floorDepartment: emp.floorDepartment || '',
+        qrToken: rawToken,
+        qrDataUrl,
+        qrIssuedAt: issuedAt.toISOString(),
+      })
+    }
+
+    await auditLog(req, {
+      resource: 'Employee',
+      resourceId: null,
+      action: 'employee_qr_bulk_generated',
+      detail: `Generated ${badges.length} employee QR badge(s) (onlyMissing=${onlyMissing})`,
+    })
+
+    res.json({
+      success: true,
+      count: badges.length,
+      badges,
+    })
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Server error.' })
+  }
+})
+
+// POST /api/hr/employees/:id/qr — generate (or regenerate) a single employee's QR badge
+router.post('/:id/qr', protect, validateParams(employeeIdParam), async (req, res) => {
+  try {
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'You do not have permission to generate employee QR badges.' })
+    }
+    const TenantEmployee = await Employee.getTenantModel(req.tenant)
+    const emp = await TenantEmployee.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
+    if (!emp) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' })
+    }
+    const rawToken = `mgemp_${crypto.randomBytes(24).toString('hex')}`
+    const issuedAt = new Date()
+    emp.qrTokenHash = hashEmployeeQrToken(rawToken)
+    emp.qrIssuedAt = issuedAt
+    await emp.save({ validateBeforeSave: false })
+    const qrDataUrl = await QRCode.toDataURL(rawToken, { width: 280, margin: 2 })
+
+    await auditLog(req, {
+      resource: 'Employee',
+      resourceId: emp._id,
+      action: 'employee_qr_generated',
+      detail: `Generated QR badge for ${emp.name} (${emp.employeeCode || emp._id})`,
+    })
+
+    res.json({
+      success: true,
+      qrToken: rawToken,
+      qrDataUrl,
+      qrIssuedAt: issuedAt.toISOString(),
+      employee: {
+        id: emp._id,
+        name: emp.name,
+        employeeCode: emp.employeeCode || '',
+        department: emp.department || '',
+        floorDepartment: emp.floorDepartment || '',
+      },
+    })
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Server error.' })
+  }
+})
+
+// DELETE /api/hr/employees/:id/qr — revoke a single employee's QR badge
+router.delete('/:id/qr', protect, validateParams(employeeIdParam), async (req, res) => {
+  try {
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'You do not have permission to revoke employee QR badges.' })
+    }
+    const TenantEmployee = await Employee.getTenantModel(req.tenant)
+    const emp = await TenantEmployee.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
+    if (!emp) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' })
+    }
+    emp.qrTokenHash = undefined
+    emp.qrIssuedAt = null
+    await emp.save({ validateBeforeSave: false })
+
+    await auditLog(req, {
+      resource: 'Employee',
+      resourceId: emp._id,
+      action: 'employee_qr_revoked',
+      detail: `Revoked QR badge for ${emp.name} (${emp.employeeCode || emp._id})`,
+    })
+
+    res.json({ success: true })
+  } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
   }
 })

@@ -1,3 +1,4 @@
+const crypto = require('crypto')
 const express = require('express')
 const { protect } = require('../middleware/auth')
 const AttendanceRecord = require('../models/AttendanceRecord')
@@ -423,6 +424,114 @@ router.post('/records', protect, validateBody(attendanceRecordSchema), async (re
     )
 
     res.json({ success: true, record })
+  } catch {
+    res.status(500).json({ success: false, message: 'Server error.' })
+  }
+})
+
+const qrAttendanceScanSchema = Joi.object({
+  qrToken: Joi.string().trim().min(16).max(256).required(),
+  mode: Joi.string().valid('auto', 'check_in', 'check_out').default('auto'),
+  date: Joi.string().trim().max(32).optional(),
+  shift: Joi.string().trim().max(40).default('Shift 1'),
+  notes: Joi.string().trim().allow('').max(500).default(''),
+})
+
+function formatHHMM(d = new Date()) {
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+// POST /api/attendance/qr-scan — clock-in or clock-out an employee via their personal QR badge
+router.post('/qr-scan', protect, validateBody(qrAttendanceScanSchema), async (req, res) => {
+  try {
+    if (!canManageAttendance(req.user)) {
+      return res.status(403).json({ success: false, message: 'You do not have permission to scan attendance.' })
+    }
+
+    const { qrToken, mode = 'auto', date = dayKey(), shift = 'Shift 1', notes = '' } = req.body
+    const tokenHash = crypto.createHash('sha256').update(String(qrToken || '').trim()).digest('hex')
+    const TenantEmployee = await Employee.getTenantModel(req.tenant)
+    const emp = await TenantEmployee.findOne({ qrTokenHash: tokenHash, isDeleted: { $ne: true } }).lean()
+
+    if (!emp) {
+      return res.status(401).json({ success: false, message: 'Invalid or revoked employee QR badge.' })
+    }
+    if (emp.status === 'TERMINATED' || emp.status === 'INACTIVE') {
+      return res.status(403).json({ success: false, message: `Employee ${emp.name} is ${emp.status}.` })
+    }
+
+    const dateKey = toDateKey(date)
+    const nowTime = formatHHMM(new Date())
+    const empDept = String(emp.department || 'hr').trim().toLowerCase()
+
+    const existing = await AttendanceRecord.findOne({
+      date: dateKey,
+      $or: [{ employeeId: emp._id }, { employeeName: emp.name }],
+    }).lean()
+
+    let action = 'check_in'
+    let checkIn = existing?.checkIn || ''
+    let checkOut = existing?.checkOut || ''
+
+    if (mode === 'check_in') {
+      checkIn = nowTime
+      action = 'check_in'
+    } else if (mode === 'check_out') {
+      checkOut = nowTime
+      action = 'check_out'
+    } else {
+      // auto: first scan of day = check-in, next scan = check-out
+      if (!existing || !existing.checkIn) {
+        checkIn = nowTime
+        action = 'check_in'
+      } else if (!existing.checkOut) {
+        checkOut = nowTime
+        action = 'check_out'
+      } else {
+        checkOut = nowTime
+        action = 'check_out_updated'
+      }
+    }
+
+    const payload = {
+      employeeId: emp._id,
+      userId: existing?.userId || null,
+      employeeName: String(emp.name).trim(),
+      department: empDept,
+      date: dateKey,
+      status: existing?.status && existing.status !== 'absent' ? existing.status : 'present',
+      checkIn,
+      checkOut,
+      shift: existing?.shift || shift,
+      notes: notes || existing?.notes || 'QR scan',
+      markedById: req.user._id,
+      markedByName: req.user.name,
+    }
+
+    const filter = existing
+      ? { _id: existing._id }
+      : { date: dateKey, employeeName: payload.employeeName }
+
+    const record = await AttendanceRecord.findOneAndUpdate(
+      filter,
+      payload,
+      { returnDocument: 'after', upsert: true, runValidators: true },
+    )
+
+    res.json({
+      success: true,
+      action,
+      time: nowTime,
+      employee: {
+        id: emp._id,
+        name: emp.name,
+        employeeCode: emp.employeeCode || '',
+        department: empDept,
+      },
+      record,
+    })
   } catch {
     res.status(500).json({ success: false, message: 'Server error.' })
   }

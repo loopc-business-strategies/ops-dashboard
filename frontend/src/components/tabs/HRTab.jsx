@@ -17,6 +17,11 @@ import RemarksPanel from './hr/RemarksPanel'
 import { downloadPayrollPdf } from './hr/payrollPdfExport'
 import { downloadPayrollExcel } from './hr/payrollExcelExport'
 import { findLocalEmployeeIdentityConflict } from '../../utils/employeeIdentity'
+import {
+  SingleEmployeeQrModal,
+  BulkEmployeeQrModal,
+  QrAttendanceScanModal,
+} from './hr/EmployeeQrModal'
 
 function getHRSubTabs(t) {
   return [
@@ -888,7 +893,54 @@ function EmployeeList({ token, company }) {
   const [rebateBusyId, setRebateBusyId] = useState(null)
   const [tableSort, setTableSort] = useState(DEFAULT_TABLE_SORT)
   const [showUpcoming, setShowUpcoming] = useState(false)
+  const [qrBadgeModal, setQrBadgeModal] = useState(null)
+  const [qrBusyId, setQrBusyId] = useState(null)
+  const [qrRevoking, setQrRevoking] = useState(false)
+  const [bulkQrBadges, setBulkQrBadges] = useState(null)
+  const [bulkQrBusy, setBulkQrBusy] = useState(false)
+  const [qrScanOpen, setQrScanOpen] = useState(false)
   const structured = isStructuredPayrollEnabled(company)
+
+  const handleGenerateEmployeeQr = async (emp) => {
+    setQrBusyId(emp._id)
+    setError('')
+    try {
+      const res = await hrAPI.generateEmployeeQr(token, emp._id)
+      setQrBadgeModal(res)
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to generate employee QR badge.')
+    } finally {
+      setQrBusyId(null)
+    }
+  }
+
+  const handleRevokeEmployeeQr = async () => {
+    const empId = qrBadgeModal?.employee?.id
+    if (!empId) return
+    if (!window.confirm(`Revoke QR badge for ${qrBadgeModal.employee.name}? Their printed QR will stop working.`)) return
+    setQrRevoking(true)
+    try {
+      await hrAPI.revokeEmployeeQr(token, empId)
+      setQrBadgeModal(null)
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to revoke employee QR badge.')
+    } finally {
+      setQrRevoking(false)
+    }
+  }
+
+  const handleBulkGenerateQr = async () => {
+    setBulkQrBusy(true)
+    setError('')
+    try {
+      const res = await hrAPI.bulkGenerateEmployeeQr(token, { onlyMissing: true })
+      setBulkQrBadges(res.badges || [])
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to generate QR badges.')
+    } finally {
+      setBulkQrBusy(false)
+    }
+  }
 
   const yearOptions = useMemo(() => {
     const years = []
@@ -1295,6 +1347,23 @@ function EmployeeList({ token, company }) {
             </button>
             <button
               type="button"
+              onClick={() => setQrScanOpen(true)}
+              className={BTN_SECONDARY}
+              style={{ padding: '0 0.875rem' }}
+            >
+              QR Attendance Scan
+            </button>
+            <button
+              type="button"
+              onClick={handleBulkGenerateQr}
+              disabled={loading || bulkQrBusy}
+              className={BTN_SECONDARY}
+              style={{ padding: '0 0.875rem' }}
+            >
+              {bulkQrBusy ? 'Generating QRs...' : 'Generate Missing QRs'}
+            </button>
+            <button
+              type="button"
               onClick={() => setFormMode('create')}
               className={BTN_PRIMARY}
               style={{ background: 'var(--brand-primary, #F4510B)', color: 'var(--brand-on-primary, #ffffff)', padding: '0 1rem' }}
@@ -1637,6 +1706,16 @@ function EmployeeList({ token, company }) {
                         <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                           <button
                             type="button"
+                            onClick={() => handleGenerateEmployeeQr(emp)}
+                            disabled={qrBusyId === emp._id}
+                            className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 text-[10px] font-bold px-1.5`}
+                            aria-label={`QR badge for ${emp.name}`}
+                            title="Generate / view personal QR badge"
+                          >
+                            {qrBusyId === emp._id ? '...' : 'QR'}
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setFormMode(emp)}
                             className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900`}
                             aria-label={interpolate(t('editEmployeeAria'), { name: emp.name })}
@@ -1674,6 +1753,22 @@ function EmployeeList({ token, company }) {
           </div>
         </div>
       )}
+
+      <SingleEmployeeQrModal
+        badge={qrBadgeModal}
+        onClose={() => setQrBadgeModal(null)}
+        onRevoke={handleRevokeEmployeeQr}
+        revoking={qrRevoking}
+      />
+      <BulkEmployeeQrModal
+        badges={bulkQrBadges}
+        onClose={() => setBulkQrBadges(null)}
+      />
+      <QrAttendanceScanModal
+        open={qrScanOpen}
+        onClose={() => setQrScanOpen(false)}
+        token={token}
+      />
     </div>
   )
 }

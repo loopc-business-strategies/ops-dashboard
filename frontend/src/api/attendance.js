@@ -26,6 +26,9 @@ const createLeaveRequest = async (_token, data) =>
 const reviewLeaveRequest = async (_token, id, data) =>
   (await axios.put(`${BASE}/leave/${id}/decision`, data)).data
 
+const scanQrAttendance = async (_token, data) =>
+  (await axios.post(`${BASE}/qr-scan`, data)).data
+
 const attendanceAPI = {
   getSummary,
   getRecords,
@@ -35,6 +38,7 @@ const attendanceAPI = {
   getLeaveRequests,
   createLeaveRequest,
   reviewLeaveRequest,
+  scanQrAttendance,
 }
 
 export default attendanceAPI
