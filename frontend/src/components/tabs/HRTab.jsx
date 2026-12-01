@@ -1161,6 +1161,7 @@ function EmployeeList({ token, company }) {
     joiningDate: t('joiningDate'),
     workedDays: t('workedDays'),
     salaryAgreed: t('salaryAgreed'),
+    salaryCardNumber: t('salaryCardNumber'),
     rebate: t('rebate'),
     rebatesCollectedAmount: t('rebatesCollectedAmount'),
     rebateStatus: t('rebateStatus'),
