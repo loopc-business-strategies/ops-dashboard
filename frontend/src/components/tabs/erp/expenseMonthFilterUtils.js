@@ -166,6 +166,33 @@ export function buildExpenseTrendBuckets(items = [], year, range = '6m') {
   }))
 }
 
+/**
+ * Monthly trend rows from uncapped backend summary.monthlyTotals (all filtered rows, not capped by limit).
+ * @param {'6m'|'12m'} range
+ */
+export function buildExpenseTrendBucketsFromMonthlyTotals(monthlyTotals = [], year, range = '6m') {
+  const y = Number(year) || new Date().getFullYear()
+  const buckets = aggregateExpensesByMonth([], y)
+  ;(Array.isArray(monthlyTotals) ? monthlyTotals : []).forEach((row) => {
+    if (Number(row?.year) !== y) return
+    const idx = Number(row?.monthIndex)
+    if (Number.isNaN(idx) || idx < 0 || idx > 11) return
+    buckets[idx].amount += Number(row?.amount || 0)
+    buckets[idx].count += Number(row?.count || 0)
+  })
+  const today = new Date()
+  const endIdx = y === today.getFullYear() ? today.getMonth() : 11
+  const monthCount = range === '12m' ? endIdx + 1 : Math.min(6, endIdx + 1)
+  const startIdx = range === '12m' ? 0 : Math.max(0, endIdx - monthCount + 1)
+
+  return buckets.slice(startIdx, endIdx + 1).map((row) => ({
+    ...row,
+    key: `${y}-${String(row.monthIndex + 1).padStart(2, '0')}`,
+    label: `${row.month} ${y}`,
+    year: y,
+  }))
+}
+
 export function peakExpenseTrendMonthIndex(trendRows = []) {
   if (!trendRows.length) return -1
   let peak = trendRows[0]

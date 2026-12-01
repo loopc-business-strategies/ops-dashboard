@@ -89,6 +89,7 @@ export default function ExpenseDashboardModal({ dashboard, token, onClose, onOpe
     items: registerItems,
     categories: registerCategories,
     total: registerTotal,
+    summary: registerSummary,
     loading: registerLoading,
     error: registerError,
   } = useExpenseRegister({
@@ -114,6 +115,7 @@ export default function ExpenseDashboardModal({ dashboard, token, onClose, onOpe
   } = useExpenseChartData({
     dashboard,
     registerItems,
+    registerSummary,
     registerLoading,
     token,
     yearFilter,
@@ -125,6 +127,7 @@ export default function ExpenseDashboardModal({ dashboard, token, onClose, onOpe
     dashboard,
     registerItems,
     registerTotal,
+    registerSummary,
     registerReady,
     filteredTrend,
     monthFilter,

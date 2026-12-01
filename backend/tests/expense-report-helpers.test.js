@@ -259,4 +259,45 @@ describe('expenseReportHelpers', () => {
     expect(register.items[0].description).toBe('Jv/2026/0020')
     expect(register.items[0].amount).toBe(1800)
   })
+
+  it('computes uncapped summary totals across all filtered rows even when limit slices items', () => {
+    const toMoney = (n) => Math.round(Number(n) * 100) / 100
+    const ledgerEntries = [
+      { _id: 'e1', date: new Date('2026-07-10'), amount: 100, exchangeRate: 1, debitAccountId: 'exp-1', creditAccountId: 'cash-1', referenceType: 'payment' },
+      { _id: 'e2', date: new Date('2026-08-15'), amount: 200, exchangeRate: 1, debitAccountId: 'exp-1', creditAccountId: 'cash-1', referenceType: 'payment' },
+      { _id: 'e3', date: new Date('2026-10-05'), amount: 300, exchangeRate: 1, debitAccountId: 'exp-2', creditAccountId: 'bank-1', referenceType: 'payment' },
+      { _id: 'e4', date: new Date('2026-11-20'), amount: 400, exchangeRate: 1, debitAccountId: 'exp-2', creditAccountId: 'bank-1', referenceType: 'payment' },
+    ]
+    const meta = new Map([
+      ['exp-1', { accountCode: '6100', accountName: 'Rent', accountType: 'Expense' }],
+      ['exp-2', { accountCode: '6200', accountName: 'Utilities', accountType: 'Expense' }],
+      ['cash-1', { accountCode: '1010', accountName: 'Cash', accountType: 'Asset' }],
+      ['bank-1', { accountCode: '1020', accountName: 'Bank', accountType: 'Asset' }],
+    ])
+
+    const register = buildExpenseRegisterFromLedger({
+      ledgerEntries,
+      accountMetaMap: meta,
+      periodStart: new Date('2026-01-01'),
+      periodEnd: new Date('2026-12-31T23:59:59'),
+      limit: 2,
+      toMoney,
+    })
+
+    expect(register.total).toBe(4)
+    expect(register.items).toHaveLength(2)
+    expect(register.summary.totalCount).toBe(4)
+    expect(register.summary.totalAmount).toBe(1000)
+    expect(register.summary.avgAmount).toBe(250)
+    expect(register.summary.breakdown).toEqual([
+      { name: 'Utilities', amount: 700 },
+      { name: 'Rent', amount: 300 },
+    ])
+    expect(register.summary.monthlyTotals).toEqual([
+      { year: 2026, monthIndex: 6, amount: 100, count: 1 },
+      { year: 2026, monthIndex: 7, amount: 200, count: 1 },
+      { year: 2026, monthIndex: 9, amount: 300, count: 1 },
+      { year: 2026, monthIndex: 10, amount: 400, count: 1 },
+    ])
+  })
 })

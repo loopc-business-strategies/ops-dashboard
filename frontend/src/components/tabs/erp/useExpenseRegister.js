@@ -122,6 +122,7 @@ export function useExpenseRegister({
   const [items, setItems] = useState([])
   const [categories, setCategories] = useState([])
   const [total, setTotal] = useState(0)
+  const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const loadSeqRef = useRef(0)
@@ -144,12 +145,14 @@ export function useExpenseRegister({
       setItems(res.items || [])
       setTotal(Number(res.total || 0))
       setCategories(res.categories || [])
+      setSummary(res.summary || null)
     } catch (e) {
       if (seq !== loadSeqRef.current) return
       setError(e.response?.data?.message || 'Failed to load expense register')
       setItems([])
       setTotal(0)
       setCategories([])
+      setSummary(null)
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false)
@@ -166,6 +169,7 @@ export function useExpenseRegister({
     items,
     categories,
     total,
+    summary,
     loading,
     error,
     reload: load,

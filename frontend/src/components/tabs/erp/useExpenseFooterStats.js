@@ -29,6 +29,7 @@ export function useExpenseFooterStats({
   dashboard,
   registerItems = [],
   registerTotal = 0,
+  registerSummary = null,
   registerReady = false,
   filteredTrend = [],
   monthFilter = '',
@@ -40,15 +41,20 @@ export function useExpenseFooterStats({
   const dashboardTxCount = Number(exp.transactionCount || 0)
   const dashboardAvg = dashboardTxCount > 0 ? dashboardCurrentTotal / dashboardTxCount : 0
 
-  const periodTotal = registerItems.reduce((sum, row) => sum + Number(row.amount || 0), 0)
+  const hasFullSummary = Boolean(registerSummary && typeof registerSummary.totalAmount === 'number')
+  const periodTotal = hasFullSummary
+    ? Number(registerSummary.totalAmount || 0)
+    : registerItems.reduce((sum, row) => sum + Number(row.amount || 0), 0)
   const { currentMonthAmount, lastMonthAmount: trendLastMonth } = getTrendMonthPair(filteredTrend, monthFilter)
 
   const lastMonthAmount = registerReady ? trendLastMonth : dashboardLastMonthTotal
   const ytdTotal = registerReady ? periodTotal : dashboardYtdTotal
-  const txCount = registerReady ? registerTotal : dashboardTxCount
-  const avgExpense = registerItems.length > 0
-    ? periodTotal / registerItems.length
-    : dashboardAvg
+  const txCount = registerReady
+    ? (hasFullSummary ? Number(registerSummary.totalCount ?? registerTotal ?? 0) : registerTotal)
+    : dashboardTxCount
+  const avgExpense = hasFullSummary
+    ? (txCount > 0 ? periodTotal / txCount : 0)
+    : (registerItems.length > 0 ? periodTotal / registerItems.length : dashboardAvg)
 
   const deltaBaseCurrent = registerReady ? currentMonthAmount : dashboardCurrentTotal
   const deltaBaseLast = registerReady ? trendLastMonth : dashboardLastMonthTotal

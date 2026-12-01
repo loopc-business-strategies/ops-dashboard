@@ -176,11 +176,48 @@ function buildExpenseRegisterFromLedger({
     filtered = filtered.filter((item) => item.paymentSource === normalizedPayment)
   }
 
+  const roundMoney = (val) => (typeof toMoney === 'function' ? toMoney(val) : Math.round((Number(val) || 0) * 100) / 100)
+  const categoryTotalsMap = new Map()
+  const monthlyTotalsMap = new Map()
+  let totalAmountRaw = 0
+
+  for (const item of filtered) {
+    const amt = Number(item.amount || 0)
+    totalAmountRaw += amt
+    const catKey = item.category || 'Other'
+    categoryTotalsMap.set(catKey, (categoryTotalsMap.get(catKey) || 0) + amt)
+    const d = new Date(item.date)
+    if (!Number.isNaN(d.getTime())) {
+      const y = d.getFullYear()
+      const m = d.getMonth()
+      const ymKey = `${y}-${String(m + 1).padStart(2, '0')}`
+      const bucket = monthlyTotalsMap.get(ymKey) || { year: y, monthIndex: m, amount: 0, count: 0 }
+      bucket.amount += amt
+      bucket.count += 1
+      monthlyTotalsMap.set(ymKey, bucket)
+    }
+  }
+
+  const totalAmount = roundMoney(totalAmountRaw)
+  const totalCount = filtered.length
+  const summary = {
+    totalAmount,
+    totalCount,
+    avgAmount: totalCount > 0 ? roundMoney(totalAmount / totalCount) : 0,
+    breakdown: [...categoryTotalsMap.entries()]
+      .map(([name, amount]) => ({ name, amount: roundMoney(amount) }))
+      .sort((a, b) => b.amount - a.amount),
+    monthlyTotals: [...monthlyTotalsMap.values()]
+      .map((row) => ({ ...row, amount: roundMoney(row.amount) }))
+      .sort((a, b) => (a.year - b.year) || (a.monthIndex - b.monthIndex)),
+  }
+
   const cappedLimit = Math.min(Math.max(Number(limit) || 200, 1), 500)
 
   return {
-    total: filtered.length,
+    total: totalCount,
     categories,
+    summary,
     items: filtered.slice(0, cappedLimit),
   }
 }

@@ -72,15 +72,15 @@ export default function ExpenseChartsPanel({
   baseCurrencyCode = 'USD',
 }) {
   const { t } = useLanguage()
-  const donutSize = compact ? 108 : 158
-  const donutStroke = compact ? 24 : 34
+  const donutSize = compact ? 88 : 158
+  const donutStroke = compact ? 20 : 34
   const trendHeight = compact ? 110 : 190
   const barMaxHeight = compact ? 90 : 135
   const sectionPadding = compact ? '0.55rem' : '0.95rem'
   const titleSize = compact ? '0.75rem' : '0.88rem'
   const legendSize = compact ? '0.68rem' : '0.78rem'
-  const legendCols = compact ? 'minmax(0, 1fr) 36px 72px' : 'minmax(0, 1fr) 48px 92px'
-  const breakdownGrid = compact ? '96px minmax(0, 1fr)' : '170px minmax(0, 1fr)'
+  const legendCols = compact ? 'minmax(0, 1fr) auto auto' : 'minmax(0, 1fr) 48px 92px'
+  const breakdownGrid = compact ? '88px minmax(0, 1fr)' : '170px minmax(0, 1fr)'
 
   return (
     <div
@@ -108,10 +108,10 @@ export default function ExpenseChartsPanel({
             {segments.length === 0
               ? <p style={{ margin: 0, fontSize: legendSize, color: '#9CA3AF' }}>{t('noBreakdownData')}</p>
               : segments.map((seg) => (
-                <div key={seg.label} style={{ display: 'grid', gridTemplateColumns: legendCols, alignItems: 'center', gap: '0.5rem', fontSize: legendSize, color: '#374151' }}>
+                <div key={seg.label} style={{ display: 'grid', gridTemplateColumns: legendCols, alignItems: 'center', gap: compact ? '0.35rem' : '0.5rem', fontSize: legendSize, color: '#374151' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: seg.color, flexShrink: 0 }} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{seg.label}</span>
+                    <span title={seg.label} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{seg.label}</span>
                   </div>
                   <span style={{ textAlign: 'right', color: '#374151', fontWeight: '700' }}>{seg.pct.toFixed(0)}%</span>
                   <span style={{ textAlign: 'right', color: '#111827', fontWeight: '800' }}>{fmtDollar(seg.value, baseCurrencyCode)}</span>

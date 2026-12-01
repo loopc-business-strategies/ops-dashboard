@@ -386,6 +386,7 @@ function ExpensesWidget({ dashboard, token, baseCurrencyCode = 'USD', reportRead
   const {
     items: registerItems,
     total: registerTotal,
+    summary: registerSummary,
     loading: registerLoading,
   } = useExpenseRegister({
     token,
@@ -409,6 +410,7 @@ function ExpensesWidget({ dashboard, token, baseCurrencyCode = 'USD', reportRead
   } = useExpenseChartData({
     dashboard,
     registerItems,
+    registerSummary,
     registerLoading: registerLoading || !expenseListReady,
     token,
     yearFilter,
@@ -420,6 +422,7 @@ function ExpensesWidget({ dashboard, token, baseCurrencyCode = 'USD', reportRead
     dashboard,
     registerItems,
     registerTotal,
+    registerSummary,
     registerReady,
     filteredTrend,
     monthFilter: '',

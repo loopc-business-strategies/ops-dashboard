@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import {
   buildExpenseBreakdownFromRegister,
   buildExpenseTrendBuckets,
+  buildExpenseTrendBucketsFromMonthlyTotals,
   expenseMonthLabel,
   peakExpenseTrendMonthIndex,
 } from './expenseMonthFilterUtils'
@@ -11,6 +12,7 @@ export const EXPENSE_CHART_COLORS = ['var(--purple)', '#49B68D', '#A8D8C0', '#15
 export function useExpenseChartData({
   dashboard,
   registerItems = [],
+  registerSummary = null,
   registerLoading = false,
   token,
   yearFilter,
@@ -25,18 +27,28 @@ export function useExpenseChartData({
   const selectedMonthIndex = monthFilter === '' ? -1 : Number(monthFilter)
   const registerReady = Boolean(token) && !registerLoading
 
-  const { categories: registerBreakdown, total: registerBreakdownTotal } = useMemo(
-    () => buildExpenseBreakdownFromRegister(registerItems),
-    [registerItems],
-  )
+  const { categories: registerBreakdown, total: registerBreakdownTotal } = useMemo(() => {
+    if (registerSummary && Array.isArray(registerSummary.breakdown)) {
+      return {
+        categories: registerSummary.breakdown,
+        total: Number(registerSummary.totalAmount || 0),
+      }
+    }
+    return buildExpenseBreakdownFromRegister(registerItems)
+  }, [registerSummary, registerItems])
 
   const filteredTrend = useMemo(() => {
-    if (registerReady) return buildExpenseTrendBuckets(registerItems, yearFilter, trendRange)
+    if (registerReady) {
+      if (registerSummary && Array.isArray(registerSummary.monthlyTotals)) {
+        return buildExpenseTrendBucketsFromMonthlyTotals(registerSummary.monthlyTotals, yearFilter, trendRange)
+      }
+      return buildExpenseTrendBuckets(registerItems, yearFilter, trendRange)
+    }
     const trend = exp?.monthlyTrend || []
     return trend
       .filter((row) => String(row.year) === yearFilter)
       .slice(trendRange === '12m' ? -12 : -6)
-  }, [registerReady, registerItems, yearFilter, trendRange, exp?.monthlyTrend])
+  }, [registerReady, registerSummary, registerItems, yearFilter, trendRange, exp?.monthlyTrend])
 
   const maxTrend = Math.max(...filteredTrend.map((row) => Number(row.amount || 0)), 1)
   const peakMonthIndex = peakExpenseTrendMonthIndex(filteredTrend)
