@@ -4,6 +4,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -28,6 +29,19 @@ import { buttonShadow, tabletDashboard as td } from '@/src/theme'
 
 type Mode = 'qr' | 'password' | 'done'
 
+const FLOOR_DEPARTMENTS = [
+  { key: 'vault_room', label: 'Vault Room' },
+  { key: 'melting', label: 'Melting' },
+  { key: 'rolling', label: 'Rolling' },
+  { key: 'stamping', label: 'Stamping' },
+  { key: 'pendent_section', label: 'Pendant Section' },
+  { key: 'bangle_area', label: 'Bangle Area' },
+  { key: 'welding_area', label: 'Welding Area' },
+  { key: 'assembly', label: 'Assembly' },
+  { key: 'qc', label: 'QC' },
+  { key: 'finished_goods', label: 'Finished Goods' },
+] as const
+
 type Props = {
   visible: boolean
   onClose: () => void
@@ -40,6 +54,7 @@ const FOOTER_HEIGHT = 120
 export function EmployeeLoginModal({ visible, onClose }: Props) {
   const { login, loginWithQr } = useAuth()
   const [mode, setMode] = useState<Mode>('qr')
+  const [selectedDept, setSelectedDept] = useState<string>('')
   const [employee, setEmployee] = useState('')
   const [password, setPassword] = useState('')
   const [qrInput, setQrInput] = useState('')
@@ -116,15 +131,15 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
     run(async () => {
       const token = String(rawCode ?? qrInput).trim()
       if (!token) throw new Error('Scan or enter an employee QR badge.')
-      await loginWithQr(token)
+      await loginWithQr(token, { floorDepartment: selectedDept || undefined })
       dismiss()
     })
 
   const handleBarcodeScanned = ({ data }: { data: string }) => {
     const token = String(data || '').trim()
     if (!token || busy || qrLockRef.current) return
-    if (!token.startsWith('mgqr_')) {
-      setError('Not an MG Floor QR badge.')
+    if (!token.startsWith('mgqr_') && !token.startsWith('mgemp_')) {
+      setError('Not an MG employee QR badge.')
       return
     }
     qrLockRef.current = true
@@ -204,6 +219,39 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
             bottomOffset={FOOTER_HEIGHT}
             contentContainerStyle={styles.content}
           >
+            {mode !== 'done' ? (
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.label}>Department</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8, paddingVertical: 6 }}
+                >
+                  {FLOOR_DEPARTMENTS.map((dept) => {
+                    const active = selectedDept === dept.key
+                    return (
+                      <Pressable
+                        key={dept.key}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setError(null)
+                          setSelectedDept(active ? '' : dept.key)
+                        }}
+                        style={[
+                          styles.chip,
+                          active && { backgroundColor: td.orange, borderColor: td.orange },
+                        ]}
+                      >
+                        <Text style={[styles.chipText, active && { color: '#ffffff' }]}>
+                          {dept.label}
+                        </Text>
+                      </Pressable>
+                    )
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
+
             {mode !== 'done' ? (
               <View style={styles.modeTabs}>
                 <Pressable
@@ -287,7 +335,7 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
                   style={[styles.input, { marginTop: 8 }]}
                   value={qrInput}
                   onChangeText={setQrInput}
-                  placeholder="mgqr_..."
+                  placeholder="mgemp_... or mgqr_..."
                   placeholderTextColor={td.textMuted}
                   editable={!busy}
                   returnKeyType="go"

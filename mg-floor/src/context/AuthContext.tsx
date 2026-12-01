@@ -59,7 +59,7 @@ type AuthState = {
   /** Employees who logged out of this tablet today. */
   loggedOut: LoggedOutEntry[]
   login: (name: string, password: string, opts?: LoginOptions) => Promise<FloorSession>
-  loginWithQr: (qrToken: string, opts?: LoginOptions) => Promise<FloorSession>
+  loginWithQr: (qrToken: string, opts?: LoginOptions & { floorDepartment?: string }) => Promise<FloorSession>
   logoutUser: (userId: string) => Promise<void>
   /** Logs out every employee on this tablet. */
   logout: () => Promise<void>
@@ -201,7 +201,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   const loginWithQr = useCallback(
-    async (qrToken: string, opts?: LoginOptions) => addSession(await apiLoginWithQr(qrToken), 'qr', opts),
+    async (qrToken: string, opts?: LoginOptions & { floorDepartment?: string }) =>
+      addSession(await apiLoginWithQr(qrToken, opts?.floorDepartment), 'qr', opts),
     [addSession],
   )
 

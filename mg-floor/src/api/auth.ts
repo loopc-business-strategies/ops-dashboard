@@ -37,11 +37,15 @@ export async function login(name: string, password: string) {
   return checkLoginResponse(data)
 }
 
-export async function loginWithQr(qrToken: string) {
+export async function loginWithQr(qrToken: string, floorDepartment?: string) {
   const data = await apiRequest<LoginResponse>('/api/auth/qr-login', {
     method: 'POST',
     token: null,
-    body: { qrToken: qrToken.trim(), company: MG_TENANT },
+    body: {
+      qrToken: qrToken.trim(),
+      company: MG_TENANT,
+      ...(floorDepartment ? { floorDepartment } : {}),
+    },
   })
   return checkLoginResponse(data)
 }

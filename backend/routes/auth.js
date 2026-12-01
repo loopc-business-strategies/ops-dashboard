@@ -416,11 +416,12 @@ const hashFloorQrToken = (raw) =>
 const qrLoginSchema = Joi.object({
   qrToken: Joi.string().trim().min(16).max(256).required(),
   company: Joi.string().trim().max(40).optional(),
+  floorDepartment: Joi.string().trim().allow('').max(80).optional(),
 })
 
 router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
   try {
-    const { company, qrToken } = req.body
+    const { company, qrToken, floorDepartment: requestedDept } = req.body
     const tenant = resolveRequestTenant(req, company)
 
     if (!tenant) {
@@ -455,9 +456,10 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
             isDeleted: { $ne: true },
           })
         }
-        if (!user && emp.floorDepartment) {
+        const targetDept = normalizeFloorDepartment(requestedDept || emp.floorDepartment || '')
+        if (!user && targetDept) {
           user = await TenantUser.findOne({
-            floorDepartment: normalizeFloorDepartment(emp.floorDepartment),
+            floorDepartment: targetDept,
             isDeleted: { $ne: true },
             isActive: true,
           })
@@ -465,7 +467,7 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
         if (!user) {
           return res.status(403).json({
             success: false,
-            message: 'This employee QR is active for attendance, but no floor department or login user is linked for tablet login yet.',
+            message: 'Please select a Department first, then scan your QR badge.',
           })
         }
       }
