@@ -457,7 +457,7 @@ function EmployeeForm({
         className={`relative flex h-full w-full max-w-[560px] flex-col border-l border-slate-200 bg-white transition-transform duration-300 ease-out ${entered ? 'translate-x-0' : 'translate-x-full'}`}
         style={{ boxShadow: 'inset 3px 0 0 0 var(--brand-primary, #ea580c), -16px 0 40px rgba(15,23,42,0.14)' }}
       >
-        <div className="shrink-0 border-b border-slate-200 bg-white px-6 py-4">
+        <div className="shrink-0 border-b border-slate-200 bg-white px-6 py-4" style={{ padding: '18px 24px' }}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-lg font-semibold leading-snug text-slate-950">
@@ -479,7 +479,7 @@ function EmployeeForm({
         </div>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5" style={{ padding: '20px 24px' }}>
             {error && (
               <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm font-medium text-red-700">
                 <p>{error}</p>
