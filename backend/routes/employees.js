@@ -291,9 +291,20 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
     let lastErr = null
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       payload.employeeCode = await resolveEmployeeCodeForCreate(TenantEmployee, payload.employeeCode)
+      const rawQrToken = `mgemp_${crypto.randomBytes(24).toString('hex')}`
+      const qrIssuedAt = new Date()
+      payload.qrTokenHash = crypto.createHash('sha256').update(rawQrToken).digest('hex')
+      payload.qrIssuedAt = qrIssuedAt
       try {
         const employee = await TenantEmployee.create(payload)
-        return res.status(201).json({ success: true, employee })
+        const qrDataUrl = await QRCode.toDataURL(rawQrToken, { width: 280, margin: 2 })
+        return res.status(201).json({
+          success: true,
+          employee,
+          qrToken: rawQrToken,
+          qrDataUrl,
+          qrIssuedAt: qrIssuedAt.toISOString(),
+        })
       } catch (err) {
         lastErr = err
         if (isDuplicateKeyError(err) && duplicateFieldFromMongoError(err) === 'employeeCode') {

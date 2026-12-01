@@ -416,12 +416,13 @@ function EmployeeForm({
     setArchivedConflict(null)
     try {
       const payload = buildEmployeePayload(form)
+      let savedRes = null
       if (isEdit) {
-        await hrAPI.updateEmployee(token, initialEmployee._id, payload)
+        savedRes = await hrAPI.updateEmployee(token, initialEmployee._id, payload)
       } else {
-        await hrAPI.createEmployee(token, payload)
+        savedRes = await hrAPI.createEmployee(token, payload)
       }
-      onSave()
+      onSave(savedRes)
     } catch (err) {
       const data = err.response?.data
       if (data?.code === 'ARCHIVED_EMPLOYEE') {
@@ -1479,7 +1480,24 @@ function EmployeeList({ token, company }) {
           employees={employees}
           initialEmployee={formMode === 'create' ? null : formMode}
           nextEmployeeCode={formMode === 'create' ? nextEmployeeCode(employees) : ''}
-          onSave={() => { setFormMode(null); handleRefresh() }}
+          onSave={(savedRes) => {
+            setFormMode(null)
+            handleRefresh()
+            if (savedRes?.qrToken && savedRes?.employee) {
+              setQrBadgeModal({
+                qrToken: savedRes.qrToken,
+                qrDataUrl: savedRes.qrDataUrl,
+                qrIssuedAt: savedRes.qrIssuedAt,
+                employee: {
+                  id: savedRes.employee._id,
+                  name: savedRes.employee.name,
+                  employeeCode: savedRes.employee.employeeCode || '',
+                  department: savedRes.employee.department || '',
+                  floorDepartment: savedRes.employee.floorDepartment || '',
+                },
+              })
+            }
+          }}
           onCancel={() => setFormMode(null)}
           onReactivate={async (emp) => {
             try {
@@ -1513,7 +1531,23 @@ function EmployeeList({ token, company }) {
           company={company}
           employeeId={profileId}
           onClose={() => setProfileId(null)}
-          onSaved={() => handleRefresh()}
+          onSaved={(savedRes) => {
+            handleRefresh()
+            if (savedRes?.qrToken && savedRes?.employee) {
+              setQrBadgeModal({
+                qrToken: savedRes.qrToken,
+                qrDataUrl: savedRes.qrDataUrl,
+                qrIssuedAt: savedRes.qrIssuedAt,
+                employee: {
+                  id: savedRes.employee._id,
+                  name: savedRes.employee.name,
+                  employeeCode: savedRes.employee.employeeCode || '',
+                  department: savedRes.employee.department || '',
+                  floorDepartment: savedRes.employee.floorDepartment || '',
+                },
+              })
+            }
+          }}
         />
       )}
 
