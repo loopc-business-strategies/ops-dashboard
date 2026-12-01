@@ -48,7 +48,9 @@
     "browserslist": "4.28.7",
     "@xmldom/xmldom": "0.9.12",
     "node-forge": "^1.4.2",
-    "decode-uri-component": "^0.5.1"
+    "decode-uri-component": "^0.5.1",
+    "image-size": "^2.0.3",
+    "zod": "^4.6.6"
   },
   "scripts": {
     "check": "npm run typecheck && npm run test",
