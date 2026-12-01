@@ -97,6 +97,7 @@ export default function ERPGoldAlloyTab({
   const [newMixOpen, setNewMixOpen] = useState(false)
   const [postedMixes, setPostedMixes] = useState([])
   const [postedMixesLoading, setPostedMixesLoading] = useState(false)
+  const [expandedMixGroups, setExpandedMixGroups] = useState({})
   const [mixActionId, setMixActionId] = useState('')
   const [updateOpen, setUpdateOpen] = useState(false)
   const [updatePosted, setUpdatePosted] = useState(null)
@@ -1144,11 +1145,43 @@ export default function ERPGoldAlloyTab({
               Posted and Updated versions of the same finished product are grouped and linked. View / Edit / Update / Delete on every row.
             </p>
           </div>
-          <span style={{ fontSize: '0.78rem', color: '#94A3B8', fontWeight: 700 }}>
-            {postedMixesLoading
-              ? 'Loading…'
-              : `${postedMixGroups.length} group${postedMixGroups.length === 1 ? '' : 's'} · ${postedMixes.length} mix${postedMixes.length === 1 ? '' : 'es'}`}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            {postedMixGroups.some((g) => g.rows.length > 1) ? (() => {
+              const linkedGroups = postedMixGroups.filter((g) => g.rows.length > 1)
+              const allExpanded = linkedGroups.every((g) => Boolean(expandedMixGroups[g.id]))
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (allExpanded) {
+                      setExpandedMixGroups({})
+                    } else {
+                      const next = {}
+                      linkedGroups.forEach((g) => { next[g.id] = true })
+                      setExpandedMixGroups(next)
+                    }
+                  }}
+                  style={{
+                    padding: '0.28rem 0.65rem',
+                    borderRadius: '0.35rem',
+                    border: '1px solid #FED7AA',
+                    background: allExpanded ? '#FFF7ED' : '#FFFFFF',
+                    color: '#9A3412',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {allExpanded ? 'Hide all lists' : 'Show all lists'}
+                </button>
+              )
+            })() : null}
+            <span style={{ fontSize: '0.78rem', color: '#94A3B8', fontWeight: 700 }}>
+              {postedMixesLoading
+                ? 'Loading…'
+                : `${postedMixGroups.length} group${postedMixGroups.length === 1 ? '' : 's'} · ${postedMixes.length} mix${postedMixes.length === 1 ? '' : 'es'}`}
+            </span>
+          </div>
         </div>
         {!postedMixesLoading && postedMixes.length > 0 && postedMixes.every((row) => row.isHistory) ? (
           <div style={{
@@ -1200,6 +1233,11 @@ export default function ERPGoldAlloyTab({
                   group.finishedName || 'Alloy mix',
                 ].filter(Boolean).join(' · ')
                 const versionCount = group.rows.length
+                const isGroupExpanded = Boolean(expandedMixGroups[group.id])
+                const hiddenCount = Math.max(0, versionCount - 1)
+                const visibleRows = versionCount > 1 && !isGroupExpanded
+                  ? group.rows.slice(0, 1)
+                  : group.rows
                 return (
                   <Fragment key={group.id}>
                     {versionCount > 1 ? (
@@ -1214,14 +1252,49 @@ export default function ERPGoldAlloyTab({
                             borderTop: '1px solid #FED7AA',
                           }}
                         >
-                          Linked mix group · {groupTitle}
-                          <span style={{ fontWeight: 600, color: '#C2410C', marginLeft: '0.55rem' }}>
-                            · {versionCount} versions (Posted → Updated)
-                          </span>
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.75rem',
+                            flexWrap: 'wrap',
+                          }}
+                          >
+                            <div>
+                              Linked mix group · {groupTitle}
+                              <span style={{ fontWeight: 600, color: '#C2410C', marginLeft: '0.55rem' }}>
+                                · {versionCount} versions (Posted → Updated)
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-expanded={isGroupExpanded}
+                              onClick={() => setExpandedMixGroups((prev) => ({
+                                ...prev,
+                                [group.id]: !prev[group.id],
+                              }))}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                padding: '0.24rem 0.6rem',
+                                borderRadius: '0.35rem',
+                                border: '1px solid #FB923C',
+                                background: isGroupExpanded ? '#EA580C' : '#FFFFFF',
+                                color: isGroupExpanded ? '#FFFFFF' : '#9A3412',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <span>{isGroupExpanded ? '▾' : '▸'}</span>
+                              <span>{isGroupExpanded ? 'Hide list' : `Show list (${hiddenCount})`}</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ) : null}
-                    {group.rows.map((row, rowIndex) => {
+                    {visibleRows.map((row, rowIndex) => {
                       const whenLabel = row.at
                         ? new Date(row.at).toLocaleString(undefined, {
                           month: 'short',
