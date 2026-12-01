@@ -457,10 +457,24 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
           })
         }
         const targetDept = normalizeFloorDepartment(requestedDept || emp.floorDepartment || '')
+        if (user && targetDept && normalizeFloorDepartment(user.floorDepartment) !== targetDept) {
+          user.floorDepartment = targetDept
+          await user.save({ validateBeforeSave: false })
+        }
         if (!user && targetDept) {
-          user = await TenantUser.findOne({
+          const cleanName = String(emp.name || emp.employeeCode || 'Employee').trim()
+          const safeCode = String(emp.employeeCode || emp._id).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '')
+          const uniqueEmail = `floor.${safeCode}.${crypto.randomBytes(3).toString('hex')}@${tenant}.local`
+          const randomPassword = `MgFloor!${crypto.randomBytes(12).toString('hex')}9`
+          user = await TenantUser.create({
+            name: cleanName,
+            fullName: cleanName,
+            email: uniqueEmail,
+            password: randomPassword,
+            role: 'department_user',
+            department: 'operations',
             floorDepartment: targetDept,
-            isDeleted: { $ne: true },
+            employeeCode: emp.employeeCode || '',
             isActive: true,
           })
         }
