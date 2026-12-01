@@ -30,4 +30,10 @@ export const mgFloorBatchEntriesApi = {
   syncLog: async (params) => (await axios.get(`${API_ORIGIN}/api/mg-floor/sync-log`, { params })).data,
   /** Manager assigned on the tablets per department, e.g. { melting: { id, name } }. */
   departmentManagers: async () => (await axios.get(`${API_ORIGIN}/api/mg-floor/department-managers`)).data,
+  /** Floor / Production managers who can be assigned to departments. */
+  departmentManagerOptions: async () =>
+    (await axios.get(`${API_ORIGIN}/api/mg-floor/department-managers/options`)).data,
+  /** Assign (or unassign with null) a manager for a floor department. */
+  setDepartmentManager: async (department, managerId) =>
+    (await axios.put(`${API_ORIGIN}/api/mg-floor/department-managers/${encodeURIComponent(department)}`, { managerId })).data,
 }

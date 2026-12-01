@@ -4,6 +4,7 @@ import { subscribeRealtimeEvents } from '../../../utils/realtimeEventsBus'
 import { OLD_PENDING_MINUTES, compareMetalOut, formatGrams, formatWait, minutesWaiting, undoMinutesLeft } from './floorBatchCheck'
 import { OPS_C as C } from './operationsTabTokens'
 import { B, Badge, TableWrap, TableHead, SH, Modal, ML, MTA, TH, TD } from './operationsTabUI'
+import FloorDepartmentManagersPanel from './FloorDepartmentManagersPanel'
 
 const POLL_MS = 30000
 const FILTERS = [
@@ -213,6 +214,8 @@ export default function TabFloorManager({ showToast, onChanged }) {
       >
         <button type="button" className={B.sec} onClick={() => { setLoading(true); load() }}>Refresh</button>
       </SH>
+
+      <FloorDepartmentManagersPanel toast={toast} />
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {FILTERS.map((f) => {
