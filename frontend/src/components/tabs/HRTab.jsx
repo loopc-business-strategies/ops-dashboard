@@ -513,22 +513,27 @@ function EmployeeForm({
               </div>
             )}
 
-            <div className="space-y-4">
-              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('identitySection')}</p>
-                <div className="space-y-3.5">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <section
+                className="rounded-xl border border-slate-200 bg-white shadow-sm"
+                style={{ padding: '18px 20px' }}
+              >
+                <p style={{ margin: '0 0 14px 0', fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#64748b' }}>
+                  {t('identitySection')}
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   <div>
                     <FieldLabel required>{t('employeeName')}</FieldLabel>
-                    <input type="text" value={form.name} onChange={set('name')} placeholder={t('namePlaceholder')} className={DRAWER_INPUT} />
+                    <input type="text" value={form.name} onChange={set('name')} placeholder={t('namePlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                   </div>
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: '14px' }}>
                     <div>
                       <FieldLabel required>{t('phone')}</FieldLabel>
-                      <input type="tel" value={form.phoneNumber} onChange={set('phoneNumber')} placeholder={t('phonePlaceholder')} className={DRAWER_INPUT} />
+                      <input type="tel" value={form.phoneNumber} onChange={set('phoneNumber')} placeholder={t('phonePlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                     </div>
                     <div>
                       <FieldLabel required>{t('idNumber')}</FieldLabel>
-                      <input type="text" value={form.idNumber} onChange={set('idNumber')} placeholder={t('idNumberPlaceholder')} className={DRAWER_INPUT} />
+                      <input type="text" value={form.idNumber} onChange={set('idNumber')} placeholder={t('idNumberPlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                     </div>
                     <div className="sm:col-span-2">
                       <FieldLabel required>{t('employeeCode')}</FieldLabel>
@@ -538,6 +543,7 @@ function EmployeeForm({
                         readOnly
                         placeholder={t('employeeCodePlaceholder')}
                         className={`${DRAWER_INPUT} cursor-default bg-slate-50 text-slate-600`}
+                        style={{ padding: '10px 14px' }}
                         aria-readonly="true"
                       />
                     </div>
@@ -545,30 +551,40 @@ function EmployeeForm({
                 </div>
               </section>
 
-              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('employmentDatesSection')}</p>
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <section
+                className="rounded-xl border border-slate-200 bg-white shadow-sm"
+                style={{ padding: '18px 20px' }}
+              >
+                <p style={{ margin: '0 0 14px 0', fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#64748b' }}>
+                  {t('employmentDatesSection')}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: '14px' }}>
                   <div>
                     <FieldLabel>{t('joiningDate')}</FieldLabel>
-                    <input type="date" value={form.joiningDate} onChange={set('joiningDate')} className={DRAWER_INPUT} />
+                    <input type="date" value={form.joiningDate} onChange={set('joiningDate')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                   </div>
                   <div>
                     <FieldLabel>{t('lastIncrement')}</FieldLabel>
-                    <input type="date" value={form.lastIncrement} onChange={set('lastIncrement')} className={DRAWER_INPUT} />
+                    <input type="date" value={form.lastIncrement} onChange={set('lastIncrement')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                   </div>
                 </div>
               </section>
 
-              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{t('compensationSection')}</p>
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <section
+                className="rounded-xl border border-slate-200 bg-white shadow-sm"
+                style={{ padding: '18px 20px' }}
+              >
+                <p style={{ margin: '0 0 14px 0', fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#64748b' }}>
+                  {t('compensationSection')}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: '14px' }}>
                   <div>
                     <FieldLabel>{t('salaryAgreed')}</FieldLabel>
-                    <input type="number" min="0" step="0.01" value={form.salaryAgreed} onChange={set('salaryAgreed')} placeholder={t('salaryPlaceholder')} className={DRAWER_INPUT} />
+                    <input type="number" min="0" step="0.01" value={form.salaryAgreed} onChange={set('salaryAgreed')} placeholder={t('salaryPlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                   </div>
                   <div>
                     <FieldLabel>{t('rebate')}</FieldLabel>
-                    <input type="number" min="0" step="0.01" value={form.rebate} onChange={set('rebate')} placeholder={t('rebatePlaceholder')} className={DRAWER_INPUT} />
+                    <input type="number" min="0" step="0.01" value={form.rebate} onChange={set('rebate')} placeholder={t('rebatePlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                   </div>
                   <div className="sm:col-span-2">
                     <FieldLabel>{t('salaryCardNumber')}</FieldLabel>
@@ -580,6 +596,7 @@ function EmployeeForm({
                       onChange={set('salaryCardNumber')}
                       placeholder={t('salaryCardNumberPlaceholder')}
                       className={DRAWER_INPUT}
+                      style={{ padding: '10px 14px' }}
                     />
                   </div>
                 </div>
@@ -587,7 +604,7 @@ function EmployeeForm({
             </div>
           </div>
 
-          <div className="shrink-0 border-t border-slate-200 bg-white px-6 py-4">
+          <div className="shrink-0 border-t border-slate-200 bg-white" style={{ padding: '16px 24px' }}>
             <div className="flex flex-nowrap items-center justify-end gap-3">
               <button type="button" onClick={onCancel} className={FOOTER_CANCEL_BTN}>
                 {t('cancel')}
