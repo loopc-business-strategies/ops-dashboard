@@ -329,7 +329,7 @@ describe('HR employees routes', () => {
     expect(second.body.existingEmployeeId).toBe(String(first.body.employee._id))
   })
 
-  test('rejects create with duplicate phone number', async () => {
+  test('allows create with shared phone number across employees', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const first = await request(app)
       .post('/api/hr/employees')
@@ -354,9 +354,8 @@ describe('HR employees routes', () => {
         department: 'hr',
       })
 
-    expect(second.status).toBe(409)
-    expect(second.body.code).toBe('DUPLICATE_EMPLOYEE')
-    expect(second.body.field).toBe('phoneNumber')
+    expect(second.status).toBe(201)
+    expect(second.body.employee.phoneNormalized).toBe('998903334444')
   })
 
   test('blocks recreating archived identity and supports reactivate', async () => {

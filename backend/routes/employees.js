@@ -131,10 +131,31 @@ function pickEmployeePayload(body) {
   return applyEmployeeIdentityNormalizedFields(out)
 }
 
+const checkedPhoneIndexDbs = new Set()
+
+/**
+ * Drop any legacy unique index on phoneNormalized once per tenant DB so shared phone numbers are allowed.
+ */
+async function ensureNonUniquePhoneIndex(TenantEmployee) {
+  const dbName = TenantEmployee?.db?.name || 'default'
+  if (checkedPhoneIndexDbs.has(dbName)) return
+  checkedPhoneIndexDbs.add(dbName)
+  try {
+    const indexes = await TenantEmployee.collection.indexes()
+    for (const idx of indexes) {
+      if (idx.unique && idx.key && idx.key.phoneNormalized) {
+        await TenantEmployee.collection.dropIndex(idx.name)
+      }
+    }
+  } catch {
+    // Collection may not exist yet or index already dropped.
+  }
+}
+
 async function rejectIfIdentityConflict(res, TenantEmployee, payload, excludeId = null) {
+  await ensureNonUniquePhoneIndex(TenantEmployee)
   const conflict = await findEmployeeIdentityConflict(TenantEmployee, {
     idNumberNormalized: payload.idNumberNormalized || '',
-    phoneNormalized: payload.phoneNormalized || '',
     excludeId,
   })
   if (!conflict) return false

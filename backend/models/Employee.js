@@ -125,13 +125,8 @@ employeeSchema.index(
     partialFilterExpression: { isDeleted: false, idNumberNormalized: { $gt: '' } },
   },
 )
-employeeSchema.index(
-  { phoneNormalized: 1 },
-  {
-    unique: true,
-    partialFilterExpression: { isDeleted: false, phoneNormalized: { $gt: '' } },
-  },
-)
+// Phone numbers may be shared across employees (common/family numbers), so keep non-unique.
+employeeSchema.index({ phoneNormalized: 1 })
 
 const EmployeeModel = createTenantModel('Employee', employeeSchema)
 

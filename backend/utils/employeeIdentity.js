@@ -52,33 +52,21 @@ function archivedEmployeeError(field, existingEmployeeId) {
   }
 }
 
-function conflictFieldFor(employee, idNumberNormalized, phoneNormalized) {
-  const empId = employee.idNumberNormalized || normalizeIdNumber(employee.idNumber)
-  const empPhone = employee.phoneNormalized || normalizePhoneNumber(employee.phoneNumber)
-  if (idNumberNormalized && empId === idNumberNormalized) return 'idNumber'
-  if (phoneNormalized && empPhone === phoneNormalized) return 'phoneNumber'
-  return idNumberNormalized ? 'idNumber' : 'phoneNumber'
-}
-
 /**
- * Find any employee (active or archived) colliding on normalized ID or phone.
+ * Find any employee (active or archived) colliding on normalized ID number.
+ * Phone numbers may be shared across employees and are intentionally not unique.
  * @returns {{ field, employee, archived: boolean }|null}
  */
 async function findEmployeeIdentityConflict(Model, {
   idNumberNormalized = '',
-  phoneNormalized = '',
   excludeId = null,
 } = {}) {
-  if (!idNumberNormalized && !phoneNormalized) return null
+  if (!idNumberNormalized) return null
 
   const query = {}
   if (excludeId) query._id = { $ne: excludeId }
 
-  const clauses = []
-  if (idNumberNormalized) clauses.push({ idNumberNormalized })
-  if (phoneNormalized) clauses.push({ phoneNormalized })
-
-  let employee = await Model.findOne({ ...query, $or: clauses })
+  let employee = await Model.findOne({ ...query, idNumberNormalized })
     .select('_id name idNumber phoneNumber idNumberNormalized phoneNormalized isDeleted')
     .lean()
 
@@ -88,8 +76,6 @@ async function findEmployeeIdentityConflict(Model, {
       $or: [
         { idNumberNormalized: { $in: [null, ''] } },
         { idNumberNormalized: { $exists: false } },
-        { phoneNormalized: { $in: [null, ''] } },
-        { phoneNormalized: { $exists: false } },
       ],
     })
       .select('_id name idNumber phoneNumber idNumberNormalized phoneNormalized isDeleted')
@@ -97,12 +83,7 @@ async function findEmployeeIdentityConflict(Model, {
 
     for (const row of legacy) {
       const empId = row.idNumberNormalized || normalizeIdNumber(row.idNumber)
-      const empPhone = row.phoneNormalized || normalizePhoneNumber(row.phoneNumber)
-      if (idNumberNormalized && empId && empId === idNumberNormalized) {
-        employee = row
-        break
-      }
-      if (phoneNormalized && empPhone && empPhone === phoneNormalized) {
+      if (empId && empId === idNumberNormalized) {
         employee = row
         break
       }
@@ -112,7 +93,7 @@ async function findEmployeeIdentityConflict(Model, {
   if (!employee) return null
 
   return {
-    field: conflictFieldFor(employee, idNumberNormalized, phoneNormalized),
+    field: 'idNumber',
     employee,
     archived: employee.isDeleted === true,
   }
