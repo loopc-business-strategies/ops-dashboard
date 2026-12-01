@@ -95,6 +95,7 @@ function LossCheck({ entry, limits }) {
 
 /** Operations › FM: approve or reject MG Floor Metal In / Out batches sent from the floor tablet. */
 export default function TabFloorManager({ showToast, onChanged }) {
+  const [fmView, setFmView] = useState('approvals')
   const [status, setStatus] = useState('PENDING')
   const [data, setData] = useState({ entries: [], counts: { PENDING: 0, APPROVED: 0, REJECTED: 0 }, canDecide: false, undoWindowHours: 0 })
   const [loading, setLoading] = useState(true)
@@ -215,8 +216,39 @@ export default function TabFloorManager({ showToast, onChanged }) {
         <button type="button" className={B.sec} onClick={() => { setLoading(true); load() }}>Refresh</button>
       </SH>
 
-      <FloorDepartmentManagersPanel toast={showToast} />
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+        {[
+          { id: 'approvals', label: `Batch Approval (${counts.PENDING || 0})` },
+          { id: 'managers', label: 'Assign Managers' },
+        ].map((tab) => {
+          const active = fmView === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFmView(tab.id)}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 10,
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                border: `1px solid ${active ? 'var(--brand-primary)' : C.border}`,
+                background: active ? 'var(--brand-primary)' : '#fff',
+                color: active ? '#fff' : C.t1,
+              }}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
+      </div>
 
+      {fmView === 'managers' ? (
+        <FloorDepartmentManagersPanel toast={showToast} />
+      ) : (
+        <>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {FILTERS.map((f) => {
           const active = f.id === status
@@ -352,6 +384,8 @@ export default function TabFloorManager({ showToast, onChanged }) {
           </table>
         </div>
       </TableWrap>
+        </>
+      )}
 
       {reasonFor && reasonMode ? (
         <Modal
