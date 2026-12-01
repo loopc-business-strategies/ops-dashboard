@@ -1,6 +1,7 @@
 const {
   getLedgerEntryAmount,
   isDashboardExpenseRegisterEntry,
+  isInventoryPurchaseLedgerEntry,
   getDashboardExpenseCategory,
   filterVoidedExpenseLedgerEntries,
 } = require('./ledgerBalanceBatch')
@@ -198,9 +199,23 @@ function buildExpenseRegisterFromLedger({
     }
   }
 
+  let inventoryAmountRaw = 0
+  let inventoryCount = 0
+  for (const entry of activeLedgerEntries) {
+    const d = new Date(entry.date)
+    if (d < periodStart || d > periodEnd) continue
+    if (!isInventoryPurchaseLedgerEntry(entry, getType)) continue
+    inventoryAmountRaw += getLedgerEntryAmount(entry)
+    inventoryCount += 1
+  }
+
   const totalAmount = roundMoney(totalAmountRaw)
   const totalCount = filtered.length
   const summary = {
+    inventoryPurchases: {
+      total: roundMoney(inventoryAmountRaw),
+      count: inventoryCount,
+    },
     totalAmount,
     totalCount,
     avgAmount: totalCount > 0 ? roundMoney(totalAmount / totalCount) : 0,

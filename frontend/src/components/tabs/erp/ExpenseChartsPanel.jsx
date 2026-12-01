@@ -68,6 +68,7 @@ export default function ExpenseChartsPanel({
   selectedMonthIndex = -1,
   trendRangeLabel = 'Monthly Expenses',
   compact = false,
+  inventoryPurchasesTotal = 0,
   style = {},
   baseCurrencyCode = 'USD',
 }) {
@@ -119,6 +120,14 @@ export default function ExpenseChartsPanel({
               ))}
           </div>
         </div>
+        {inventoryPurchasesTotal > 0 ? (
+          <p
+            title="Purchases debited to asset/inventory accounts. Not counted as expenses."
+            style={{ margin: compact ? '0.3rem 0 0' : '0.6rem 0 0', fontSize: compact ? '0.6rem' : '0.7rem', color: '#64748B' }}
+          >
+            Gold purchases (inventory, not expense): <strong>{fmtDollar(inventoryPurchasesTotal, baseCurrencyCode)}</strong>
+          </p>
+        ) : null}
       </section>
       <section style={{ border: compact ? 'none' : '1px solid #E5E7EB', borderRadius: '0.65rem', padding: sectionPadding, background: '#FFFFFF', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center', marginBottom: compact ? '0.45rem' : '0.85rem' }}>

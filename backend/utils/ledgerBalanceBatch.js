@@ -225,9 +225,20 @@ function getLedgerEntryAmount(entry) {
   return Number(entry.amount || 0) * Number(entry.exchangeRate || 1)
 }
 
+/**
+ * Purchase debited to an Asset account (e.g. gold bar stock) is inventory, not an expense.
+ */
+function isInventoryPurchaseLedgerEntry(entry, getAccountType) {
+  const ref = String(entry?.referenceType || 'journal').toLowerCase()
+  if (ref !== 'purchase') return false
+  if (typeof getAccountType !== 'function') return false
+  return getAccountType(entry?.debitAccountId) === 'Asset'
+}
+
 function isDashboardExpenseLedgerEntry(entry, getAccountType) {
   const ref = String(entry?.referenceType || 'journal').toLowerCase()
   if (typeof getAccountType === 'function' && getAccountType(entry?.debitAccountId) === 'Expense') return true
+  if (isInventoryPurchaseLedgerEntry(entry, getAccountType)) return false
   return DASHBOARD_EXPENSE_REFERENCE_TYPES.has(ref)
 }
 
@@ -381,6 +392,7 @@ module.exports = {
   getLedgerEntryAmount,
   isDashboardExpenseLedgerEntry,
   isDashboardExpenseRegisterEntry,
+  isInventoryPurchaseLedgerEntry,
   buildReversedLedgerOriginalIdSet,
   isVoidedExpenseLedgerDisplayEntry,
   filterVoidedExpenseLedgerEntries,

@@ -228,6 +228,7 @@ export default function ExpenseDashboardModal({ dashboard, token, onClose, onOpe
 
         <div style={{ padding: `1rem ${FLOATING_MODAL_FOOTER_END_PAD} 1.5rem 1rem`, overflowY: 'auto', flex: 1, minHeight: 0 }}>
           <ExpenseChartsPanel
+            inventoryPurchasesTotal={Number(registerSummary?.inventoryPurchases?.total || 0)}
             segments={segments}
             displayTotal={displayTotal}
             subLabel={subLabel}

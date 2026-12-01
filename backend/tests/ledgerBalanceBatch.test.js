@@ -4,6 +4,7 @@ const {
   getLedgerEntryAmount,
   isDashboardExpenseLedgerEntry,
   isDashboardExpenseRegisterEntry,
+  isInventoryPurchaseLedgerEntry,
   summarizeDashboardExpenses,
 } = require('../utils/ledgerBalanceBatch')
 
@@ -73,11 +74,26 @@ describe('computeAgingFromEntries', () => {
 describe('dashboard expense helpers', () => {
   const getType = (accountId) => (String(accountId) === 'expense-1' ? 'Expense' : 'Asset')
 
-  test('counts purchase vouchers even when debited to inventory asset accounts', () => {
+  test('excludes purchase vouchers debited to inventory asset accounts (inventory, not expense)', () => {
     expect(isDashboardExpenseLedgerEntry({
       referenceType: 'purchase',
       debitAccountId: 'inventory-1',
+    }, getType)).toBe(false)
+    expect(isInventoryPurchaseLedgerEntry({
+      referenceType: 'purchase',
+      debitAccountId: 'inventory-1',
     }, getType)).toBe(true)
+  })
+
+  test('still counts purchase vouchers debited to expense accounts', () => {
+    expect(isDashboardExpenseLedgerEntry({
+      referenceType: 'purchase',
+      debitAccountId: 'expense-1',
+    }, getType)).toBe(true)
+    expect(isInventoryPurchaseLedgerEntry({
+      referenceType: 'purchase',
+      debitAccountId: 'expense-1',
+    }, getType)).toBe(false)
   })
 
   test('ignores vendor payments to avoid double counting purchases', () => {

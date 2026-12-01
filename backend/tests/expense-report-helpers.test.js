@@ -300,4 +300,31 @@ describe('expenseReportHelpers', () => {
       { year: 2026, monthIndex: 10, amount: 400, count: 1 },
     ])
   })
+
+  it('keeps asset-debited purchases (gold stock) out of expenses but reports them as inventory purchases', () => {
+    const toMoney = (n) => Math.round(Number(n) * 100) / 100
+    const ledgerEntries = [
+      { _id: 'exp-entry', date: new Date('2026-07-10'), amount: 100, exchangeRate: 1, debitAccountId: 'exp-1', creditAccountId: 'cash-1', referenceType: 'payment' },
+      { _id: 'gold-buy', date: new Date('2026-10-17'), amount: 26077.81, exchangeRate: 1, debitAccountId: 'gold-stock', creditAccountId: 'debtor-1', referenceType: 'purchase', description: '200 grams bought from uzex' },
+    ]
+    const meta = new Map([
+      ['exp-1', { accountCode: '6100', accountName: 'Rent', accountType: 'Expense' }],
+      ['cash-1', { accountCode: '1010', accountName: 'Cash', accountType: 'Asset' }],
+      ['gold-stock', { accountCode: '12007', accountName: 'Gold Bar Stock', accountType: 'Asset' }],
+      ['debtor-1', { accountCode: '1316', accountName: 'UZEX (Debtor)', accountType: 'Asset' }],
+    ])
+
+    const register = buildExpenseRegisterFromLedger({
+      ledgerEntries,
+      accountMetaMap: meta,
+      periodStart: new Date('2026-01-01'),
+      periodEnd: new Date('2026-12-31T23:59:59'),
+      toMoney,
+    })
+
+    expect(register.total).toBe(1)
+    expect(register.items.map((i) => i.category)).toEqual(['Rent'])
+    expect(register.summary.totalAmount).toBe(100)
+    expect(register.summary.inventoryPurchases).toEqual({ total: 26077.81, count: 1 })
+  })
 })

@@ -440,6 +440,7 @@ function ExpensesWidget({ dashboard, token, baseCurrencyCode = 'USD', reportRead
     <div style={{ height: '100%', minHeight: 0, padding: '0.35rem 0.45rem', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
       <ExpenseChartsPanel
         compact
+        inventoryPurchasesTotal={Number(registerSummary?.inventoryPurchases?.total || 0)}
         segments={segments}
         displayTotal={displayTotal}
         subLabel={subLabel}
