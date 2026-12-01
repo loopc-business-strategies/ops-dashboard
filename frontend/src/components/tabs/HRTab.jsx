@@ -1584,8 +1584,8 @@ function EmployeeList({ token, company }) {
           <p className="mt-1 text-sm text-slate-500">{t('tryDifferentSearch')}</p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
+        <div className="w-full max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="max-h-[70vh] overflow-auto">
             <table className="w-full min-w-[2480px] table-fixed border-collapse">
               <colgroup>
                 <col style={{ width: 160 }} />
@@ -1606,9 +1606,9 @@ function EmployeeList({ token, company }) {
                 <col style={{ width: 120 }} />
                 <col style={{ width: 100 }} />
                 <col style={{ width: 130 }} />
-                <col style={{ width: 100 }} />
+                <col style={{ width: 140 }} />
               </colgroup>
-              <thead>
+              <thead className="sticky top-0 z-20 bg-slate-50">
                 <tr className="border-b border-slate-200 bg-slate-50">
                   <SortableTh label={t('name')} sortKey="name" tableSort={tableSort} onSort={cycleTableSort} />
                   <th className={TH} style={CELL_PAD}>{t('idNumber')}</th>
@@ -1635,7 +1635,12 @@ function EmployeeList({ token, company }) {
                   <SortableTh label={t('netPayable')} sortKey="netPayable" tableSort={tableSort} onSort={cycleTableSort} align="right" />
                   <SortableTh label={t('rebateStatus')} sortKey="rebateStatus" tableSort={tableSort} onSort={cycleTableSort} align="center" />
                   <th className={TH_CENTER} style={CELL_PAD}>{t('rebateCollected')}</th>
-                  <th className={TH_CENTER} style={CELL_PAD}>{t('actions')}</th>
+                  <th
+                    className={`${TH_CENTER} sticky right-0 z-20 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]`}
+                    style={CELL_PAD}
+                  >
+                    {t('actions')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1702,7 +1707,10 @@ function EmployeeList({ token, company }) {
                           {t('rebateCollected')}
                         </label>
                       </td>
-                      <td className="align-middle" style={CELL_PAD}>
+                      <td
+                        className="align-middle sticky right-0 z-10 bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]"
+                        style={CELL_PAD}
+                      >
                         <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                           <button
                             type="button"
