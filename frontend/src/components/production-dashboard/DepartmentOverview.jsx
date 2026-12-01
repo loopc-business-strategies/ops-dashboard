@@ -757,11 +757,13 @@ function DeptCard({
         </div>
       ) : null}
 
-      <BatchProgressBar
-        startedLabel={card.currentBatchCarriedOver && ui.batchStartedLabel ? `${ui.batchStartedLabel} (yesterday)` : ui.batchStartedLabel}
-        overLabel={ui.batchOverLabel}
-        percent={ui.progressPercent}
-      />
+      {!isVault ? (
+        <BatchProgressBar
+          startedLabel={card.currentBatchCarriedOver && ui.batchStartedLabel ? `${ui.batchStartedLabel} (yesterday)` : ui.batchStartedLabel}
+          overLabel={ui.batchOverLabel}
+          percent={ui.progressPercent}
+        />
+      ) : null}
     </article>
   )
 }
