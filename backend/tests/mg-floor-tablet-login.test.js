@@ -230,7 +230,7 @@ describe('tablet attendance', () => {
 
     const created = await request(app).post('/api/auth/users').set(headers).send({
       name: 'Melting Op 1',
-      password: 'password123',
+      password: 'Password123!',
       role: 'department_user',
       department: 'production',
       floorDepartment: 'melting',
