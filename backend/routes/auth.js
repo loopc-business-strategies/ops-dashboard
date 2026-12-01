@@ -53,6 +53,7 @@ const {
 const { isLikelyExpoPushToken } = require('../services/expoPushNotifications')
 const { mergeNotificationPreferences } = require('../services/notificationPreferences')
 const { escapeRegex } = require('../utils/escapeRegex')
+const { resolveProductionRole } = require('../services/productionControl/permissions')
 
 const router = express.Router()
 
@@ -457,6 +458,10 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
           })
         }
         const targetDept = normalizeFloorDepartment(requestedDept || emp.floorDepartment || '')
+        if (user && !resolveProductionRole(user)) {
+          user.productionRole = 'operator'
+          await user.save({ validateBeforeSave: false })
+        }
         if (user && targetDept && normalizeFloorDepartment(user.floorDepartment) !== targetDept) {
           user.floorDepartment = targetDept
           await user.save({ validateBeforeSave: false })
@@ -473,6 +478,7 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
             password: randomPassword,
             role: 'department_user',
             department: 'operations',
+            productionRole: 'operator',
             floorDepartment: targetDept,
             employeeCode: emp.employeeCode || '',
             isActive: true,
