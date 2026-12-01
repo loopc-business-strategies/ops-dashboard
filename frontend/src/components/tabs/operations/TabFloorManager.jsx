@@ -215,7 +215,7 @@ export default function TabFloorManager({ showToast, onChanged }) {
         <button type="button" className={B.sec} onClick={() => { setLoading(true); load() }}>Refresh</button>
       </SH>
 
-      <FloorDepartmentManagersPanel toast={toast} />
+      <FloorDepartmentManagersPanel toast={showToast} />
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {FILTERS.map((f) => {
