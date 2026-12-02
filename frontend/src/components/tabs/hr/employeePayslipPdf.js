@@ -102,7 +102,6 @@ export async function buildEmployeePayslipPdfBlob({
   const contentWidth = pageWidth - margin * 2
   const period = monthYearLabel(year, month, langCode)
   const data = resolvePayslipData(row)
-  const companyName = branding.companyName || branding.displayName || ''
   const L = {
     title: labels.employeePayslipHeading || labels.payslipTitle || 'EMPLOYEE PAYSLIP',
     payrollMonth: labels.payrollMonthLabel || 'Payroll Month',
@@ -132,26 +131,19 @@ export async function buildEmployeePayslipPdfBlob({
   let y = margin
   const centerX = pageWidth / 2
 
-  // Optional small logo centered above company name
+  // Centered tenant logo (replaces company name text)
   const logoUrl = branding.logoUrl || branding.logoImage || ''
   const logoData = await loadLogoDataUrl(logoUrl)
   if (logoData && logoData.startsWith('data:image/')) {
     try {
       const format = logoData.includes('image/png') ? 'PNG' : 'JPEG'
-      const logoW = 90
-      const logoH = 30
+      const logoW = 120
+      const logoH = 42
       pdf.addImage(logoData, format, centerX - logoW / 2, y, logoW, logoH)
-      y += logoH + 10
+      y += logoH + 14
     } catch {
       // ignore logo embed failures
     }
-  }
-
-  if (companyName) {
-    pdf.setFont('helvetica', 'bold')
-    pdf.setFontSize(13)
-    pdf.text(String(companyName), centerX, y, { align: 'center' })
-    y += 18
   }
 
   pdf.setFont('helvetica', 'bold')

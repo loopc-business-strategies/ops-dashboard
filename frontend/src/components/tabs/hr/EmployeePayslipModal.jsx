@@ -84,7 +84,8 @@ export default function EmployeePayslipModal({
   const branding = useMemo(() => getTenantBranding(company), [company])
   const period = useMemo(() => monthYearLabel(year, month, langCode), [year, month, langCode])
   const data = useMemo(() => resolvePayslipData(row), [row])
-  const companyName = branding.companyName || branding.displayName || ''
+  const logoSrc = branding.logoUrl || branding.logoImage || ''
+  const logoAlt = branding.displayName || branding.companyName || 'Company logo'
 
   const labels = useMemo(() => ({
     payslipTitle: t('payslipTitle'),
@@ -196,30 +197,36 @@ export default function EmployeePayslipModal({
           {t('close')}
         </button>
 
-        <div className="overflow-y-auto px-5 pb-4 pt-6 sm:px-8">
-          <div className="text-center">
-            {companyName ? (
-              <p className="text-base font-bold tracking-wide text-slate-900">{companyName}</p>
-            ) : null}
-            <h2 className="mt-1 text-lg font-extrabold uppercase tracking-wide text-slate-900">
-              {t('employeePayslipHeading')}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {t('payrollMonthLabel')}: {period}
-            </p>
-          </div>
+        <div className="overflow-y-auto px-5 pb-4 pt-6 sm:px-8 p-5">
+          <div className="overflow-hidden rounded-lg border border-slate-200 p-5">
+            <div className="text-center">
+              {logoSrc ? (
+                <img
+                  src={logoSrc}
+                  alt={logoAlt}
+                  className="mx-auto mb-3 max-h-14 w-auto object-contain"
+                />
+              ) : null}
+              <h2 className="text-lg font-extrabold uppercase tracking-wide text-slate-900">
+                {t('employeePayslipHeading')}
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {t('payrollMonthLabel')}: {period}
+              </p>
+            </div>
 
-          <div className="my-4 border-t border-slate-200" />
+            <div className="my-4 border-t border-slate-200" />
 
-          <p className="mb-2 text-sm font-bold text-slate-900">{t('payslipEmployeeInformation')}</p>
-          <InfoTable headers={[t('field'), t('details')]} rows={employeeRows} />
+            <p className="mb-2 text-sm font-bold text-slate-900">{t('payslipEmployeeInformation')}</p>
+            <InfoTable headers={[t('field'), t('details')]} rows={employeeRows} />
 
-          <p className="mb-2 mt-5 text-sm font-bold text-slate-900">{t('payslipSalaryDetails')}</p>
-          <InfoTable headers={[t('description'), t('amount')]} rows={salaryRows} />
+            <p className="mb-2 mt-5 text-sm font-bold text-slate-900">{t('payslipSalaryDetails')}</p>
+            <InfoTable headers={[t('description'), t('amount')]} rows={salaryRows} />
 
-          <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-3">
-            <span className="text-sm font-semibold text-slate-800">{t('netSalaryPayable')}</span>
-            <span className="text-lg font-extrabold text-emerald-700">{data.netPayable}</span>
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-3">
+              <span className="text-sm font-semibold text-slate-800">{t('netSalaryPayable')}</span>
+              <span className="text-lg font-extrabold text-emerald-700">{data.netPayable}</span>
+            </div>
           </div>
         </div>
 
