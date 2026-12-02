@@ -3,7 +3,7 @@
 //   The HR section of the dashboard.
 //   Sub-tabs: Attendance Log, Employee List, Activity Log, Remarks, Labour Law, Current Updates
 
-import { useCallback, useState, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import hrAPI from '../../api/hr'
 import attendanceAPI from '../../api/attendance'
@@ -942,8 +942,6 @@ function EmployeeList({ token, company }) {
   const [bulkQrBusy, setBulkQrBusy] = useState(false)
   const [qrScanOpen, setQrScanOpen] = useState(false)
   const [payslipRow, setPayslipRow] = useState(null)
-  const tableScrollRef = useRef(null)
-  const tableScrollPausedRef = useRef(false)
   const structured = isStructuredPayrollEnabled(company)
 
   const handleGenerateEmployeeQr = async (emp) => {
@@ -1263,50 +1261,6 @@ function EmployeeList({ token, company }) {
     rows = [...rows].sort((a, b) => comparePayrollRows(a, b, tableSort.key, tableSort.dir))
     return rows
   }, [payrollRows, upcomingRows, showUpcoming, searchQuery, filterYear, filterMonth, tableSort, monthMeta.to])
-
-  // Auto-scroll middle columns left→right; wrap to start at the end (360° loop).
-  // Name + Actions stay sticky. Do NOT pause on hover (table fills the view) —
-  // only pause briefly after manual wheel/touch/drag so buttons stay usable.
-  useEffect(() => {
-    const el = tableScrollRef.current
-    if (!el || filteredPayrollRows.length === 0) return undefined
-
-    tableScrollPausedRef.current = false
-    let rafId = 0
-    let resumeTimer = 0
-    const speed = 1.1
-    const pauseBriefly = () => {
-      tableScrollPausedRef.current = true
-      window.clearTimeout(resumeTimer)
-      resumeTimer = window.setTimeout(() => {
-        tableScrollPausedRef.current = false
-      }, 2800)
-    }
-
-    const onManualIntent = () => pauseBriefly()
-    el.addEventListener('wheel', onManualIntent, { passive: true })
-    el.addEventListener('touchstart', onManualIntent, { passive: true })
-    el.addEventListener('pointerdown', onManualIntent, { passive: true })
-
-    const tick = () => {
-      if (!tableScrollPausedRef.current) {
-        const max = el.scrollWidth - el.clientWidth
-        if (max > 8) {
-          const next = el.scrollLeft + speed
-          el.scrollLeft = next >= max - 1 ? 0 : next
-        }
-      }
-      rafId = requestAnimationFrame(tick)
-    }
-    rafId = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(rafId)
-      window.clearTimeout(resumeTimer)
-      el.removeEventListener('wheel', onManualIntent)
-      el.removeEventListener('touchstart', onManualIntent)
-      el.removeEventListener('pointerdown', onManualIntent)
-    }
-  }, [filteredPayrollRows.length])
 
   const payrollTotals = useMemo(
     () => sumPayrollTotals(filteredPayrollRows.filter((row) => !row.upcoming)),
@@ -1764,13 +1718,12 @@ function EmployeeList({ token, company }) {
       ) : (
         <div className="w-full max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div
-            ref={tableScrollRef}
             className="max-h-[70vh] overflow-auto"
-            aria-label="Employee payroll table — middle columns auto-scroll left to right"
+            aria-label="Employee payroll table — scroll manually; Name and Actions stay fixed"
           >
-            <table className="w-full min-w-[2620px] table-fixed border-separate border-spacing-0">
+            <table className="w-full min-w-[2780px] table-fixed border-separate border-spacing-0">
               <colgroup>
-                <col style={{ width: 160 }} />
+                <col style={{ width: 280 }} />
                 <col style={{ width: 130 }} />
                 <col style={{ width: 110 }} />
                 <col style={{ width: 120 }} />
@@ -1847,12 +1800,11 @@ function EmployeeList({ token, company }) {
                       className="group border-b border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-orange-50/40"
                     >
                       <td
-                        className="sticky left-0 truncate align-middle bg-white text-sm font-semibold text-slate-900 shadow-[6px_0_10px_-6px_rgba(15,23,42,0.14)] border-r border-slate-100 group-hover:bg-orange-50"
+                        className="sticky left-0 align-middle bg-white text-sm font-semibold text-slate-900 shadow-[6px_0_10px_-6px_rgba(15,23,42,0.14)] border-r border-slate-100 group-hover:bg-orange-50"
                         style={{ ...CELL_PAD, zIndex: 15, position: 'sticky', left: 0 }}
-                        title={emp.name}
                       >
-                        <span className="inline-flex max-w-full items-center gap-1.5">
-                          <span className="truncate">{emp.name}</span>
+                        <span className="inline-flex max-w-full items-start gap-1.5">
+                          <span className="whitespace-normal break-words leading-snug">{emp.name}</span>
                           {row.upcoming && (
                             <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
                               {t('hrUpcomingBadge')}
