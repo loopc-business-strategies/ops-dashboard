@@ -3,7 +3,7 @@
 //   The HR section of the dashboard.
 //   Sub-tabs: Attendance Log, Employee List, Activity Log, Remarks, Labour Law, Current Updates
 
-import { useCallback, useState, useEffect, useMemo } from 'react'
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import hrAPI from '../../api/hr'
 import attendanceAPI from '../../api/attendance'
@@ -813,13 +813,13 @@ function KpiCard({ label, value, money, icon: Icon }) {
   )
 }
 
-function SortableTh({ label, sortKey, tableSort, onSort, align = 'left', title }) {
+function SortableTh({ label, sortKey, tableSort, onSort, align = 'left', title, className = '' }) {
   const active = tableSort.key === sortKey
   const marker = active ? (tableSort.dir === 'asc' ? '↑' : '↓') : '↕'
   const alignClass = align === 'right' ? TH_RIGHT : align === 'center' ? TH_CENTER : TH
   const justify = align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : 'justify-start'
   return (
-    <th className={alignClass} style={CELL_PAD}>
+    <th className={`${alignClass} ${className}`.trim()} style={CELL_PAD}>
       <button
         type="button"
         onClick={() => onSort(sortKey)}
@@ -921,6 +921,8 @@ function EmployeeList({ token, company }) {
   const [bulkQrBusy, setBulkQrBusy] = useState(false)
   const [qrScanOpen, setQrScanOpen] = useState(false)
   const [payslipRow, setPayslipRow] = useState(null)
+  const tableScrollRef = useRef(null)
+  const tableScrollPausedRef = useRef(false)
   const structured = isStructuredPayrollEnabled(company)
 
   const handleGenerateEmployeeQr = async (emp) => {
@@ -1191,6 +1193,46 @@ function EmployeeList({ token, company }) {
     rows = [...rows].sort((a, b) => comparePayrollRows(a, b, tableSort.key, tableSort.dir))
     return rows
   }, [payrollRows, upcomingRows, showUpcoming, searchQuery, filterYear, filterMonth, tableSort, monthMeta.to])
+
+  // Auto-scroll middle columns slowly; when end is reached, wrap to start (360° loop).
+  // Name (left) + Actions (right) stay sticky. Pause on hover / touch so users can interact.
+  useEffect(() => {
+    const el = tableScrollRef.current
+    if (!el || filteredPayrollRows.length === 0) return undefined
+
+    let rafId = 0
+    let resumeTimer = 0
+    const speed = 0.35
+    const pauseBriefly = () => {
+      tableScrollPausedRef.current = true
+      window.clearTimeout(resumeTimer)
+      resumeTimer = window.setTimeout(() => {
+        tableScrollPausedRef.current = false
+      }, 2500)
+    }
+
+    const onManualScroll = () => pauseBriefly()
+    el.addEventListener('wheel', onManualScroll, { passive: true })
+    el.addEventListener('touchstart', onManualScroll, { passive: true })
+
+    const tick = () => {
+      if (!tableScrollPausedRef.current) {
+        const max = el.scrollWidth - el.clientWidth
+        if (max > 8) {
+          const next = el.scrollLeft + speed
+          el.scrollLeft = next >= max - 0.5 ? 0 : next
+        }
+      }
+      rafId = requestAnimationFrame(tick)
+    }
+    rafId = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.clearTimeout(resumeTimer)
+      el.removeEventListener('wheel', onManualScroll)
+      el.removeEventListener('touchstart', onManualScroll)
+    }
+  }, [filteredPayrollRows.length])
 
   const payrollTotals = useMemo(
     () => sumPayrollTotals(filteredPayrollRows.filter((row) => !row.upcoming)),
@@ -1641,7 +1683,16 @@ function EmployeeList({ token, company }) {
         </div>
       ) : (
         <div className="w-full max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="max-h-[70vh] overflow-auto">
+          <div
+            ref={tableScrollRef}
+            className="max-h-[70vh] overflow-auto"
+            onPointerEnter={() => { tableScrollPausedRef.current = true }}
+            onPointerLeave={() => { tableScrollPausedRef.current = false }}
+            onFocusCapture={() => { tableScrollPausedRef.current = true }}
+            onBlurCapture={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) tableScrollPausedRef.current = false
+            }}
+          >
             <table className="w-full min-w-[2480px] table-fixed border-collapse">
               <colgroup>
                 <col style={{ width: 160 }} />
@@ -1662,11 +1713,17 @@ function EmployeeList({ token, company }) {
                 <col style={{ width: 120 }} />
                 <col style={{ width: 100 }} />
                 <col style={{ width: 130 }} />
-                <col style={{ width: 140 }} />
+                <col style={{ width: 168 }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-50">
                 <tr className="border-b border-slate-200 bg-slate-50">
-                  <SortableTh label={t('name')} sortKey="name" tableSort={tableSort} onSort={cycleTableSort} />
+                  <SortableTh
+                    label={t('name')}
+                    sortKey="name"
+                    tableSort={tableSort}
+                    onSort={cycleTableSort}
+                    className="sticky left-0 z-30 bg-slate-50 shadow-[6px_0_10px_-6px_rgba(15,23,42,0.14)]"
+                  />
                   <th className={TH} style={CELL_PAD}>{t('idNumber')}</th>
                   <SortableTh label={t('employeeCode')} sortKey="employeeCode" tableSort={tableSort} onSort={cycleTableSort} />
                   <th className={TH} style={CELL_PAD}>{t('phone')}</th>
@@ -1692,7 +1749,7 @@ function EmployeeList({ token, company }) {
                   <SortableTh label={t('rebateStatus')} sortKey="rebateStatus" tableSort={tableSort} onSort={cycleTableSort} align="center" />
                   <th className={TH_CENTER} style={CELL_PAD}>{t('rebateCollected')}</th>
                   <th
-                    className={`${TH_CENTER} sticky right-0 z-20 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]`}
+                    className={`${TH_CENTER} sticky right-0 z-30 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.14)]`}
                     style={CELL_PAD}
                   >
                     {t('actions')}
@@ -1707,10 +1764,14 @@ function EmployeeList({ token, company }) {
                   return (
                     <tr
                       key={row.id}
-                      className="border-b border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-orange-50/40"
+                      className="group border-b border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-orange-50/40"
                     >
-                      <td className="truncate align-middle text-sm font-semibold text-slate-900" style={CELL_PAD} title={emp.name}>
-                        <span className="inline-flex items-center gap-1.5">
+                      <td
+                        className="sticky left-0 z-10 truncate align-middle bg-white text-sm font-semibold text-slate-900 shadow-[6px_0_10px_-6px_rgba(15,23,42,0.12)] group-hover:bg-orange-50"
+                        style={CELL_PAD}
+                        title={emp.name}
+                      >
+                        <span className="inline-flex max-w-full items-center gap-1.5">
                           <span className="truncate">{emp.name}</span>
                           {row.upcoming && (
                             <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
@@ -1764,7 +1825,7 @@ function EmployeeList({ token, company }) {
                         </label>
                       </td>
                       <td
-                        className="align-middle sticky right-0 z-10 bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]"
+                        className="sticky right-0 z-10 align-middle bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] group-hover:bg-orange-50"
                         style={CELL_PAD}
                       >
                         <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
