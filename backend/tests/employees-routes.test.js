@@ -212,7 +212,7 @@ describe('HR employees routes', () => {
     expect(row.rebate).toBe(500)
   })
 
-  test('hr staff can mark salary paid/unpaid for a payroll month', async () => {
+  test('hr staff can set salary status paid/processing/unpaid for a payroll month', async () => {
     const hrUser = await createUser({ role: 'department_user', department: 'hr' })
     const employee = await createEmployee({
       department: 'finance',
@@ -220,23 +220,39 @@ describe('HR employees routes', () => {
       salaryAgreed: 5000,
     })
 
+    const processingRes = await request(app)
+      .patch(`/api/hr/employees/${employee._id.toString()}/salary-paid`)
+      .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
+      .send({ year: 2026, month: 12, status: 'processing' })
+
+    expect(processingRes.status).toBe(200)
+    expect(processingRes.body.success).toBe(true)
+    expect(processingRes.body.employee.salaryPaidMonths || []).not.toContain('2026-12')
+    expect(
+      (processingRes.body.employee.salaryPayments || []).find((p) => p.month === '2026-12')?.status,
+    ).toBe('processing')
+
     const paidRes = await request(app)
       .patch(`/api/hr/employees/${employee._id.toString()}/salary-paid`)
       .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
-      .send({ year: 2026, month: 12, paid: true })
+      .send({ year: 2026, month: 12, status: 'paid' })
 
     expect(paidRes.status).toBe(200)
-    expect(paidRes.body.success).toBe(true)
     expect(paidRes.body.employee.salaryPaidMonths).toContain('2026-12')
-    expect((paidRes.body.employee.salaryPayments || []).some((p) => p.month === '2026-12')).toBe(true)
+    expect(
+      (paidRes.body.employee.salaryPayments || []).find((p) => p.month === '2026-12')?.status,
+    ).toBe('paid')
 
-    const clearRes = await request(app)
+    const unpaidRes = await request(app)
       .patch(`/api/hr/employees/${employee._id.toString()}/salary-paid`)
       .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
-      .send({ year: 2026, month: 12, paid: false })
+      .send({ year: 2026, month: 12, status: 'unpaid' })
 
-    expect(clearRes.status).toBe(200)
-    expect(clearRes.body.employee.salaryPaidMonths || []).not.toContain('2026-12')
+    expect(unpaidRes.status).toBe(200)
+    expect(unpaidRes.body.employee.salaryPaidMonths || []).not.toContain('2026-12')
+    expect(
+      (unpaidRes.body.employee.salaryPayments || []).find((p) => p.month === '2026-12')?.status,
+    ).toBe('unpaid')
   })
 
   test('hr staff can record rebate collection amount and date for any department', async () => {

@@ -101,12 +101,17 @@ const employeeSchema = new mongoose.Schema(
       }],
       default: [],
     },
-    /** YYYY-MM keys when salary was marked paid/processed for that payroll month */
+    /** YYYY-MM keys when salary status is paid (legacy + quick filter; synced from salaryPayments) */
     salaryPaidMonths: { type: [String], default: [] },
-    /** Per-month salary paid markers (date); kept in sync with salaryPaidMonths */
+    /** Per-month salary status: unpaid | processing | paid */
     salaryPayments: {
       type: [{
         month: { type: String, trim: true, required: true },
+        status: {
+          type: String,
+          enum: ['unpaid', 'processing', 'paid'],
+          default: 'unpaid',
+        },
         paidAt: { type: Date, default: null },
         _id: false,
       }],
