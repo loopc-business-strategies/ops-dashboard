@@ -1194,33 +1194,36 @@ function EmployeeList({ token, company }) {
     return rows
   }, [payrollRows, upcomingRows, showUpcoming, searchQuery, filterYear, filterMonth, tableSort, monthMeta.to])
 
-  // Auto-scroll middle columns slowly; when end is reached, wrap to start (360° loop).
-  // Name (left) + Actions (right) stay sticky. Pause on hover / touch so users can interact.
+  // Auto-scroll middle columns left→right; wrap to start at the end (360° loop).
+  // Name + Actions stay sticky. Do NOT pause on hover (table fills the view) —
+  // only pause briefly after manual wheel/touch/drag so buttons stay usable.
   useEffect(() => {
     const el = tableScrollRef.current
     if (!el || filteredPayrollRows.length === 0) return undefined
 
+    tableScrollPausedRef.current = false
     let rafId = 0
     let resumeTimer = 0
-    const speed = 0.35
+    const speed = 1.1
     const pauseBriefly = () => {
       tableScrollPausedRef.current = true
       window.clearTimeout(resumeTimer)
       resumeTimer = window.setTimeout(() => {
         tableScrollPausedRef.current = false
-      }, 2500)
+      }, 2800)
     }
 
-    const onManualScroll = () => pauseBriefly()
-    el.addEventListener('wheel', onManualScroll, { passive: true })
-    el.addEventListener('touchstart', onManualScroll, { passive: true })
+    const onManualIntent = () => pauseBriefly()
+    el.addEventListener('wheel', onManualIntent, { passive: true })
+    el.addEventListener('touchstart', onManualIntent, { passive: true })
+    el.addEventListener('pointerdown', onManualIntent, { passive: true })
 
     const tick = () => {
       if (!tableScrollPausedRef.current) {
         const max = el.scrollWidth - el.clientWidth
         if (max > 8) {
           const next = el.scrollLeft + speed
-          el.scrollLeft = next >= max - 0.5 ? 0 : next
+          el.scrollLeft = next >= max - 1 ? 0 : next
         }
       }
       rafId = requestAnimationFrame(tick)
@@ -1229,8 +1232,9 @@ function EmployeeList({ token, company }) {
     return () => {
       cancelAnimationFrame(rafId)
       window.clearTimeout(resumeTimer)
-      el.removeEventListener('wheel', onManualScroll)
-      el.removeEventListener('touchstart', onManualScroll)
+      el.removeEventListener('wheel', onManualIntent)
+      el.removeEventListener('touchstart', onManualIntent)
+      el.removeEventListener('pointerdown', onManualIntent)
     }
   }, [filteredPayrollRows.length])
 
@@ -1686,12 +1690,7 @@ function EmployeeList({ token, company }) {
           <div
             ref={tableScrollRef}
             className="max-h-[70vh] overflow-auto"
-            onPointerEnter={() => { tableScrollPausedRef.current = true }}
-            onPointerLeave={() => { tableScrollPausedRef.current = false }}
-            onFocusCapture={() => { tableScrollPausedRef.current = true }}
-            onBlurCapture={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget)) tableScrollPausedRef.current = false
-            }}
+            aria-label="Employee payroll table — middle columns auto-scroll left to right"
           >
             <table className="w-full min-w-[2480px] table-fixed border-collapse">
               <colgroup>
