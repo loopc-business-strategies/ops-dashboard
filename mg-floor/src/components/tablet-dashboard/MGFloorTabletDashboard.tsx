@@ -18,7 +18,8 @@ import { AssignManagerButton } from './AssignManagerButton'
 import { EmployeeTable } from './EmployeeTable'
 import { CallFMButton } from './CallFMButton'
 import { DepartmentBadge } from './DepartmentBadge'
-import { effectiveFloorDepartment, floorDepartmentLabel } from '@/src/config/floorDepartments'
+import { SwitchDepartmentModal } from './SwitchDepartmentModal'
+import { effectiveFloorDepartment, floorDepartmentLabel, normalizeFloorDepartment } from '@/src/config/floorDepartments'
 import { MetalProcessPanel, type MetalBatchEdit, type MetalPanelRow } from './MetalProcessPanel'
 import { AlloyMixPanel } from './AlloyMixPanel'
 import { MetalEntryModal } from './MetalEntryModal'
@@ -83,6 +84,9 @@ export function MGFloorTabletDashboard() {
   const compact = width < 900
 
   const [loginOpen, setLoginOpen] = useState(false)
+  const [switchOpen, setSwitchOpen] = useState(false)
+  /** Tablet view department (can differ from who is logged in — Switch Department keeps staff logged in). */
+  const [viewDepartment, setViewDepartment] = useState('')
   const [confirmLogoutAll, setConfirmLogoutAll] = useState(false)
   const [assignOpen, setAssignOpen] = useState(false)
   const [callOpen, setCallOpen] = useState(false)
@@ -92,16 +96,21 @@ export function MGFloorTabletDashboard() {
   const [fullSize, setFullSize] = useState({ width: 0, height: 0 })
   const [openMixJobs, setOpenMixJobs] = useState<AlloyMixJob[]>([])
 
-  // Department comes from the logged-in employee — no tablet department pick screen.
-  const dept = effectiveFloorDepartment({
+  const assignedDept = effectiveFloorDepartment({
     floorDepartment: user?.floorDepartment,
     selectedDepartment: '',
     canChooseDepartment: false,
   })
+  const dept = normalizeFloorDepartment(viewDepartment) || assignedDept
 
   useEffect(() => {
     if (!loading && sessions.length === 0) setLoginOpen(true)
   }, [loading, sessions.length])
+
+  // First login with no view chosen yet: follow the signed-in employee's department.
+  useEffect(() => {
+    if (!viewDepartment && assignedDept) setViewDepartment(assignedDept)
+  }, [assignedDept, viewDepartment])
 
   const departmentManager = useDepartmentManager({ token, department: dept })
   const manager = departmentManager.manager
@@ -226,6 +235,15 @@ export function MGFloorTabletDashboard() {
   const idle = sessions.length === 0
   const openLogin = () => setLoginOpen(true)
 
+  /** Keep current staff logged in; change the department view, then open login for that department. */
+  const onSwitchDepartment = (key: string) => {
+    const next = normalizeFloorDepartment(key)
+    if (!next) return
+    setViewDepartment(next)
+    setSwitchOpen(false)
+    setLoginOpen(true)
+  }
+
   const onLogout = () => {
     if (sessions.length > 1) setConfirmLogoutAll(true)
     else logout().catch(() => {})
@@ -275,15 +293,21 @@ export function MGFloorTabletDashboard() {
                 onLogout={onLogout}
                 loggedInCount={sessions.length}
               />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Switch Department"
+                onPress={() => setSwitchOpen(true)}
+                style={({ pressed }) => [styles.switchDeptBtn, pressed && styles.switchDeptPressed]}
+              >
+                <Text style={styles.switchDeptText}>Switch Department</Text>
+              </Pressable>
               {idle ? (
                 <Pressable accessibilityRole="button" onPress={openLogin} style={styles.idleBanner}>
                   <Text style={styles.idleBannerText}>No employee logged in — tap Login to start</Text>
                 </Pressable>
               ) : null}
               <AssignManagerButton idle={idle} managerName={manager?.name} onPress={idle ? openLogin : openAssign} />
-              <IdleFade idle={idle}>
-                <DepartmentBadge department={dept} loggedIn={Boolean(token)} />
-              </IdleFade>
+              <DepartmentBadge department={dept} loggedIn={Boolean(token) || Boolean(dept)} />
               <IdleFade idle={idle}>
                 <EmployeeTable employees={employees} onLogout={(id) => logoutUser(id).catch(() => {})} />
               </IdleFade>
@@ -401,7 +425,18 @@ export function MGFloorTabletDashboard() {
           lossLimitPct={batchStats.stats?.lossLimitPct ?? null}
         />
       ) : null}
-      <EmployeeLoginModal visible={loginOpen} onClose={() => setLoginOpen(false)} />
+      <EmployeeLoginModal
+        visible={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        initialDepartment={dept}
+        onDepartmentSelected={(d) => setViewDepartment(normalizeFloorDepartment(d))}
+      />
+      <SwitchDepartmentModal
+        visible={switchOpen}
+        current={dept}
+        onClose={() => setSwitchOpen(false)}
+        onSelect={onSwitchDepartment}
+      />
       <LossLimitModal
         visible={limitOpen}
         department={floorDepartmentLabel(dept)}
@@ -467,6 +502,18 @@ const styles = StyleSheet.create({
   metalOutBlock: {},
   /** Fills the former empty gap between Employees and BREAKDOWN. */
   alloyMixSlot: { flex: 1, minHeight: 160 },
+  switchDeptBtn: {
+    minHeight: 40,
+    borderWidth: 1,
+    borderColor: td.border,
+    borderRadius: td.buttonRadius,
+    backgroundColor: td.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  switchDeptPressed: { backgroundColor: td.white, transform: [{ scale: 0.98 }] },
+  switchDeptText: { color: td.text, fontWeight: '800', fontSize: 13 },
   idleBanner: {
     borderWidth: 1,
     borderColor: td.orange,

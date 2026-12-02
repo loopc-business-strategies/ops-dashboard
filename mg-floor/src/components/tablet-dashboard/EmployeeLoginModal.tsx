@@ -45,13 +45,17 @@ const FLOOR_DEPARTMENTS = [
 type Props = {
   visible: boolean
   onClose: () => void
+  /** Pre-select this department when the popup opens (e.g. after Switch Department). */
+  initialDepartment?: string
+  /** Told to the parent when a login uses a department chip, so the tablet view stays on that department. */
+  onDepartmentSelected?: (department: string) => void
 }
 
 /** Space the login button (plus sheet and backdrop padding) takes below the scrolling fields. */
 const FOOTER_HEIGHT = 120
 
 /** Employees join the tablet by scanning their QR badge, or with Employee ID + password / biometric. */
-export function EmployeeLoginModal({ visible, onClose }: Props) {
+export function EmployeeLoginModal({ visible, onClose, initialDepartment = '', onDepartmentSelected }: Props) {
   const { login, loginWithQr } = useAuth()
   const [mode, setMode] = useState<Mode>('qr')
   const [selectedDept, setSelectedDept] = useState<string>('')
@@ -74,6 +78,7 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
 
   const reset = () => {
     setMode('qr')
+    setSelectedDept('')
     setEmployee('')
     setPassword('')
     setQrInput('')
@@ -89,6 +94,8 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
   useEffect(() => {
     reset()
     if (!visible) return
+    const preset = String(initialDepartment || '').trim()
+    if (preset) setSelectedDept(preset)
     let cancelled = false
     ;(async () => {
       const [avail, list] = await Promise.all([biometricAvailable(), listQuickLogins()])
@@ -99,7 +106,7 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
     return () => {
       cancelled = true
     }
-  }, [visible])
+  }, [visible, initialDepartment])
 
   /** Always dismiss — Done and ✕ must close even if a biometric enroll is still busy. */
   const dismiss = () => {
@@ -132,6 +139,7 @@ export function EmployeeLoginModal({ visible, onClose }: Props) {
       const token = String(rawCode ?? qrInput).trim()
       if (!token) throw new Error('Scan or enter an employee QR badge.')
       await loginWithQr(token, { floorDepartment: selectedDept || undefined })
+      if (selectedDept && onDepartmentSelected) onDepartmentSelected(selectedDept)
       dismiss()
     })
 
