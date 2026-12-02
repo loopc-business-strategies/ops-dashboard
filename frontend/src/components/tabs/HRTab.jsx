@@ -769,6 +769,14 @@ function hasRebateAmount(emp) {
   return Number.isFinite(n) && n > 0
 }
 
+function isSalaryPaidForMonth(emp, year, month) {
+  const key = payrollMonthKey(year, month)
+  const payments = Array.isArray(emp?.salaryPayments) ? emp.salaryPayments : []
+  if (payments.some((p) => String(p?.month) === key)) return true
+  const list = Array.isArray(emp?.salaryPaidMonths) ? emp.salaryPaidMonths : []
+  return list.map(String).includes(key)
+}
+
 const TH = 'sticky top-0 z-[2] whitespace-nowrap bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-600'
 const TH_RIGHT = `${TH} text-right`
 const TH_CENTER = `${TH} text-center`
@@ -885,6 +893,9 @@ function comparePayrollRows(a, b, key, dir) {
     case 'rebateStatus':
       cmp = Number(Boolean(a.rebateCollected)) - Number(Boolean(b.rebateCollected))
       break
+    case 'salaryPaid':
+      cmp = Number(Boolean(a.salaryPaid)) - Number(Boolean(b.salaryPaid))
+      break
     default:
       cmp = employeeCodeNumericSuffix(a.employeeCode) - employeeCodeNumericSuffix(b.employeeCode)
   }
@@ -912,6 +923,7 @@ function EmployeeList({ token, company }) {
   const [pdfBusy, setPdfBusy] = useState(false)
   const [excelBusy, setExcelBusy] = useState(false)
   const [rebateBusyId, setRebateBusyId] = useState(null)
+  const [salaryPaidBusyId, setSalaryPaidBusyId] = useState(null)
   const [tableSort, setTableSort] = useState(DEFAULT_TABLE_SORT)
   const [showUpcoming, setShowUpcoming] = useState(false)
   const [qrBadgeModal, setQrBadgeModal] = useState(null)
@@ -1098,6 +1110,54 @@ function EmployeeList({ token, company }) {
     await persistRebateCollection(emp, { collected })
   }
 
+  const persistSalaryPaid = async (emp, { paid }) => {
+    if (salaryPaidBusyId) return
+    const id = emp._id
+    const prevMonths = Array.isArray(emp.salaryPaidMonths) ? emp.salaryPaidMonths.map(String) : []
+    const prevPayments = Array.isArray(emp.salaryPayments) ? emp.salaryPayments : []
+    const key = payrollMonthKey(filterYear, filterMonth)
+
+    const optimisticPayments = paid
+      ? [
+        ...prevPayments.filter((p) => String(p?.month) !== key),
+        { month: key, paidAt: new Date().toISOString() },
+      ]
+      : prevPayments.filter((p) => String(p?.month) !== key)
+    const optimisticMonths = paid
+      ? (prevMonths.includes(key) ? prevMonths : [...prevMonths, key])
+      : prevMonths.filter((k) => k !== key)
+
+    const patchLocal = (list, patch) => list.map((e) => (e._id === id ? { ...e, ...patch } : e))
+    const optimisticPatch = { salaryPaidMonths: optimisticMonths, salaryPayments: optimisticPayments }
+    const rollbackPatch = { salaryPaidMonths: prevMonths, salaryPayments: prevPayments }
+
+    setSalaryPaidBusyId(id)
+    setError('')
+    setEmployees((list) => patchLocal(list, optimisticPatch))
+    setPayrollEmployees((list) => patchLocal(list, optimisticPatch))
+    try {
+      const res = await hrAPI.setSalaryPaid(token, id, {
+        year: filterYear,
+        month: filterMonth,
+        paid,
+      })
+      if (res?.employee) {
+        setEmployees((list) => patchLocal(list, res.employee))
+        setPayrollEmployees((list) => patchLocal(list, res.employee))
+      }
+    } catch {
+      setEmployees((list) => patchLocal(list, rollbackPatch))
+      setPayrollEmployees((list) => patchLocal(list, rollbackPatch))
+      setError(t('failedUpdateSalaryPaid'))
+    } finally {
+      setSalaryPaidBusyId(null)
+    }
+  }
+
+  const handleToggleSalaryPaid = async (emp, paid) => {
+    await persistSalaryPaid(emp, { paid })
+  }
+
   const payrollRows = useMemo(() => payrollEmployees.map((emp) => {
     const byId = monthMeta.statsById[String(emp._id)]
     const byName = monthMeta.statsByName[normalizeName(emp.name)]
@@ -1130,6 +1190,7 @@ function EmployeeList({ token, company }) {
       rebateCollected: collection.collected,
       rebateCollectedAmount: collection.collected ? collection.amount : null,
       rebateCollectedAt: collection.collectedAt,
+      salaryPaid: isSalaryPaidForMonth(emp, filterYear, filterMonth),
       accumulated,
       personalTax: tax.personalTax,
       socialTax: tax.socialTax,
@@ -1163,6 +1224,7 @@ function EmployeeList({ token, company }) {
           rebateCollected: collection.collected,
           rebateCollectedAmount: collection.collected ? collection.amount : null,
           rebateCollectedAt: collection.collectedAt,
+          salaryPaid: isSalaryPaidForMonth(emp, filterYear, filterMonth),
           accumulated: null,
           personalTax: null,
           socialTax: null,
@@ -1692,7 +1754,7 @@ function EmployeeList({ token, company }) {
             className="max-h-[70vh] overflow-auto"
             aria-label="Employee payroll table — middle columns auto-scroll left to right"
           >
-            <table className="w-full min-w-[2480px] table-fixed border-separate border-spacing-0">
+            <table className="w-full min-w-[2620px] table-fixed border-separate border-spacing-0">
               <colgroup>
                 <col style={{ width: 160 }} />
                 <col style={{ width: 130 }} />
@@ -1712,6 +1774,7 @@ function EmployeeList({ token, company }) {
                 <col style={{ width: 120 }} />
                 <col style={{ width: 100 }} />
                 <col style={{ width: 130 }} />
+                <col style={{ width: 140 }} />
                 <col style={{ width: 168 }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-50">
@@ -1748,6 +1811,7 @@ function EmployeeList({ token, company }) {
                   <SortableTh label={t('netPayable')} sortKey="netPayable" tableSort={tableSort} onSort={cycleTableSort} align="right" />
                   <SortableTh label={t('rebateStatus')} sortKey="rebateStatus" tableSort={tableSort} onSort={cycleTableSort} align="center" />
                   <th className={TH_CENTER} style={CELL_PAD}>{t('rebateCollected')}</th>
+                  <SortableTh label={t('salaryPaid')} sortKey="salaryPaid" tableSort={tableSort} onSort={cycleTableSort} align="center" />
                   <th
                     className={`${TH_CENTER} sticky right-0 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.18)] border-l border-slate-200`}
                     style={{ ...CELL_PAD, zIndex: 50, position: 'sticky', right: 0, top: 0, background: '#F8FAFC' }}
@@ -1761,6 +1825,7 @@ function EmployeeList({ token, company }) {
                   const emp = row.emp
                   const rebateEnabled = hasRebateAmount(emp)
                   const collected = row.rebateCollected
+                  const salaryPaid = Boolean(row.salaryPaid)
                   return (
                     <tr
                       key={row.id}
@@ -1823,6 +1888,33 @@ function EmployeeList({ token, company }) {
                           />
                           {t('rebateCollected')}
                         </label>
+                      </td>
+                      <td className="align-middle text-center" style={CELL_PAD}>
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <span
+                            className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                            style={{
+                              background: salaryPaid
+                                ? 'color-mix(in srgb, #16A34A 14%, white)'
+                                : 'color-mix(in srgb, #DC2626 12%, white)',
+                              color: salaryPaid ? '#15803D' : '#B91C1C',
+                            }}
+                          >
+                            {salaryPaid ? t('salaryStatusPaid') : t('salaryStatusUnpaid')}
+                          </span>
+                          <label className="inline-flex items-center justify-center gap-2 text-xs text-slate-600">
+                            <input
+                              type="checkbox"
+                              checked={salaryPaid}
+                              disabled={Boolean(row.upcoming) || salaryPaidBusyId === emp._id}
+                              onChange={(e) => handleToggleSalaryPaid(emp, e.target.checked)}
+                              title={t('markSalaryPaid')}
+                              className="h-4 w-4 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                              aria-label={interpolate(t('salaryPaidFor'), { name: emp.name })}
+                            />
+                            {t('salaryProcessed')}
+                          </label>
+                        </div>
                       </td>
                       <td
                         className="sticky right-0 align-middle bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.14)] border-l border-slate-100 group-hover:bg-orange-50"

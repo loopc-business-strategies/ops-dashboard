@@ -212,6 +212,33 @@ describe('HR employees routes', () => {
     expect(row.rebate).toBe(500)
   })
 
+  test('hr staff can mark salary paid/unpaid for a payroll month', async () => {
+    const hrUser = await createUser({ role: 'department_user', department: 'hr' })
+    const employee = await createEmployee({
+      department: 'finance',
+      name: 'Salary Paid Target',
+      salaryAgreed: 5000,
+    })
+
+    const paidRes = await request(app)
+      .patch(`/api/hr/employees/${employee._id.toString()}/salary-paid`)
+      .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
+      .send({ year: 2026, month: 12, paid: true })
+
+    expect(paidRes.status).toBe(200)
+    expect(paidRes.body.success).toBe(true)
+    expect(paidRes.body.employee.salaryPaidMonths).toContain('2026-12')
+    expect((paidRes.body.employee.salaryPayments || []).some((p) => p.month === '2026-12')).toBe(true)
+
+    const clearRes = await request(app)
+      .patch(`/api/hr/employees/${employee._id.toString()}/salary-paid`)
+      .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
+      .send({ year: 2026, month: 12, paid: false })
+
+    expect(clearRes.status).toBe(200)
+    expect(clearRes.body.employee.salaryPaidMonths || []).not.toContain('2026-12')
+  })
+
   test('hr staff can record rebate collection amount and date for any department', async () => {
     const hrUser = await createUser({ role: 'department_user', department: 'hr' })
     const employee = await createEmployee({

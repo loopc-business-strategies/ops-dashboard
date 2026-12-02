@@ -10,6 +10,7 @@ const ACTIONS = [
   { value: 'reactivate', labelKey: 'hrActivityActionReactivate' },
   { value: 'remark_added', labelKey: 'hrActivityActionRemark' },
   { value: 'rebate_updated', labelKey: 'hrActivityActionRebate' },
+  { value: 'salary_paid_updated', labelKey: 'hrActivityActionSalaryPaid' },
   { value: 'employee_qr_generated', labelKey: 'hrActivityActionQr' },
   { value: 'employee_qr_revoked', labelKey: 'hrActivityActionQrRevoke' },
   { value: 'employee_qr_bulk_generated', labelKey: 'hrActivityActionQrBulk' },

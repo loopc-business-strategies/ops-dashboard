@@ -350,6 +350,7 @@ router.get('/activity', protect, async (req, res) => {
           'reactivate',
           'remark_added',
           'rebate_updated',
+          'salary_paid_updated',
           'employee_qr_generated',
           'employee_qr_revoked',
           'employee_qr_bulk_generated',
@@ -656,6 +657,13 @@ const rebateCollectedSchema = Joi.object({
   collectedAt: Joi.alternatives().try(Joi.date().iso(), Joi.string().isoDate(), Joi.valid(null, '')).optional(),
 })
 
+const salaryPaidSchema = Joi.object({
+  year: Joi.number().integer().min(2000).max(2100).required(),
+  month: Joi.number().integer().min(1).max(12).required(),
+  paid: Joi.boolean().required(),
+  paidAt: Joi.alternatives().try(Joi.date().iso(), Joi.string().isoDate(), Joi.valid(null, '')).optional(),
+})
+
 function payrollMonthKey(year, month) {
   return `${year}-${String(month).padStart(2, '0')}`
 }
@@ -725,6 +733,63 @@ router.patch(
         changes: {
           month: key,
           collected: Boolean(req.body.collected),
+        },
+      })
+
+      res.json({ success: true, employee })
+    } catch (err) {
+      res.status(500).json({ success: false, message: 'Server error.' })
+    }
+  },
+)
+
+// PATCH mark salary paid / processed for a payroll month
+router.patch(
+  '/:id/salary-paid',
+  protect,
+  validateParams(employeeIdParam),
+  validateBody(salaryPaidSchema),
+  async (req, res) => {
+    try {
+      const TenantEmployee = await Employee.getTenantModel(req.tenant)
+      if (!canManageEmployees(req.user)) {
+        return res.status(403).json({ success: false, message: 'Only super admin or HR staff can update salary paid status.' })
+      }
+
+      const employee = await TenantEmployee.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
+      if (!employee) return res.status(404).json({ success: false, message: 'Employee not found.' })
+
+      const key = payrollMonthKey(req.body.year, req.body.month)
+      const months = Array.isArray(employee.salaryPaidMonths)
+        ? employee.salaryPaidMonths.map(String)
+        : []
+      const payments = Array.isArray(employee.salaryPayments)
+        ? employee.salaryPayments.map((p) => ({
+          month: String(p.month || ''),
+          paidAt: p.paidAt || null,
+        })).filter((p) => p.month)
+        : []
+
+      if (req.body.paid) {
+        const paidAt = parseCollectedAt(req.body.paidAt)
+        const nextPayments = payments.filter((p) => p.month !== key)
+        nextPayments.push({ month: key, paidAt })
+        employee.salaryPayments = nextPayments
+        employee.salaryPaidMonths = months.includes(key) ? months : [...months, key]
+      } else {
+        employee.salaryPayments = payments.filter((p) => p.month !== key)
+        employee.salaryPaidMonths = months.filter((k) => k !== key)
+      }
+
+      await employee.save()
+
+      await logEmployeeActivity(req, {
+        action: 'salary_paid_updated',
+        employee,
+        detail: `${req.body.paid ? 'Marked salary paid' : 'Marked salary unpaid'} for ${employee.name} (${employee.employeeCode || employee._id}) · ${key}`,
+        changes: {
+          month: key,
+          paid: Boolean(req.body.paid),
         },
       })
 

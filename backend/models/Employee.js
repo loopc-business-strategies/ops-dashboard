@@ -101,6 +101,17 @@ const employeeSchema = new mongoose.Schema(
       }],
       default: [],
     },
+    /** YYYY-MM keys when salary was marked paid/processed for that payroll month */
+    salaryPaidMonths: { type: [String], default: [] },
+    /** Per-month salary paid markers (date); kept in sync with salaryPaidMonths */
+    salaryPayments: {
+      type: [{
+        month: { type: String, trim: true, required: true },
+        paidAt: { type: Date, default: null },
+        _id: false,
+      }],
+      default: [],
+    },
     remarks: { type: String, trim: true, default: '' },
 
     // Personal QR badge (SHA-256 hash of `mgemp_...` token; additive, optional)

@@ -25,6 +25,8 @@ const deleteEmployee = async (_token, id) => (await axios.delete(`${BASE}/${id}`
 const reactivateEmployee = async (_token, id) => (await axios.post(`${BASE}/${id}/reactivate`)).data
 const setRebateCollected = async (_token, id, data) =>
   (await axios.patch(`${BASE}/${id}/rebate-collected`, data)).data
+const setSalaryPaid = async (_token, id, data) =>
+  (await axios.patch(`${BASE}/${id}/salary-paid`, data)).data
 const getSalaryAssignment = async (_token, id) => (await axios.get(`${BASE}/${id}/salary-assignment`)).data
 const putSalaryAssignment = async (_token, id, data) => (await axios.put(`${BASE}/${id}/salary-assignment`, data)).data
 const getEmployeeRemarks = async (_token, id) => (await axios.get(`${BASE}/${id}/remarks`)).data
@@ -51,6 +53,7 @@ const hrAPI = {
   deleteEmployee,
   reactivateEmployee,
   setRebateCollected,
+  setSalaryPaid,
   getSalaryAssignment,
   putSalaryAssignment,
   getEmployeeRemarks,
