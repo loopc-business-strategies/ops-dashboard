@@ -1,7 +1,7 @@
 // FILE: src/components/tabs/HRTab.jsx
 // WHAT THIS IS:
 //   The HR section of the dashboard.
-//   Sub-tabs: Attendance Log, Employee List, Remarks, Labour Law, Current Updates
+//   Sub-tabs: Attendance Log, Employee List, Activity Log, Remarks, Labour Law, Current Updates
 
 import { useCallback, useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../../context/AuthContext'
@@ -13,6 +13,7 @@ import { ErpSubTabButton, ModuleTabColumn } from '../layout/ModuleTabChrome'
 import { isStructuredPayrollEnabled } from '../../config/tenantBranding'
 import EmployeeProfileDrawer from './hr/EmployeeProfileDrawer'
 import AttendanceLogPanel from './hr/AttendanceLogPanel'
+import HrActivityLogPanel from './hr/HrActivityLogPanel'
 import RemarksPanel from './hr/RemarksPanel'
 import { downloadPayrollPdf } from './hr/payrollPdfExport'
 import { downloadPayrollExcel } from './hr/payrollExcelExport'
@@ -28,6 +29,7 @@ function getHRSubTabs(t) {
   return [
     { id: 'attendance_log', label: t('attendanceLog') },
     { id: 'employee_list', label: t('employeeList') },
+    { id: 'activity_log', label: t('hrActivityLog') },
     { id: 'remarks', label: t('hrRemarks') },
     { id: 'labour_law', label: t('labourLaw') },
     { id: 'current_updates', label: t('currentUpdates') },
@@ -1902,6 +1904,7 @@ export default function HRTab({ embedded = false } = {}) {
     switch (subTab) {
       case 'attendance_log': return <AttendanceLogPanel token={token} />
       case 'employee_list': return <EmployeeList token={token} company={company} />
+      case 'activity_log': return <HrActivityLogPanel token={token} />
       case 'remarks': return <RemarksPanel token={token} />
       case 'labour_law': return <LabourLaw />
       case 'current_updates': return <CurrentUpdates />

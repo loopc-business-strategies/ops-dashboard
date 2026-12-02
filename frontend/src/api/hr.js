@@ -33,6 +33,14 @@ const generateEmployeeQr = async (_token, id) => (await axios.post(`${BASE}/${id
 const revokeEmployeeQr = async (_token, id) => (await axios.delete(`${BASE}/${id}/qr`)).data
 const bulkGenerateEmployeeQr = async (_token, opts = { onlyMissing: true }) =>
   (await axios.post(`${BASE}/qr/bulk-generate`, opts)).data
+const getEmployeeActivity = async (_token, opts = {}) => {
+  const params = {}
+  if (opts.page) params.page = opts.page
+  if (opts.limit) params.limit = opts.limit
+  if (opts.action) params.action = opts.action
+  if (opts.q) params.q = opts.q
+  return (await axios.get(`${BASE}/activity`, { params })).data
+}
 
 const hrAPI = {
   getEmployees,
@@ -50,5 +58,6 @@ const hrAPI = {
   generateEmployeeQr,
   revokeEmployeeQr,
   bulkGenerateEmployeeQr,
+  getEmployeeActivity,
 }
 export default hrAPI

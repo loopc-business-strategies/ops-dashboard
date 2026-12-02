@@ -143,10 +143,10 @@ function registerActivityLogRoutes({ router, canAccessActivityLog, canAccessVouc
           pages: Math.max(1, Math.ceil(total / limit)),
         },
         filters: {
-          modules: ['auth', 'voucher', 'journal', 'account', 'period'],
+          modules: ['auth', 'hr', 'voucher', 'journal', 'account', 'period'],
           actions: [
             'login', 'logout', 'logout_all',
-            'create', 'update', 'submit', 'post', 'void', 'return', 'reject', 'delete',
+            'create', 'update', 'submit', 'post', 'void', 'return', 'reject', 'delete', 'reactivate',
           ],
         },
       })

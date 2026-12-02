@@ -11,6 +11,7 @@ const createApp = require('../app')
 const User = require('../models/User')
 const Employee = require('../models/Employee')
 const EmployeeRemark = require('../models/EmployeeRemark')
+const AuditLog = require('../models/AuditLog')
 
 let mongo
 let app
@@ -388,13 +389,13 @@ describe('HR employees routes', () => {
     expect(second.body.existingEmployeeId).toBe(String(first.body.employee._id))
   })
 
-  test('hard delete removes employee and allows fresh re-create with same ID', async () => {
+  test('delete soft-archives employee; recreate-by-id reactivates same record', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const created = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
       .send({
-        name: 'Hard Delete Target',
+        name: 'Soft Delete Target Via API',
         idNumber: 'ID-HARD-DEL-1',
         phoneNumber: '+998905555555',
         employeeCode: 'EMP-HARD-1',
@@ -407,6 +408,15 @@ describe('HR employees routes', () => {
       .delete(`/api/hr/employees/${deletedId}`)
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
     expect(deleted.status).toBe(200)
+    expect(deleted.body.softDeleted).toBe(true)
+
+    const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
+    const archived = await TenantEmployee.findById(deletedId).select('+qrTokenHash')
+    expect(archived).toBeTruthy()
+    expect(archived.isDeleted).toBe(true)
+    expect(archived.status).toBe('TERMINATED')
+    expect(archived.qrTokenHash).toBeFalsy()
+    expect(archived.qrIssuedAt).toBeNull()
 
     const list = await request(app)
       .get('/api/hr/employees')
@@ -427,12 +437,46 @@ describe('HR employees routes', () => {
         salaryCardNumber: '22618000994700527101',
         rebate: 4472000,
       })
-    expect(recreated.status).toBe(201)
-    expect(recreated.body.reactivated).toBeUndefined()
-    expect(String(recreated.body.employee._id)).not.toBe(String(deletedId))
+    expect(recreated.status).toBe(200)
+    expect(recreated.body.reactivated).toBe(true)
+    expect(String(recreated.body.employee._id)).toBe(String(deletedId))
+    expect(recreated.body.employee.isDeleted).toBe(false)
     expect(recreated.body.employee.name).toBe('Rehired Person')
     expect(recreated.body.employee.employeeCode).toBe('EMP-HARD-2')
     expect(recreated.body.employee.salaryCardNumber).toBe('22618000994700527101')
+  })
+
+  test('reactivate endpoint restores a soft-deleted employee', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const created = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+      .send({
+        name: 'Reactivate Me',
+        idNumber: 'ID-REACTIVATE-1',
+        phoneNumber: '+998907777001',
+        employeeCode: 'EMP-REACT-1',
+        department: 'hr',
+      })
+    expect(created.status).toBe(201)
+    const id = created.body.employee._id
+
+    const deleted = await request(app)
+      .delete(`/api/hr/employees/${id}`)
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+    expect(deleted.status).toBe(200)
+
+    const reactivated = await request(app)
+      .post(`/api/hr/employees/${id}/reactivate`)
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+    expect(reactivated.status).toBe(200)
+    expect(reactivated.body.employee.isDeleted).toBe(false)
+    expect(reactivated.body.employee.status).toBe('ACTIVE')
+
+    const list = await request(app)
+      .get('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+    expect((list.body.employees || []).some((e) => String(e._id) === String(id))).toBe(true)
   })
 
   test('recreating legacy soft-deleted identity reactivates and merges form payload', async () => {
@@ -639,5 +683,58 @@ describe('HR employees routes', () => {
     expect(res.status).toBe(201)
     expect(res.body.employee.idNumberNormalized).toBe('IDUNIQUE99')
     expect(res.body.employee.phoneNormalized).toBe('998908888999')
+  })
+
+  test('create/update/delete write activity log with actor info', async () => {
+    const hrHead = await createUser({
+      role: 'department_head',
+      department: 'hr',
+      name: 'HR Auditor',
+    })
+    const token = tokenFor(hrHead)
+
+    const created = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Logged Employee',
+        idNumber: 'ID-AUDIT-1',
+        phoneNumber: '+998901112233',
+        employeeCode: 'EMP-AUDIT-1',
+        department: 'hr',
+      })
+    expect(created.status).toBe(201)
+    const empId = created.body.employee._id
+
+    const updated = await request(app)
+      .put(`/api/hr/employees/${empId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Logged Employee Updated', salaryAgreed: 1000 })
+    expect(updated.status).toBe(200)
+
+    const deleted = await request(app)
+      .delete(`/api/hr/employees/${empId}`)
+      .set('Authorization', `Bearer ${token}`)
+    expect(deleted.status).toBe(200)
+
+    const activity = await request(app)
+      .get('/api/hr/employees/activity')
+      .set('Authorization', `Bearer ${token}`)
+    expect(activity.status).toBe(200)
+    expect(activity.body.success).toBe(true)
+    const actions = (activity.body.items || []).map((row) => row.action)
+    expect(actions).toEqual(expect.arrayContaining(['create', 'update', 'delete']))
+
+    const createRow = (activity.body.items || []).find((row) => row.action === 'create' && row.documentNo === 'EMP-AUDIT-1')
+    expect(createRow).toBeTruthy()
+    expect(createRow.actorName).toBe('HR Auditor')
+    expect(createRow.actorRole).toBe('department_head')
+    expect(createRow.module).toBe('hr')
+    expect(createRow.detail).toMatch(/Logged Employee/)
+
+    const TenantAudit = await AuditLog.getTenantModel(TEST_TENANT)
+    const stored = await TenantAudit.findOne({ action: 'delete', documentNo: 'EMP-AUDIT-1' }).lean()
+    expect(stored).toBeTruthy()
+    expect(stored.actorName).toBe('HR Auditor')
   })
 })

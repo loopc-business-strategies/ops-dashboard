@@ -5,6 +5,7 @@ import erpAccountingAPI from '../../../../api/erp-accounting'
 const MODULES = [
   { value: '', label: 'All modules' },
   { value: 'auth', label: 'Auth' },
+  { value: 'hr', label: 'HR' },
   { value: 'voucher', label: 'Vouchers' },
   { value: 'journal', label: 'Journal' },
   { value: 'account', label: 'Accounts' },
@@ -24,6 +25,7 @@ const ACTIONS = [
   { value: 'return', label: 'Return' },
   { value: 'reject', label: 'Reject' },
   { value: 'delete', label: 'Delete' },
+  { value: 'reactivate', label: 'Reactivate' },
   { value: 'PERIOD_CLOSED', label: 'Period closed' },
   { value: 'PERIOD_REOPENED', label: 'Period reopened' },
   { value: 'YEAR_CLOSED', label: 'Year closed' },

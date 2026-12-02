@@ -8,7 +8,8 @@
 //   GET    /api/hr/employees/:id   ← get one employee
 //   POST   /api/hr/employees       ← create new employee
 //   PUT    /api/hr/employees/:id   ← update employee
-//   DELETE /api/hr/employees/:id   ← delete employee
+//   DELETE /api/hr/employees/:id   ← soft-delete employee (recoverable)
+//   GET    /api/hr/employees/activity ← HR activity log (who added/edited/deleted)
 //   GET/PUT /api/hr/employees/:id/salary-assignment  (LoopC structured payroll)
 // ==========================================
 
@@ -38,12 +39,68 @@ const {
   duplicateFieldFromMongoError,
 } = require('../utils/employeeIdentity')
 const { buildEmployedAsOfFilter, parseAsOfQuery } = require('../utils/employeeEmployment')
+const { softDeleteById } = require('../utils/softDelete')
 const {
   allocateNextEmployeeCode,
   resolveEmployeeCodeForCreate,
 } = require('../utils/employeeCode')
+const AuditLog = require('../models/AuditLog')
+const { parseOffsetPagination } = require('../utils/pagination')
 
 const router = express.Router()
+
+const EMPLOYEE_ACTIVITY_FIELDS = [
+  'name', 'idNumber', 'employeeCode', 'phoneNumber', 'department', 'joiningDate',
+  'position', 'status', 'salaryAgreed', 'salaryCardNumber', 'lastIncrement', 'rebate',
+  'floorDepartment',
+]
+
+function employeeDocNo(employee) {
+  return String(employee?.employeeCode || employee?.idNumber || employee?._id || '').trim()
+}
+
+function snapshotEmployeeFields(employee) {
+  if (!employee) return {}
+  const src = typeof employee.toObject === 'function' ? employee.toObject() : employee
+  const out = {}
+  for (const key of EMPLOYEE_ACTIVITY_FIELDS) {
+    const val = src[key]
+    out[key] = val instanceof Date ? val.toISOString() : (val ?? null)
+  }
+  return out
+}
+
+function diffEmployeeFields(before, after) {
+  const prev = snapshotEmployeeFields(before)
+  const next = snapshotEmployeeFields(after)
+  const changes = {}
+  for (const key of EMPLOYEE_ACTIVITY_FIELDS) {
+    const a = prev[key] == null ? '' : String(prev[key])
+    const b = next[key] == null ? '' : String(next[key])
+    if (a !== b) changes[key] = { from: prev[key], to: next[key] }
+  }
+  return Object.keys(changes).length ? changes : null
+}
+
+async function logEmployeeActivity(req, {
+  action,
+  employee = null,
+  detail = '',
+  changes = null,
+  resource = 'Employee',
+  resourceId = null,
+} = {}) {
+  const id = resourceId || employee?._id || null
+  await auditLog(req, {
+    resource,
+    resourceId: id,
+    action,
+    detail,
+    changes,
+    module: 'hr',
+    documentNo: employeeDocNo(employee),
+  })
+}
 
 const employeeIdParam = Joi.object({ id: Joi.string().hex().length(24).required() })
 const remarkBodySchema = Joi.object({
@@ -236,6 +293,76 @@ router.get('/', protect, async (req, res) => {
 })
 
 // Next EMP code (includes archived) — must be before /:id
+// GET /api/hr/employees/activity — who added / edited / deleted employees (and related HR actions)
+router.get('/activity', protect, async (req, res) => {
+  try {
+    const readFilter = buildEmployeeReadFilter(req.user)
+    if (readFilter === null) {
+      return res.status(403).json({ success: false, message: 'Access denied.' })
+    }
+
+    const { page, limit, skip } = parseOffsetPagination(req.query, 50, 200)
+    const action = String(req.query.action || '').trim()
+    const q = String(req.query.q || '').trim()
+
+    const query = {
+      $and: [
+        {
+          $or: [
+            { module: 'hr' },
+            { resource: { $in: ['Employee', 'EmployeeSalaryAssignment', 'EmployeeRemark'] } },
+          ],
+        },
+      ],
+    }
+    if (action) query.$and.push({ action })
+    if (q) {
+      query.$and.push({
+        $or: [
+          { detail: { $regex: q, $options: 'i' } },
+          { actorName: { $regex: q, $options: 'i' } },
+          { documentNo: { $regex: q, $options: 'i' } },
+          { action: { $regex: q, $options: 'i' } },
+          { resource: { $regex: q, $options: 'i' } },
+        ],
+      })
+    }
+
+    const [items, total] = await Promise.all([
+      AuditLog.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      AuditLog.countDocuments(query),
+    ])
+
+    res.json({
+      success: true,
+      items,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      },
+      filters: {
+        actions: [
+          'create',
+          'update',
+          'delete',
+          'reactivate',
+          'remark_added',
+          'rebate_updated',
+          'employee_qr_generated',
+          'employee_qr_revoked',
+          'employee_qr_bulk_generated',
+          'salary_assignment_created',
+          'salary_assignment_updated',
+        ],
+      },
+    })
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Server error.' })
+  }
+})
+
 router.get('/next-code', protect, async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
@@ -332,6 +459,13 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
         }
       }
 
+      await logEmployeeActivity(req, {
+        action: 'reactivate',
+        employee,
+        detail: `Reactivated ${employee.name} (${employee.employeeCode || employee._id}) via create`,
+        changes: snapshotEmployeeFields(employee),
+      })
+
       return res.status(200).json({ success: true, reactivated: true, employee })
     }
 
@@ -346,6 +480,12 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
       try {
         const employee = await TenantEmployee.create(payload)
         const qrDataUrl = await QRCode.toDataURL(rawQrToken, { width: 280, margin: 2 })
+        await logEmployeeActivity(req, {
+          action: 'create',
+          employee,
+          detail: `Added ${employee.name} (${employee.employeeCode || employee._id})`,
+          changes: snapshotEmployeeFields(employee),
+        })
         return res.status(201).json({
           success: true,
           employee,
@@ -405,6 +545,13 @@ router.post('/:id/reactivate', protect, validateParams(employeeIdParam), async (
     if (employee.status === 'TERMINATED') employee.status = 'ACTIVE'
     await employee.save()
 
+    await logEmployeeActivity(req, {
+      action: 'reactivate',
+      employee,
+      detail: `Reactivated ${employee.name} (${employee.employeeCode || employee._id})`,
+      changes: snapshotEmployeeFields(employee),
+    })
+
     res.json({ success: true, employee })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
@@ -429,8 +576,17 @@ router.put('/:id', protect, validateParams(employeeIdParam), validateBody(update
     const payload = pickEmployeePayload(req.body)
     if (await rejectIfIdentityConflict(res, TenantEmployee, payload, existingEmployee._id)) return
 
+    const before = existingEmployee.toObject()
     const employee = await TenantEmployee.findByIdAndUpdate(req.params.id, payload, { returnDocument: 'after', runValidators: true })
     if (!employee) return res.status(404).json({ success: false, message: 'Employee not found.' })
+
+    const changes = diffEmployeeFields(before, employee)
+    await logEmployeeActivity(req, {
+      action: 'update',
+      employee,
+      detail: `Updated ${employee.name} (${employee.employeeCode || employee._id})`,
+      changes,
+    })
 
     res.json({ success: true, employee })
   } catch (err) {
@@ -442,7 +598,7 @@ router.put('/:id', protect, validateParams(employeeIdParam), validateBody(update
   }
 })
 
-// DELETE employee
+// DELETE employee — soft-delete so records stay recoverable (reactivate / recreate-by-id)
 router.delete('/:id', protect, validateParams(employeeIdParam), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
@@ -451,14 +607,42 @@ router.delete('/:id', protect, validateParams(employeeIdParam), async (req, res)
     }
 
     const employee = await TenantEmployee.findById(req.params.id)
-    if (!employee) return res.status(404).json({ success: false, message: 'Employee not found.' })
+    if (!employee || employee.isDeleted === true) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' })
+    }
 
     if (req.user.role !== 'super_admin' && normalize(employee.department) !== 'hr') {
       return res.status(403).json({ success: false, message: 'HR department head can only delete HR employees.' })
     }
 
-    await TenantEmployee.findByIdAndDelete(req.params.id)
-    res.json({ success: true, message: 'Employee deleted.' })
+    const softDeleted = await softDeleteById(
+      TenantEmployee,
+      req.params.id,
+      req,
+      req.body?.reason || 'Employee removed',
+    )
+    if (!softDeleted) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' })
+    }
+
+    // Revoke personal QR and mark terminated so archived badges cannot still scan/login.
+    await TenantEmployee.updateOne(
+      { _id: employee._id },
+      {
+        $set: { status: 'TERMINATED', qrIssuedAt: null },
+        $unset: { qrTokenHash: 1 },
+      },
+      { strict: false },
+    )
+
+    await logEmployeeActivity(req, {
+      action: 'delete',
+      employee,
+      detail: `Deleted ${employee.name} (${employee.employeeCode || employee._id})`,
+      changes: snapshotEmployeeFields(employee),
+    })
+
+    res.json({ success: true, message: 'Employee deleted.', softDeleted: true })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
   }
@@ -534,6 +718,16 @@ router.patch(
 
       await employee.save()
 
+      await logEmployeeActivity(req, {
+        action: 'rebate_updated',
+        employee,
+        detail: `${req.body.collected ? 'Marked' : 'Cleared'} rebate for ${employee.name} (${employee.employeeCode || employee._id}) · ${key}`,
+        changes: {
+          month: key,
+          collected: Boolean(req.body.collected),
+        },
+      })
+
       res.json({ success: true, employee })
     } catch (err) {
       res.status(500).json({ success: false, message: 'Server error.' })
@@ -591,6 +785,15 @@ router.post('/:id/remarks', protect, validateParams(employeeIdParam), validateBo
       text: String(req.body.text).trim(),
       createdById: req.user._id,
       createdByName: req.user.name || '',
+    })
+
+    await logEmployeeActivity(req, {
+      action: 'remark_added',
+      employee,
+      resource: 'EmployeeRemark',
+      resourceId: remark._id,
+      detail: `Remark on ${employee.name} (${employee.employeeCode || employee._id})`,
+      changes: { text: remark.text },
     })
 
     res.status(201).json({ success: true, remark })
@@ -666,11 +869,12 @@ router.put('/:id/salary-assignment', protect, validateParams(employeeIdParam), v
       })
     }
 
-    await auditLog(req, {
+    await logEmployeeActivity(req, {
+      action: existing ? 'salary_assignment_updated' : 'salary_assignment_created',
+      employee,
       resource: 'EmployeeSalaryAssignment',
       resourceId: assignment._id,
-      action: existing ? 'salary_assignment_updated' : 'salary_assignment_created',
-      detail: `Employee ${employee.employeeCode} via HR`,
+      detail: `Salary assignment for ${employee.name} (${employee.employeeCode || employee._id})`,
     })
 
     res.json({ success: true, data: assignment })
@@ -729,11 +933,10 @@ router.post('/qr/bulk-generate', protect, validateBody(bulkQrBodySchema), async 
       })
     }
 
-    await auditLog(req, {
-      resource: 'Employee',
-      resourceId: null,
+    await logEmployeeActivity(req, {
       action: 'employee_qr_bulk_generated',
       detail: `Generated ${badges.length} employee QR badge(s) (onlyMissing=${onlyMissing})`,
+      changes: { count: badges.length, onlyMissing },
     })
 
     res.json({
@@ -764,10 +967,9 @@ router.post('/:id/qr', protect, validateParams(employeeIdParam), async (req, res
     await emp.save({ validateBeforeSave: false })
     const qrDataUrl = await QRCode.toDataURL(rawToken, { width: 280, margin: 2 })
 
-    await auditLog(req, {
-      resource: 'Employee',
-      resourceId: emp._id,
+    await logEmployeeActivity(req, {
       action: 'employee_qr_generated',
+      employee: emp,
       detail: `Generated QR badge for ${emp.name} (${emp.employeeCode || emp._id})`,
     })
 
@@ -804,10 +1006,9 @@ router.delete('/:id/qr', protect, validateParams(employeeIdParam), async (req, r
     emp.qrIssuedAt = null
     await emp.save({ validateBeforeSave: false })
 
-    await auditLog(req, {
-      resource: 'Employee',
-      resourceId: emp._id,
+    await logEmployeeActivity(req, {
       action: 'employee_qr_revoked',
+      employee: emp,
       detail: `Revoked QR badge for ${emp.name} (${emp.employeeCode || emp._id})`,
     })
 
