@@ -792,7 +792,7 @@ const TH_CENTER = `${TH} text-center`
 const TD = 'whitespace-nowrap align-middle text-sm text-slate-600'
 const TD_RIGHT = `${TD} text-right tabular-nums`
 const TD_MONEY = 'whitespace-nowrap align-middle text-right text-sm font-medium tabular-nums text-slate-800'
-const CELL_PAD = { padding: '0.625rem 0.75rem' }
+const CELL_PAD = { padding: '0.35rem 0.5rem' }
 const DEFAULT_TABLE_SORT = { key: 'employeeCode', dir: 'asc' }
 
 const KPI_ICONS = [
@@ -1719,30 +1719,30 @@ function EmployeeList({ token, company }) {
         <div className="w-full max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div
             className="max-h-[70vh] overflow-auto"
-            aria-label="Employee payroll table — scroll manually; Name and Actions stay fixed"
+            aria-label="Employee payroll table — scroll manually; Name column stays fixed"
           >
-            <table className="w-full min-w-[2780px] table-fixed border-separate border-spacing-0">
+            <table className="w-full min-w-[2480px] table-fixed border-separate border-spacing-0">
               <colgroup>
-                <col style={{ width: 280 }} />
-                <col style={{ width: 130 }} />
-                <col style={{ width: 110 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 160 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 90 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 110 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 110 }} />
-                <col style={{ width: 120 }} />
-                <col style={{ width: 100 }} />
-                <col style={{ width: 130 }} />
-                <col style={{ width: 168 }} />
-                <col style={{ width: 168 }} />
+                <col style={{ width: 260 }} />
+                <col style={{ width: 118 }} />
+                <col style={{ width: 96 }} />
+                <col style={{ width: 112 }} />
+                <col style={{ width: 104 }} />
+                <col style={{ width: 112 }} />
+                <col style={{ width: 140 }} />
+                <col style={{ width: 104 }} />
+                <col style={{ width: 96 }} />
+                <col style={{ width: 112 }} />
+                <col style={{ width: 72 }} />
+                <col style={{ width: 112 }} />
+                <col style={{ width: 112 }} />
+                <col style={{ width: 104 }} />
+                <col style={{ width: 96 }} />
+                <col style={{ width: 112 }} />
+                <col style={{ width: 88 }} />
+                <col style={{ width: 108 }} />
+                <col style={{ width: 132 }} />
+                <col style={{ width: 152 }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-50">
                 <tr className="border-b border-slate-200 bg-slate-50">
@@ -1779,10 +1779,7 @@ function EmployeeList({ token, company }) {
                   <SortableTh label={t('rebateStatus')} sortKey="rebateStatus" tableSort={tableSort} onSort={cycleTableSort} align="center" />
                   <th className={TH_CENTER} style={CELL_PAD}>{t('rebateCollected')}</th>
                   <SortableTh label={t('salaryPaid')} sortKey="salaryPaid" tableSort={tableSort} onSort={cycleTableSort} align="center" />
-                  <th
-                    className={`${TH_CENTER} sticky right-0 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.18)] border-l border-slate-200`}
-                    style={{ ...CELL_PAD, zIndex: 50, position: 'sticky', right: 0, top: 0, background: '#F8FAFC' }}
-                  >
+                  <th className={TH_CENTER} style={CELL_PAD}>
                     {t('actions')}
                   </th>
                 </tr>
@@ -1843,39 +1840,28 @@ function EmployeeList({ token, company }) {
                         </span>
                       </td>
                       <td className="align-middle text-center" style={CELL_PAD}>
-                        <label className="inline-flex items-center justify-center gap-2 text-xs text-slate-600">
+                        <label className="inline-flex items-center justify-center gap-1.5 text-[11px] text-slate-600">
                           <input
                             type="checkbox"
                             checked={collected}
                             disabled={!rebateEnabled || rebateBusyId === emp._id}
                             onChange={(e) => handleToggleRebateCollected(emp, e.target.checked)}
                             title={rebateEnabled ? t('markRebateCollected') : t('noRebateAmount')}
-                            className="h-4 w-4 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
                             aria-label={interpolate(t('rebateCollectedFor'), { name: emp.name })}
                           />
-                          {t('rebateCollected')}
+                          <span className="sr-only">{t('rebateCollected')}</span>
                         </label>
                       </td>
                       <td className="align-middle text-center" style={CELL_PAD}>
-                        <div className="inline-flex flex-col items-stretch gap-1.5 min-w-[6.5rem]">
-                          <span
-                            className="inline-flex self-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                            style={{
-                              background: salaryStatus === 'paid'
-                                ? 'color-mix(in srgb, #16A34A 14%, white)'
-                                : 'color-mix(in srgb, #DC2626 12%, white)',
-                              color: salaryStatus === 'paid' ? '#15803D' : '#B91C1C',
-                            }}
-                          >
-                            {salaryStatus === 'paid' ? t('salaryStatusPaid') : t('salaryStatusUnpaid')}
-                          </span>
+                        <div className="inline-flex items-center justify-center gap-2 whitespace-nowrap">
                           {[
                             { value: 'paid', label: t('salaryStatusPaid') },
                             { value: 'unpaid', label: t('salaryStatusUnpaid') },
                           ].map((opt) => (
                             <label
                               key={opt.value}
-                              className="inline-flex items-center gap-1.5 text-[11px] text-slate-600"
+                              className="inline-flex items-center gap-1 text-[11px] text-slate-600"
                             >
                               <input
                                 type="checkbox"
@@ -1894,11 +1880,8 @@ function EmployeeList({ token, company }) {
                           ))}
                         </div>
                       </td>
-                      <td
-                        className="sticky right-0 align-middle bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.14)] border-l border-slate-100 group-hover:bg-orange-50"
-                        style={{ ...CELL_PAD, zIndex: 15, position: 'sticky', right: 0 }}
-                      >
-                        <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                      <td className={`${TD} align-middle`} style={CELL_PAD}>
+                        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => handleGenerateEmployeeQr(emp)}
