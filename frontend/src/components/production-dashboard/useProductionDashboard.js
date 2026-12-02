@@ -1,12 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { productionControlApi } from '../../api/productionControl'
 import { mgFloorBatchEntriesApi } from '../../api/mgFloorBatchEntries'
+import { mgFloorAttendanceApi } from '../../api/mgFloorAttendance'
 import hrAPI from '../../api/hr'
 import { useAuth } from '../../context/AuthContext'
 import { getTenantBranding } from '../../config/tenantBranding'
 import { buildDashboardModel, dayKey, addDays } from './buildDashboardModel'
 import { applyLoopcOpsEntriesToModel } from './applyLoopcOpsEntries'
 import { subscribeRealtimeEvents } from '../../utils/realtimeEventsBus'
+
+/** Unique OPEN tablet logins — matches MG Floor tablet "Employees - N". */
+export function countOpenFloorAttendance(attendanceRes) {
+  if (!attendanceRes) return null
+  const rows = attendanceRes.attendance
+    || attendanceRes.rows
+    || (Array.isArray(attendanceRes) ? attendanceRes : null)
+  if (!Array.isArray(rows)) return null
+  const ids = new Set()
+  for (const row of rows) {
+    if (String(row.status || 'OPEN').toUpperCase() === 'CLOSED') continue
+    const key = String(row.userId || row.name || '').trim()
+    if (key) ids.add(key)
+  }
+  return ids.size
+}
+
+function fetchOpenFloorAttendance(signal) {
+  return mgFloorAttendanceApi.list({ status: 'OPEN', limit: 500 }, { signal }).catch(() => null)
+}
 
 /** Sum department-performance rows into a period totals object. */
 export function summarizeDeptPerf(res) {
@@ -155,8 +176,9 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       weightVarianceRes: payload.weightVarianceRes,
       metalMovements: movements,
     })
+    let model = base
     if (usesWorkbook) {
-      return applyLoopcOpsEntriesToModel(
+      model = applyLoopcOpsEntriesToModel(
         base,
         payload.opsEntries || [],
         payload.opsEntriesAll || null,
@@ -169,7 +191,26 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         },
       )
     }
-    return base
+    // MG TV header: prefer open tablet attendance over workbook/ProcessRun operators
+    // (Idle / no ops rows must not blank the Employees chip while people are logged in).
+    if (isMg && payload.floorAttendanceOpenCount != null) {
+      const n = Number(payload.floorAttendanceOpenCount)
+      if (Number.isFinite(n)) {
+        model = {
+          ...model,
+          compactKpis: {
+            ...(model.compactKpis || {}),
+            employees: n,
+          },
+          employeeKpi: {
+            ...(model.employeeKpi || {}),
+            total: n,
+            active: n,
+          },
+        }
+      }
+    }
+    return model
   }, [user, usesWorkbook, isMg])
 
   const publish = useCallback((partial) => {
@@ -240,6 +281,7 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       }
       if (isLoopc) corePromises.push(fetchPriorOpsEntries(ac.signal))
       else if (isMg) corePromises.push(fetchMgPriorOpsEntries(ac.signal))
+      if (isMg) corePromises.push(fetchOpenFloorAttendance(ac.signal))
 
       const [
         summaryRes,
@@ -251,6 +293,7 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         meRes,
         opsEntriesRes,
         opsEntriesAllRes,
+        floorAttendanceRes,
       ] = await Promise.all(corePromises)
       if (ac.signal.aborted) return
 
@@ -262,6 +305,8 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
 
       const opsEntries = opsEntriesRes?.entries || opsEntriesRes?.items || []
       const opsEntriesAll = opsEntriesAllRes?.entries || opsEntriesAllRes?.items || []
+      // When not MG, floorAttendanceRes is undefined (not pushed). When MG and fetch fails, null.
+      const floorAttendanceOpenCount = isMg ? countOpenFloorAttendance(floorAttendanceRes) : null
       publish({
         summaryRes,
         boardRes,
@@ -274,10 +319,11 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
           opsEntries: Array.isArray(opsEntries) ? opsEntries : [],
           opsEntriesAll: Array.isArray(opsEntriesAll) ? opsEntriesAll : [],
         } : {}),
+        ...(floorAttendanceOpenCount != null ? { floorAttendanceOpenCount } : {}),
       })
       if (!soft) setLoading(false)
 
-      const [yesterdayReport, deptsRes, floorSessions, employeesRes, passesRes, processesRes, stockOverview, alertsRes, weightVarianceRes, movementsRes, timeAveragesRes, lossLimitsRes, departmentManagersRes] = await Promise.all([
+      const [yesterdayReport, deptsRes, floorSessions, employeesRes, passesRes, processesRes, stockOverview, alertsRes, weightVarianceRes, movementsRes, timeAveragesRes, lossLimitsRes, departmentManagersRes, floorAttendanceLateRes] = await Promise.all([
         productionControlApi.reportDaily({ date: dayKey(addDays(new Date(), -1)) }, { signal: ac.signal }).catch(() => null),
         productionControlApi.listDepartments({ signal: ac.signal }).catch(() => null),
         productionControlApi.listFloorSessions({ status: 'OPEN' }, { signal: ac.signal }).catch(() => null),
@@ -291,12 +337,15 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         isMg ? mgFloorBatchEntriesApi.timeAverages().catch(() => null) : null,
         isMg ? mgFloorBatchEntriesApi.lossLimits().catch(() => null) : null,
         isMg ? mgFloorBatchEntriesApi.departmentManagers().catch(() => null) : null,
+        isMg && floorAttendanceOpenCount == null ? fetchOpenFloorAttendance(ac.signal) : null,
       ])
       if (ac.signal.aborted) return
+      const lateAttendanceCount = countOpenFloorAttendance(floorAttendanceLateRes)
       publish({
         ...(timeAveragesRes?.averages ? { timeAverages: timeAveragesRes.averages } : {}),
         ...(lossLimitsRes?.limits ? { lossLimits: lossLimitsRes.limits } : {}),
         ...(departmentManagersRes?.managers ? { departmentManagers: departmentManagersRes.managers } : {}),
+        ...(lateAttendanceCount != null ? { floorAttendanceOpenCount: lateAttendanceCount } : {}),
         yesterdayReport,
         deptsRes,
         floorSessions,
@@ -358,12 +407,17 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       }
       if (isLoopc) tasks.push(fetchPriorOpsEntries(ac.signal))
       else if (isMg) tasks.push(fetchMgPriorOpsEntries(ac.signal))
+      if (isMg) tasks.push(fetchOpenFloorAttendance(ac.signal))
       const results = await Promise.all(tasks)
       const [summaryRes, boardRes, widgetsRes, shiftRes, ...rest] = results
       const opsEntriesRes = usesWorkbook ? rest[0] : null
-      const opsEntriesAllRes = usesWorkbook ? rest[1] : rest[0]
+      const opsEntriesAllRes = usesWorkbook ? rest[1] : null
+      const floorAttendanceRes = isMg
+        ? (usesWorkbook ? rest[2] : rest[0])
+        : null
       const opsEntries = opsEntriesRes?.entries || opsEntriesRes?.items || []
       const opsEntriesAll = opsEntriesAllRes?.entries || opsEntriesAllRes?.items || []
+      const floorAttendanceOpenCount = isMg ? countOpenFloorAttendance(floorAttendanceRes) : null
       publish({
         summaryRes,
         boardRes,
@@ -373,6 +427,7 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
           opsEntries: Array.isArray(opsEntries) ? opsEntries : [],
           opsEntriesAll: Array.isArray(opsEntriesAll) ? opsEntriesAll : [],
         } : {}),
+        ...(floorAttendanceOpenCount != null ? { floorAttendanceOpenCount } : {}),
       })
     } catch {
       /* ignore soft refresh errors */

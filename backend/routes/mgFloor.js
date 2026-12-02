@@ -184,6 +184,10 @@ const attendanceQuery = Joi.object({
 router.post('/attendance/login', ...mgProtect, requireProductionPermission('view'), validateBody(attendanceLoginSchema), async (req, res) => {
   try {
     const result = await attendance.recordLogin(req.user, req.body)
+    emitWorkbookUpdate(req, 'mg-floor:attendance', {
+      action: result.reused ? 'login-reuse' : 'login',
+      userId: String(req.user?._id || ''),
+    })
     res.status(result.reused ? 200 : 201).json({ success: true, ...result })
   } catch (err) {
     handleError(res, err)
@@ -193,13 +197,23 @@ router.post('/attendance/login', ...mgProtect, requireProductionPermission('view
 router.post('/attendance/logout', ...mgProtect, async (req, res) => {
   try {
     const result = await attendance.recordLogout(req.user)
+    emitWorkbookUpdate(req, 'mg-floor:attendance', {
+      action: 'logout',
+      userId: String(req.user?._id || ''),
+      closed: result.closed,
+    })
     res.json({ success: true, ...result })
   } catch (err) {
     handleError(res, err)
   }
 })
 
-router.get('/attendance', ...mgProtect, requireProductionPermission('floorSession'), validateQuery(attendanceQuery), async (req, res) => {
+// OPEN snapshot is readable by any production viewer (TV Employees chip);
+// closed/history lists stay Floor/Production Manager (floorSession).
+router.get('/attendance', ...mgProtect, (req, res, next) => {
+  const permission = String(req.query?.status || '').toUpperCase() === 'OPEN' ? 'view' : 'floorSession'
+  return requireProductionPermission(permission)(req, res, next)
+}, validateQuery(attendanceQuery), async (req, res) => {
   try {
     const rows = await attendance.listAttendance(req.query)
     res.json({ success: true, attendance: rows })
