@@ -104,12 +104,10 @@ export async function buildEmployeePayslipPdfBlob({
   const data = resolvePayslipData(row)
   const companyName = branding.companyName || branding.displayName || ''
   const L = {
-    title: labels.payslipTitle || 'Payslip',
-    period: labels.period || 'Period',
-    employeeDetails: labels.payslipEmployeeDetails || 'Employee details',
-    earnings: labels.payslipEarnings || 'Earnings',
-    deductions: labels.payslipDeductions || 'Deductions & other',
-    totals: labels.payslipTotals || 'Totals',
+    title: labels.employeePayslipHeading || labels.payslipTitle || 'EMPLOYEE PAYSLIP',
+    payrollMonth: labels.payrollMonthLabel || 'Payroll Month',
+    employeeDetails: labels.payslipEmployeeInformation || labels.payslipEmployeeDetails || 'Employee Information',
+    salaryDetails: labels.payslipSalaryDetails || 'Salary Details',
     name: labels.name || 'Name',
     idNumber: labels.idNumber || 'ID number',
     employeeCode: labels.employeeCode || 'Employee code',
@@ -119,56 +117,75 @@ export async function buildEmployeePayslipPdfBlob({
     salaryCardNumber: labels.salaryCardNumber || 'Salary card number',
     salaryAgreed: labels.salaryAgreed || 'Salary agreed',
     workedDays: labels.workedDays || 'Working days',
-    accumulatedMtd: labels.accumulatedMtd || 'Accumulated salary',
+    accumulatedMtd: labels.accumulatedMtd || 'Accumulated',
     rebateAccumulated: labels.rebateAccumulated || 'Rebate accumulated',
     rebate: labels.rebate || 'Rebate',
     rebatesCollectedAmount: labels.rebatesCollectedAmount || 'Rebates collected',
     personalTax: labels.personalTax || 'Personal tax',
-    socialTax: labels.socialTax || 'Social tax',
-    totalEarnings: labels.payslipTotalEarnings || 'Total earnings',
-    totalDeductions: labels.payslipTotalDeductions || 'Total deductions',
     netSalaryPayable: labels.netSalaryPayable || 'Net salary payable',
     field: labels.field || 'Field',
-    value: labels.value || 'Value',
+    value: labels.value || 'Details',
     description: labels.description || 'Description',
     amount: labels.amount || 'Amount',
-    generated: labels.generated || 'Generated',
   }
 
   let y = margin
+  const centerX = pageWidth / 2
+
+  // Optional small logo centered above company name
   const logoUrl = branding.logoUrl || branding.logoImage || ''
   const logoData = await loadLogoDataUrl(logoUrl)
   if (logoData && logoData.startsWith('data:image/')) {
     try {
       const format = logoData.includes('image/png') ? 'PNG' : 'JPEG'
-      pdf.addImage(logoData, format, pageWidth - margin - 110, margin - 6, 110, 36)
+      const logoW = 90
+      const logoH = 30
+      pdf.addImage(logoData, format, centerX - logoW / 2, y, logoW, logoH)
+      y += logoH + 10
     } catch {
       // ignore logo embed failures
     }
   }
 
-  pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(14)
   if (companyName) {
-    pdf.text(String(companyName), margin, y)
-    y += 16
+    pdf.setFont('helvetica', 'bold')
+    pdf.setFontSize(13)
+    pdf.text(String(companyName), centerX, y, { align: 'center' })
+    y += 18
   }
-  pdf.setFontSize(16)
-  pdf.text(L.title, margin, y)
+
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(15)
+  pdf.text(String(L.title).toUpperCase(), centerX, y, { align: 'center' })
   y += 16
+
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(10)
-  pdf.text(`${L.period}: ${period}`, margin, y)
+  pdf.setTextColor(100)
+  pdf.text(`${L.payrollMonth}: ${period}`, centerX, y, { align: 'center' })
+  pdf.setTextColor(0)
   y += 12
-  pdf.text(`${L.generated}: ${new Date().toLocaleString()}`, margin, y)
-  y += 18
 
-  const colStyles = {
-    0: { cellWidth: contentWidth * 0.55, fontStyle: 'bold' },
-    1: { cellWidth: contentWidth * 0.45, halign: 'left' },
+  pdf.setDrawColor(200)
+  pdf.setLineWidth(0.6)
+  pdf.line(margin, y, pageWidth - margin, y)
+  y += 16
+
+  const headStyles = {
+    fillColor: [241, 245, 249],
+    textColor: [51, 65, 85],
+    fontStyle: 'bold',
+    fontSize: 9,
   }
-  const headStyles = { fillColor: [51, 65, 85], textColor: 255, fontSize: 9 }
-  const styles = { fontSize: 9, cellPadding: 4 }
+  const styles = { fontSize: 9, cellPadding: 5, lineColor: [203, 213, 225], lineWidth: 0.4 }
+  const amountCol = {
+    0: { cellWidth: contentWidth * 0.55 },
+    1: { cellWidth: contentWidth * 0.45, halign: 'right' },
+  }
+  const fieldCol = {
+    0: { cellWidth: contentWidth * 0.45 },
+    1: { cellWidth: contentWidth * 0.55, halign: 'right' },
+  }
 
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(11)
@@ -179,24 +196,23 @@ export async function buildEmployeePayslipPdfBlob({
     head: [[L.field, L.value]],
     body: [
       [L.name, data.name],
-      [L.idNumber, data.idNumber],
       [L.employeeCode, data.employeeCode],
+      [L.idNumber, data.idNumber],
       [L.phone, data.phone],
       [L.joiningDate, data.joiningDate],
       [L.salaryCardNumber, data.salaryCardNumber],
-      [L.lastIncrement, data.lastIncrement],
     ],
     margin: { left: margin, right: margin },
     styles,
     headStyles,
-    columnStyles: colStyles,
+    columnStyles: fieldCol,
     tableWidth: contentWidth,
   })
-  y = pdf.lastAutoTable.finalY + 14
+  y = pdf.lastAutoTable.finalY + 16
 
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(11)
-  pdf.text(L.earnings, margin, y)
+  pdf.text(L.salaryDetails, margin, y)
   y += 6
   autoTable(pdf, {
     startY: y,
@@ -205,64 +221,31 @@ export async function buildEmployeePayslipPdfBlob({
       [L.salaryAgreed, data.salaryAgreed],
       [L.workedDays, data.workedDays],
       [L.accumulatedMtd, data.accumulated],
-      [L.rebateAccumulated, data.rebateAccumulated],
-    ],
-    margin: { left: margin, right: margin },
-    styles,
-    headStyles,
-    columnStyles: {
-      0: { cellWidth: contentWidth * 0.55 },
-      1: { cellWidth: contentWidth * 0.45, halign: 'right' },
-    },
-    tableWidth: contentWidth,
-  })
-  y = pdf.lastAutoTable.finalY + 14
-
-  pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(11)
-  pdf.text(L.deductions, margin, y)
-  y += 6
-  autoTable(pdf, {
-    startY: y,
-    head: [[L.description, L.amount]],
-    body: [
-      [L.personalTax, data.personalTax],
-      [L.socialTax, data.socialTax],
+      [L.lastIncrement, data.lastIncrement],
       [L.rebate, data.rebate],
       [L.rebatesCollectedAmount, data.rebatesCollected],
+      [L.rebateAccumulated, data.rebateAccumulated],
+      [L.personalTax, data.personalTax],
     ],
     margin: { left: margin, right: margin },
     styles,
     headStyles,
-    columnStyles: {
-      0: { cellWidth: contentWidth * 0.55 },
-      1: { cellWidth: contentWidth * 0.45, halign: 'right' },
-    },
+    columnStyles: amountCol,
     tableWidth: contentWidth,
   })
   y = pdf.lastAutoTable.finalY + 14
 
+  pdf.setDrawColor(200)
+  pdf.line(margin, y, pageWidth - margin, y)
+  y += 18
+
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(11)
-  pdf.text(L.totals, margin, y)
-  y += 6
-  autoTable(pdf, {
-    startY: y,
-    head: [[L.description, L.amount]],
-    body: [
-      [L.totalEarnings, data.earningsTotal],
-      [L.totalDeductions, data.deductionsTotal],
-      [L.netSalaryPayable, data.netPayable],
-    ],
-    margin: { left: margin, right: margin },
-    styles: { ...styles, fontStyle: 'bold' },
-    headStyles,
-    columnStyles: {
-      0: { cellWidth: contentWidth * 0.55 },
-      1: { cellWidth: contentWidth * 0.45, halign: 'right' },
-    },
-    tableWidth: contentWidth,
-  })
+  pdf.setTextColor(30)
+  pdf.text(L.netSalaryPayable, margin, y)
+  pdf.setTextColor(21, 128, 61) // emerald-700
+  pdf.text(String(data.netPayable), pageWidth - margin, y, { align: 'right' })
+  pdf.setTextColor(0)
 
   return {
     blob: pdf.output('blob'),

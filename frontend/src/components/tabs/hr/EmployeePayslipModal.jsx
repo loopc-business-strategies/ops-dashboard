@@ -10,17 +10,67 @@ import {
   resolvePayslipData,
 } from './employeePayslipPdf'
 
-function Row({ label, value, emphasize = false }) {
+function InfoTable({ headers, rows }) {
   return (
-    <div className={`flex items-start justify-between gap-3 border-b border-slate-100 py-1.5 text-sm ${emphasize ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
-      <span className="text-slate-500">{label}</span>
-      <span className="max-w-[60%] text-right break-all">{value}</span>
+    <div className="overflow-hidden rounded-lg border border-slate-200">
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="bg-slate-100 text-left text-slate-700">
+            <th className="px-3 py-2 font-semibold">{headers[0]}</th>
+            <th className="px-3 py-2 font-semibold">{headers[1]}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, value]) => (
+            <tr key={label} className="border-t border-slate-200">
+              <td className="px-3 py-2 text-slate-600">{label}</td>
+              <td className="px-3 py-2 text-right font-medium text-slate-900 break-all">{value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
+  )
+}
+
+function IconPdf() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-6Z" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M14 2v6h6" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8.5 15.5h2.2c.9 0 1.5-.5 1.5-1.2s-.6-1.2-1.5-1.2H9.2V11h3.2M14.5 11v4.5h1.1c1.3 0 2.2-.8 2.2-2.2v0c0-1.4-.9-2.3-2.2-2.3H14.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function IconPrint() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <rect x="7" y="14" width="10" height="6" rx="1" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  )
+}
+
+function IconWhatsApp() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12.04 2C6.58 2 2.15 6.4 2.15 11.82c0 1.96.52 3.82 1.5 5.48L2 22l4.86-1.57a9.9 9.9 0 0 0 5.18 1.44h.01c5.46 0 9.89-4.4 9.89-9.82C21.94 6.4 17.5 2 12.04 2Zm5.76 13.95c-.24.68-1.4 1.25-1.93 1.33-.5.07-1.13.1-1.82-.11-.42-.13-.96-.31-1.66-.61-2.92-1.26-4.82-4.2-4.96-4.39-.14-.19-1.16-1.54-1.16-2.94 0-1.4.73-2.09.99-2.38.26-.29.57-.36.76-.36h.55c.17 0 .41-.07.64.49.24.58.81 2 .88 2.14.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.31.38-.44.51-.14.14-.29.29-.12.56.17.28.74 1.22 1.59 1.98 1.1.97 2.02 1.27 2.3 1.41.29.14.45.12.62-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.64-.14.26.1 1.63.77 1.91.91.28.14.47.21.54.33.07.12.07.68-.17 1.36Z" />
+    </svg>
+  )
+}
+
+function IconTelegram() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M21.8 4.3 2.9 11.5c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.7.1.9.8.9.5 0 .7-.2 1-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8L22.9 5.5c.3-1.2-.5-1.7-1.1-1.2ZM9.6 14.7l-.3 3.4 1.5-2.7 7.6-6.9-8.8 6.2Z" />
+    </svg>
   )
 }
 
 /**
  * View / download / share a single-employee payslip for the selected payroll month.
+ * Layout matches the suggested payslip card (presentation only).
  */
 export default function EmployeePayslipModal({
   row,
@@ -34,11 +84,16 @@ export default function EmployeePayslipModal({
   const branding = useMemo(() => getTenantBranding(company), [company])
   const period = useMemo(() => monthYearLabel(year, month, langCode), [year, month, langCode])
   const data = useMemo(() => resolvePayslipData(row), [row])
+  const companyName = branding.companyName || branding.displayName || ''
 
   const labels = useMemo(() => ({
     payslipTitle: t('payslipTitle'),
+    employeePayslipHeading: t('employeePayslipHeading'),
     period: t('period'),
-    payslipEmployeeDetails: t('payslipEmployeeDetails'),
+    payrollMonthLabel: t('payrollMonthLabel'),
+    payslipEmployeeInformation: t('payslipEmployeeInformation'),
+    payslipEmployeeDetails: t('payslipEmployeeInformation'),
+    payslipSalaryDetails: t('payslipSalaryDetails'),
     payslipEarnings: t('payslipEarnings'),
     payslipDeductions: t('payslipDeductions'),
     payslipTotals: t('payslipTotals'),
@@ -51,7 +106,7 @@ export default function EmployeePayslipModal({
     salaryCardNumber: t('salaryCardNumber'),
     salaryAgreed: t('salaryAgreed'),
     workedDays: t('workingDays'),
-    accumulatedMtd: t('accumulatedMtd'),
+    accumulatedMtd: t('accumulated'),
     rebateAccumulated: t('rebateAccumulated'),
     rebate: t('rebate'),
     rebatesCollectedAmount: t('rebatesCollectedAmount'),
@@ -61,7 +116,7 @@ export default function EmployeePayslipModal({
     payslipTotalDeductions: t('payslipTotalDeductions'),
     netSalaryPayable: t('netSalaryPayable'),
     field: t('field'),
-    value: t('value'),
+    value: t('details'),
     description: t('description'),
     amount: t('amount'),
     generated: t('generated'),
@@ -99,7 +154,6 @@ export default function EmployeePayslipModal({
       await navigator.share({ title: labels.payslipTitle, text, files: [file] })
       return
     }
-    // Fallback: download PDF, then open chat share URL with text prompt to attach file.
     await downloadEmployeePayslip(pdfOpts)
     const encoded = encodeURIComponent(text)
     const href = channel === 'telegram'
@@ -110,95 +164,105 @@ export default function EmployeePayslipModal({
 
   if (!row) return null
 
+  const employeeRows = [
+    [t('name'), data.name],
+    [t('employeeCode'), data.employeeCode],
+    [t('idNumber'), data.idNumber],
+    [t('phone'), data.phone],
+    [t('joiningDate'), data.joiningDate],
+    [t('salaryCardNumber'), data.salaryCardNumber],
+  ]
+
+  const salaryRows = [
+    [t('salaryAgreed'), data.salaryAgreed],
+    [t('workingDays'), data.workedDays],
+    [t('accumulated'), data.accumulated],
+    [t('lastIncrement'), data.lastIncrement],
+    [t('rebate'), data.rebate],
+    [t('rebatesCollectedAmount'), data.rebatesCollected],
+    [t('rebateAccumulated'), data.rebateAccumulated],
+    [t('personalTax'), data.personalTax],
+  ]
+
   return (
     <div className="fixed inset-0 z-[980] flex items-end justify-center bg-slate-900/40 p-3 sm:items-center" role="dialog" aria-modal="true">
       <button type="button" className="absolute inset-0 cursor-default" aria-label={t('close')} onClick={onClose} />
-      <div className="relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{branding.companyName || branding.displayName}</p>
-            <h2 className="text-lg font-bold text-slate-900">{t('payslipTitle')}</h2>
-            <p className="text-sm text-slate-600">{period}</p>
+      <div className="relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-2xl">
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute right-3 top-3 z-20 rounded-lg border border-slate-200 bg-white/90 px-2.5 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+        >
+          {t('close')}
+        </button>
+
+        <div className="overflow-y-auto px-5 pb-4 pt-6 sm:px-8">
+          <div className="text-center">
+            {companyName ? (
+              <p className="text-base font-bold tracking-wide text-slate-900">{companyName}</p>
+            ) : null}
+            <h2 className="mt-1 text-lg font-extrabold uppercase tracking-wide text-slate-900">
+              {t('employeePayslipHeading')}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {t('payrollMonthLabel')}: {period}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-200 px-2.5 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-          >
-            {t('close')}
-          </button>
+
+          <div className="my-4 border-t border-slate-200" />
+
+          <p className="mb-2 text-sm font-bold text-slate-900">{t('payslipEmployeeInformation')}</p>
+          <InfoTable headers={[t('field'), t('details')]} rows={employeeRows} />
+
+          <p className="mb-2 mt-5 text-sm font-bold text-slate-900">{t('payslipSalaryDetails')}</p>
+          <InfoTable headers={[t('description'), t('amount')]} rows={salaryRows} />
+
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-3">
+            <span className="text-sm font-semibold text-slate-800">{t('netSalaryPayable')}</span>
+            <span className="text-lg font-extrabold text-emerald-700">{data.netPayable}</span>
+          </div>
         </div>
 
-        <div className="overflow-y-auto px-4 py-3">
-          {branding.logoImage || branding.logoUrl ? (
-            <img
-              src={branding.logoImage || branding.logoUrl}
-              alt=""
-              className="mb-3 h-10 w-auto object-contain"
-            />
-          ) : null}
-
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{t('payslipEmployeeDetails')}</p>
-          <Row label={t('name')} value={data.name} />
-          <Row label={t('idNumber')} value={data.idNumber} />
-          <Row label={t('employeeCode')} value={data.employeeCode} />
-          <Row label={t('phone')} value={data.phone} />
-          <Row label={t('joiningDate')} value={data.joiningDate} />
-          <Row label={t('salaryCardNumber')} value={data.salaryCardNumber} />
-          <Row label={t('lastIncrement')} value={data.lastIncrement} />
-
-          <p className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">{t('payslipEarnings')}</p>
-          <Row label={t('salaryAgreed')} value={data.salaryAgreed} />
-          <Row label={t('workingDays')} value={data.workedDays} />
-          <Row label={t('accumulatedMtd')} value={data.accumulated} />
-          <Row label={t('rebateAccumulated')} value={data.rebateAccumulated} />
-
-          <p className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">{t('payslipDeductions')}</p>
-          <Row label={t('personalTax')} value={data.personalTax} />
-          <Row label={t('socialTax')} value={data.socialTax} />
-          <Row label={t('rebate')} value={data.rebate} />
-          <Row label={t('rebatesCollectedAmount')} value={data.rebatesCollected} />
-
-          <p className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">{t('payslipTotals')}</p>
-          <Row label={t('payslipTotalEarnings')} value={data.earningsTotal} />
-          <Row label={t('payslipTotalDeductions')} value={data.deductionsTotal} />
-          <Row label={t('netSalaryPayable')} value={data.netPayable} emphasize />
-
-          <p className="mt-3 text-[11px] text-slate-500">{t('payslipShareHint')}</p>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 border-t border-slate-200 bg-slate-50 p-3 sm:grid-cols-4">
+        <div className="flex items-center justify-center gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
           <button
             type="button"
             disabled={Boolean(busy)}
             onClick={() => run('download', () => downloadEmployeePayslip(pdfOpts))}
-            className="rounded-lg bg-[color:var(--brand-primary,#F4510B)] px-2 py-2 text-xs font-semibold text-white disabled:opacity-60"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-60"
+            title={t('downloadPayslip')}
+            aria-label={t('downloadPayslip')}
           >
-            {busy === 'download' ? '…' : t('downloadPayslip')}
+            {busy === 'download' ? '…' : <IconPdf />}
           </button>
           <button
             type="button"
             disabled={Boolean(busy)}
             onClick={() => run('print', () => printEmployeePayslip(pdfOpts))}
-            className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-semibold text-slate-700 disabled:opacity-60"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+            title={t('printPayslip')}
+            aria-label={t('printPayslip')}
           >
-            {busy === 'print' ? '…' : t('printPayslip')}
+            {busy === 'print' ? '…' : <IconPrint />}
           </button>
           <button
             type="button"
             disabled={Boolean(busy)}
             onClick={() => run('whatsapp', () => shareViaWebOrLink('whatsapp'))}
-            className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 text-xs font-semibold text-emerald-800 disabled:opacity-60"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 disabled:opacity-60"
+            title={t('shareWhatsApp')}
+            aria-label={t('shareWhatsApp')}
           >
-            {busy === 'whatsapp' ? '…' : t('shareWhatsApp')}
+            {busy === 'whatsapp' ? '…' : <IconWhatsApp />}
           </button>
           <button
             type="button"
             disabled={Boolean(busy)}
             onClick={() => run('telegram', () => shareViaWebOrLink('telegram'))}
-            className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-2 text-xs font-semibold text-sky-800 disabled:opacity-60"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-[#2AABEE] hover:bg-sky-100 disabled:opacity-60"
+            title={t('shareTelegram')}
+            aria-label={t('shareTelegram')}
           >
-            {busy === 'telegram' ? '…' : t('shareTelegram')}
+            {busy === 'telegram' ? '…' : <IconTelegram />}
           </button>
         </div>
       </div>
