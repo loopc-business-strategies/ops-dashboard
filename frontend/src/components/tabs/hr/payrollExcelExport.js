@@ -16,10 +16,16 @@ function monthYearLabel(year, month, langCode = 'en') {
   return d.toLocaleString(locale, { month: 'long', year: 'numeric' })
 }
 
-function statusLabel(row, labels) {
+function rebateStatusLabel(row, labels) {
   const rebateN = Number(row.rebate)
   if (!Number.isFinite(rebateN) || rebateN <= 0) return '—'
   return row.rebateCollected ? (labels.collected || 'Collected') : (labels.pending || 'Pending')
+}
+
+function salaryStatusLabel(row, labels) {
+  const status = String(row.salaryStatus || '').toLowerCase()
+  if (status === 'paid') return labels.salaryStatusPaid || 'Paid'
+  return labels.salaryStatusUnpaid || 'Unpaid'
 }
 
 /**
@@ -37,6 +43,9 @@ export async function downloadPayrollExcel({
   const ExcelJS = await loadExcel()
   const workbook = new ExcelJS.Workbook()
   const period = monthYearLabel(year, month, langCode)
+  const paidCount = rows.filter((r) => String(r.salaryStatus || '').toLowerCase() === 'paid').length
+  const unpaidCount = rows.length - paidCount
+  const rebateCollectedCount = rows.filter((r) => r.rebateCollected).length
   const L = {
     payrollSheet: labels.payrollSheet || 'Payroll',
     summarySheet: labels.summarySheet || 'Summary',
@@ -53,7 +62,10 @@ export async function downloadPayrollExcel({
     salaryCardNumber: labels.salaryCardNumber || 'Salary card number',
     rebate: labels.rebate || 'Rebate',
     rebatesCollectedAmount: labels.rebatesCollectedAmount || 'Rebates collected',
-    rebateStatus: labels.rebateStatus || 'Rebate status',
+    rebateStatus: labels.rebateStatus || 'Rebate collected',
+    salaryStatus: labels.salaryStatus || 'Salary status',
+    salaryStatusPaid: labels.salaryStatusPaid || 'Paid',
+    salaryStatusUnpaid: labels.salaryStatusUnpaid || 'Unpaid',
     accumulatedMtd: labels.accumulatedMtd || 'Accumulated (MTD)',
     rebateAccumulated: labels.rebateAccumulated || 'Rebate accumulated',
     rebateAccumulatedMtd: labels.rebateAccumulatedMtd || 'Rebate accumulated (MTD)',
@@ -69,6 +81,9 @@ export async function downloadPayrollExcel({
     employeesWithRebate: labels.employeesWithRebate || 'Employees with rebate',
     employeesWithoutRebate: labels.employeesWithoutRebate || 'Employees without rebate',
     pendingRebates: labels.pendingRebates || 'Pending rebates',
+    employeesSalaryPaid: labels.employeesSalaryPaid || 'Employees salary paid',
+    employeesSalaryUnpaid: labels.employeesSalaryUnpaid || 'Employees salary unpaid',
+    employeesRebateCollected: labels.employeesRebateCollected || 'Employees rebate collected',
     collected: labels.collected || 'Collected',
     pending: labels.pending || 'Pending',
   }
@@ -90,6 +105,7 @@ export async function downloadPayrollExcel({
     L.rebate,
     L.rebatesCollectedAmount,
     L.rebateStatus,
+    L.salaryStatus,
     L.accumulatedMtd,
     L.rebateAccumulatedMtd,
     L.personalTax,
@@ -109,7 +125,8 @@ export async function downloadPayrollExcel({
       String(row.salaryCardNumber || ''),
       formatMoneyCell(row.rebate),
       row.rebateCollected ? formatMoneyCell(row.rebateCollectedAmount) : null,
-      statusLabel(row, L),
+      rebateStatusLabel(row, L),
+      salaryStatusLabel(row, L),
       formatMoneyCell(row.accumulated),
       formatMoneyCell(row.rebateAccumulated),
       formatMoneyCell(row.personalTax),
@@ -127,6 +144,7 @@ export async function downloadPayrollExcel({
     { width: 14 },
     { width: 22 },
     { width: 14 },
+    { width: 16 },
     { width: 16 },
     { width: 14 },
     { width: 14 },
@@ -146,6 +164,9 @@ export async function downloadPayrollExcel({
   summary.addRow([L.employeesWithRebate, totals.employeesWithRebate ?? 0])
   summary.addRow([L.employeesWithoutRebate, totals.employeesWithoutRebate ?? 0])
   summary.addRow([L.pendingRebates, totals.pendingRebateCount ?? 0])
+  summary.addRow([L.employeesSalaryPaid, paidCount])
+  summary.addRow([L.employeesSalaryUnpaid, unpaidCount])
+  summary.addRow([L.employeesRebateCollected, rebateCollectedCount])
   summary.addRow([L.grossTotalSalary, formatMoneyCell(totals.gross)])
   summary.addRow([L.totalPersonalTax, formatMoneyCell(totals.personalTax)])
   summary.addRow([L.totalSocialTax, formatMoneyCell(totals.socialTax)])

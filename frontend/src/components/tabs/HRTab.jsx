@@ -774,7 +774,9 @@ function resolveSalaryStatus(emp, year, month) {
   const payments = Array.isArray(emp?.salaryPayments) ? emp.salaryPayments : []
   const hit = payments.find((p) => String(p?.month) === key)
   const raw = String(hit?.status || '').toLowerCase()
-  if (raw === 'paid' || raw === 'processing' || raw === 'unpaid') return raw
+  if (raw === 'paid') return 'paid'
+  // Legacy "processing" treated as unpaid
+  if (raw === 'unpaid' || raw === 'processing') return 'unpaid'
   // Legacy: month listed as paid with no status field
   if (hit?.paidAt) return 'paid'
   const list = Array.isArray(emp?.salaryPaidMonths) ? emp.salaryPaidMonths : []
@@ -782,7 +784,7 @@ function resolveSalaryStatus(emp, year, month) {
   return 'unpaid'
 }
 
-const SALARY_STATUS_RANK = { unpaid: 0, processing: 1, paid: 2 }
+const SALARY_STATUS_RANK = { unpaid: 0, paid: 1 }
 
 const TH = 'sticky top-0 z-[2] whitespace-nowrap bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-600'
 const TH_RIGHT = `${TH} text-right`
@@ -1119,8 +1121,7 @@ function EmployeeList({ token, company }) {
 
   const persistSalaryStatus = async (emp, status) => {
     if (salaryPaidBusyId) return
-    const nextStatus = String(status || 'unpaid').toLowerCase()
-    if (!['unpaid', 'processing', 'paid'].includes(nextStatus)) return
+    const nextStatus = String(status || 'unpaid').toLowerCase() === 'paid' ? 'paid' : 'unpaid'
     const id = emp._id
     const prevMonths = Array.isArray(emp.salaryPaidMonths) ? emp.salaryPaidMonths.map(String) : []
     const prevPayments = Array.isArray(emp.salaryPayments) ? emp.salaryPayments : []
@@ -1354,9 +1355,15 @@ function EmployeeList({ token, company }) {
     salaryCardNumber: t('salaryCardNumber'),
     rebate: t('rebate'),
     rebatesCollectedAmount: t('rebatesCollectedAmount'),
-    rebateStatus: t('rebateStatus'),
+    rebateStatus: t('rebateCollected'),
     collected: t('rebateStatusCollected'),
     pending: t('rebateStatusPending'),
+    salaryStatus: t('salaryPaid'),
+    salaryStatusPaid: t('salaryStatusPaid'),
+    salaryStatusUnpaid: t('salaryStatusUnpaid'),
+    employeesSalaryPaid: t('employeesSalaryPaid'),
+    employeesSalaryUnpaid: t('employeesSalaryUnpaid'),
+    employeesRebateCollected: t('employeesRebateCollected'),
     accumulatedMtd: t('accumulatedMtd'),
     rebateAccumulated: t('rebateAccumulated'),
     rebateAccumulatedMtd: t('rebateAccumulatedMtd'),
@@ -1898,31 +1905,20 @@ function EmployeeList({ token, company }) {
                         </label>
                       </td>
                       <td className="align-middle text-center" style={CELL_PAD}>
-                        <div className="inline-flex flex-col items-stretch gap-1.5 min-w-[7.5rem]">
+                        <div className="inline-flex flex-col items-stretch gap-1.5 min-w-[6.5rem]">
                           <span
                             className="inline-flex self-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
                             style={{
                               background: salaryStatus === 'paid'
                                 ? 'color-mix(in srgb, #16A34A 14%, white)'
-                                : salaryStatus === 'processing'
-                                  ? 'color-mix(in srgb, #D97706 14%, white)'
-                                  : 'color-mix(in srgb, #DC2626 12%, white)',
-                              color: salaryStatus === 'paid'
-                                ? '#15803D'
-                                : salaryStatus === 'processing'
-                                  ? '#B45309'
-                                  : '#B91C1C',
+                                : 'color-mix(in srgb, #DC2626 12%, white)',
+                              color: salaryStatus === 'paid' ? '#15803D' : '#B91C1C',
                             }}
                           >
-                            {salaryStatus === 'paid'
-                              ? t('salaryStatusPaid')
-                              : salaryStatus === 'processing'
-                                ? t('salaryStatusProcessing')
-                                : t('salaryStatusUnpaid')}
+                            {salaryStatus === 'paid' ? t('salaryStatusPaid') : t('salaryStatusUnpaid')}
                           </span>
                           {[
                             { value: 'paid', label: t('salaryStatusPaid') },
-                            { value: 'processing', label: t('salaryStatusProcessing') },
                             { value: 'unpaid', label: t('salaryStatusUnpaid') },
                           ].map((opt) => (
                             <label

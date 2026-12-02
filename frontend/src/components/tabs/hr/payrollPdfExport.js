@@ -20,7 +20,7 @@ function monthYearLabel(year, month, langCode = 'en') {
   return d.toLocaleString(locale, { month: 'long', year: 'numeric' })
 }
 
-function formatCollected(row, yesLabel = 'Yes', noLabel = 'No') {
+function formatRebateCollected(row, yesLabel = 'Yes', noLabel = 'No') {
   const rebateN = Number(row.rebate)
   if (!Number.isFinite(rebateN) || rebateN <= 0) return '—'
   return row.rebateCollected ? yesLabel : noLabel
@@ -29,6 +29,12 @@ function formatCollected(row, yesLabel = 'Yes', noLabel = 'No') {
 function formatCollectedAmount(row) {
   if (!row.rebateCollected) return '—'
   return formatPdfMoney(row.rebateCollectedAmount)
+}
+
+function formatSalaryStatus(row, labels = {}) {
+  const status = String(row.salaryStatus || '').toLowerCase()
+  if (status === 'paid') return labels.salaryStatusPaid || 'Paid'
+  return labels.salaryStatusUnpaid || 'Unpaid'
 }
 
 /**
@@ -48,6 +54,9 @@ export async function downloadPayrollPdf({
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' })
   const period = monthYearLabel(year, month, langCode)
   const employeeCount = rows.length
+  const paidCount = rows.filter((r) => String(r.salaryStatus || '').toLowerCase() === 'paid').length
+  const unpaidCount = employeeCount - paidCount
+  const rebateCollectedCount = rows.filter((r) => r.rebateCollected).length
   const L = {
     title: labels.title || 'Monthly Payroll Report',
     period: labels.period || 'Period',
@@ -60,7 +69,10 @@ export async function downloadPayrollPdf({
     salaryAgreed: labels.salaryAgreed || 'Salary agreed',
     rebate: labels.rebate || 'Rebate',
     rebatesCollectedAmount: labels.rebatesCollectedAmount || 'Rebates collected',
-    collected: labels.collected || 'Collected',
+    collected: labels.collected || 'Rebate collected',
+    salaryStatus: labels.salaryStatus || 'Salary status',
+    salaryStatusPaid: labels.salaryStatusPaid || 'Paid',
+    salaryStatusUnpaid: labels.salaryStatusUnpaid || 'Unpaid',
     accumulatedMtd: labels.accumulatedMtd || 'Accumulated (MTD)',
     rebateAccumulated: labels.rebateAccumulated || 'Rebate accumulated',
     rebateAccumulatedMtd: labels.rebateAccumulatedMtd || 'Rebate accumulated (MTD)',
@@ -76,6 +88,9 @@ export async function downloadPayrollPdf({
     totalEmployees: labels.totalEmployees || 'Total employees',
     employeesWithRebate: labels.employeesWithRebate || 'Employees with rebate',
     employeesWithoutRebate: labels.employeesWithoutRebate || 'Employees without rebate',
+    employeesSalaryPaid: labels.employeesSalaryPaid || 'Employees salary paid',
+    employeesSalaryUnpaid: labels.employeesSalaryUnpaid || 'Employees salary unpaid',
+    employeesRebateCollected: labels.employeesRebateCollected || 'Employees rebate collected',
     yes: labels.yes || 'Yes',
     no: labels.no || 'No',
   }
@@ -104,7 +119,8 @@ export async function downloadPayrollPdf({
     formatPdfMoney(row.salaryAgreed),
     formatPdfMoney(row.rebate),
     formatCollectedAmount(row),
-    formatCollected(row, L.yes, L.no),
+    formatRebateCollected(row, L.yes, L.no),
+    formatSalaryStatus(row, L),
     formatPdfMoney(row.accumulated),
     formatPdfMoney(row.rebateAccumulated),
     formatPdfMoney(row.personalTax),
@@ -123,6 +139,7 @@ export async function downloadPayrollPdf({
       L.rebate,
       L.rebatesCollectedAmount,
       L.collected,
+      L.salaryStatus,
       L.accumulatedMtd,
       L.rebateAccumulatedMtd,
       L.personalTax,
@@ -139,11 +156,12 @@ export async function downloadPayrollPdf({
       5: { halign: 'right' },
       6: { halign: 'right' },
       7: { halign: 'center' },
-      8: { halign: 'right' },
+      8: { halign: 'center' },
       9: { halign: 'right' },
       10: { halign: 'right' },
       11: { halign: 'right' },
       12: { halign: 'right' },
+      13: { halign: 'right' },
     },
   })
 
@@ -158,14 +176,17 @@ export async function downloadPayrollPdf({
     `1. ${L.totalEmployees || 'Total employees'}: ${totals.employeeCount ?? rows.length}`,
     `2. ${L.employeesWithRebate || 'Employees with rebate'}: ${totals.employeesWithRebate ?? 0}`,
     `3. ${L.employeesWithoutRebate || 'Employees without rebate'}: ${totals.employeesWithoutRebate ?? 0}`,
-    `4. ${L.grossTotalSalary}: ${formatPdfMoney(totals.gross)}`,
-    `5. ${L.totalPersonalTax}: ${formatPdfMoney(totals.personalTax)}`,
-    `6. ${L.totalSocialTax}: ${formatPdfMoney(totals.socialTax)}`,
-    `7. ${L.netPayable}: ${formatPdfMoney(totals.netPayable)}`,
-    `8. ${L.rebate}: ${formatPdfMoney(totals.rebate)}`,
-    `9. ${L.rebateAccumulated}: ${formatPdfMoney(totals.rebateAccumulated)}`,
-    `10. ${L.totalRebatesCollected}: ${formatPdfMoney(totals.rebateCollected)}`,
-    `11. ${L.netExpense}: ${formatPdfMoney(totals.netExpense)}`,
+    `4. ${L.employeesSalaryPaid}: ${paidCount}`,
+    `5. ${L.employeesSalaryUnpaid}: ${unpaidCount}`,
+    `6. ${L.employeesRebateCollected}: ${rebateCollectedCount}`,
+    `7. ${L.grossTotalSalary}: ${formatPdfMoney(totals.gross)}`,
+    `8. ${L.totalPersonalTax}: ${formatPdfMoney(totals.personalTax)}`,
+    `9. ${L.totalSocialTax}: ${formatPdfMoney(totals.socialTax)}`,
+    `10. ${L.netPayable}: ${formatPdfMoney(totals.netPayable)}`,
+    `11. ${L.rebate}: ${formatPdfMoney(totals.rebate)}`,
+    `12. ${L.rebateAccumulated}: ${formatPdfMoney(totals.rebateAccumulated)}`,
+    `13. ${L.totalRebatesCollected}: ${formatPdfMoney(totals.rebateCollected)}`,
+    `14. ${L.netExpense}: ${formatPdfMoney(totals.netExpense)}`,
   ]
   summaryLines.forEach((line, i) => {
     pdf.text(line, 40, endY + 16 + i * 14)

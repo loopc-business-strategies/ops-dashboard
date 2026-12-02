@@ -212,25 +212,13 @@ describe('HR employees routes', () => {
     expect(row.rebate).toBe(500)
   })
 
-  test('hr staff can set salary status paid/processing/unpaid for a payroll month', async () => {
+  test('hr staff can set salary status paid/unpaid for a payroll month', async () => {
     const hrUser = await createUser({ role: 'department_user', department: 'hr' })
     const employee = await createEmployee({
       department: 'finance',
       name: 'Salary Paid Target',
       salaryAgreed: 5000,
     })
-
-    const processingRes = await request(app)
-      .patch(`/api/hr/employees/${employee._id.toString()}/salary-paid`)
-      .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
-      .send({ year: 2026, month: 12, status: 'processing' })
-
-    expect(processingRes.status).toBe(200)
-    expect(processingRes.body.success).toBe(true)
-    expect(processingRes.body.employee.salaryPaidMonths || []).not.toContain('2026-12')
-    expect(
-      (processingRes.body.employee.salaryPayments || []).find((p) => p.month === '2026-12')?.status,
-    ).toBe('processing')
 
     const paidRes = await request(app)
       .patch(`/api/hr/employees/${employee._id.toString()}/salary-paid`)
@@ -252,6 +240,16 @@ describe('HR employees routes', () => {
     expect(unpaidRes.body.employee.salaryPaidMonths || []).not.toContain('2026-12')
     expect(
       (unpaidRes.body.employee.salaryPayments || []).find((p) => p.month === '2026-12')?.status,
+    ).toBe('unpaid')
+
+    // Legacy "processing" request is accepted and stored as unpaid
+    const processingRes = await request(app)
+      .patch(`/api/hr/employees/${employee._id.toString()}/salary-paid`)
+      .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
+      .send({ year: 2026, month: 12, status: 'processing' })
+    expect(processingRes.status).toBe(200)
+    expect(
+      (processingRes.body.employee.salaryPayments || []).find((p) => p.month === '2026-12')?.status,
     ).toBe('unpaid')
   })
 

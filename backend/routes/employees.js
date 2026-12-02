@@ -657,11 +657,12 @@ const rebateCollectedSchema = Joi.object({
   collectedAt: Joi.alternatives().try(Joi.date().iso(), Joi.string().isoDate(), Joi.valid(null, '')).optional(),
 })
 
-const SALARY_STATUS_VALUES = ['unpaid', 'processing', 'paid']
+const SALARY_STATUS_VALUES = ['unpaid', 'paid']
 const salaryPaidSchema = Joi.object({
   year: Joi.number().integer().min(2000).max(2100).required(),
   month: Joi.number().integer().min(1).max(12).required(),
-  status: Joi.string().valid(...SALARY_STATUS_VALUES).optional(),
+  // "processing" accepted for legacy clients, then stored as unpaid
+  status: Joi.string().valid('unpaid', 'paid', 'processing').optional(),
   /** @deprecated use status — paid true→paid, false→unpaid */
   paid: Joi.boolean().optional(),
   paidAt: Joi.alternatives().try(Joi.date().iso(), Joi.string().isoDate(), Joi.valid(null, '')).optional(),
@@ -763,36 +764,32 @@ router.patch(
       if (!employee) return res.status(404).json({ success: false, message: 'Employee not found.' })
 
       let status = String(req.body.status || '').trim().toLowerCase()
+      // Legacy "processing" collapses to unpaid (removed from UI).
+      if (status === 'processing') status = 'unpaid'
       if (!SALARY_STATUS_VALUES.includes(status)) {
         status = req.body.paid === true ? 'paid' : 'unpaid'
       }
 
       const key = payrollMonthKey(req.body.year, req.body.month)
       const payments = Array.isArray(employee.salaryPayments)
-        ? employee.salaryPayments.map((p) => ({
-          month: String(p.month || ''),
-          status: SALARY_STATUS_VALUES.includes(String(p.status || '').toLowerCase())
-            ? String(p.status).toLowerCase()
-            : (p.paidAt ? 'paid' : 'unpaid'),
-          paidAt: p.paidAt || null,
-        })).filter((p) => p.month)
+        ? employee.salaryPayments.map((p) => {
+          let st = String(p.status || '').toLowerCase()
+          if (st === 'processing') st = 'unpaid'
+          if (!SALARY_STATUS_VALUES.includes(st)) st = p.paidAt ? 'paid' : 'unpaid'
+          return {
+            month: String(p.month || ''),
+            status: st,
+            paidAt: p.paidAt || null,
+          }
+        }).filter((p) => p.month)
         : []
 
       const nextPayments = payments.filter((p) => p.month !== key)
-      if (status === 'unpaid') {
-        // Keep no row for unpaid (default), or store explicitly — store for audit clarity
-        nextPayments.push({
-          month: key,
-          status: 'unpaid',
-          paidAt: null,
-        })
-      } else {
-        nextPayments.push({
-          month: key,
-          status,
-          paidAt: status === 'paid' ? parseCollectedAt(req.body.paidAt) : null,
-        })
-      }
+      nextPayments.push({
+        month: key,
+        status,
+        paidAt: status === 'paid' ? parseCollectedAt(req.body.paidAt) : null,
+      })
       employee.salaryPayments = nextPayments
       employee.salaryPaidMonths = nextPayments
         .filter((p) => p.status === 'paid')

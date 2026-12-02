@@ -103,7 +103,7 @@ const employeeSchema = new mongoose.Schema(
     },
     /** YYYY-MM keys when salary status is paid (legacy + quick filter; synced from salaryPayments) */
     salaryPaidMonths: { type: [String], default: [] },
-    /** Per-month salary status: unpaid | processing | paid */
+    /** Per-month salary status: unpaid | paid (processing kept for legacy rows only) */
     salaryPayments: {
       type: [{
         month: { type: String, trim: true, required: true },
