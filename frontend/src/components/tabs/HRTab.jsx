@@ -16,6 +16,7 @@ import AttendanceLogPanel from './hr/AttendanceLogPanel'
 import RemarksPanel from './hr/RemarksPanel'
 import { downloadPayrollPdf } from './hr/payrollPdfExport'
 import { downloadPayrollExcel } from './hr/payrollExcelExport'
+import EmployeePayslipModal from './hr/EmployeePayslipModal'
 import { findLocalEmployeeIdentityConflict } from '../../utils/employeeIdentity'
 import {
   SingleEmployeeQrModal,
@@ -917,6 +918,7 @@ function EmployeeList({ token, company }) {
   const [bulkQrBadges, setBulkQrBadges] = useState(null)
   const [bulkQrBusy, setBulkQrBusy] = useState(false)
   const [qrScanOpen, setQrScanOpen] = useState(false)
+  const [payslipRow, setPayslipRow] = useState(null)
   const structured = isStructuredPayrollEnabled(company)
 
   const handleGenerateEmployeeQr = async (emp) => {
@@ -1776,6 +1778,15 @@ function EmployeeList({ token, company }) {
                           </button>
                           <button
                             type="button"
+                            onClick={() => setPayslipRow(row)}
+                            className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 text-[10px] font-bold px-1.5`}
+                            aria-label={interpolate(t('viewPayslipAria'), { name: emp.name })}
+                            title={t('viewPayslip')}
+                          >
+                            {t('payslipShort')}
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setFormMode(emp)}
                             className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900`}
                             aria-label={interpolate(t('editEmployeeAria'), { name: emp.name })}
@@ -1829,6 +1840,15 @@ function EmployeeList({ token, company }) {
         onClose={() => setQrScanOpen(false)}
         token={token}
       />
+      {payslipRow ? (
+        <EmployeePayslipModal
+          row={payslipRow}
+          year={filterYear}
+          month={filterMonth}
+          company={company}
+          onClose={() => setPayslipRow(null)}
+        />
+      ) : null}
     </div>
   )
 }
