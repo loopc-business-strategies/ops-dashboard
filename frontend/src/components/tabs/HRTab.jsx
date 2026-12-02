@@ -404,7 +404,6 @@ function EmployeeForm({
 
     const localConflict = findLocalEmployeeIdentityConflict(employees, {
       idNumber: form.idNumber,
-      phoneNumber: form.phoneNumber,
       excludeId: isEdit ? initialEmployee._id : null,
     })
     if (localConflict) {

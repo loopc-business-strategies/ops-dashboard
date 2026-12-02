@@ -193,7 +193,7 @@ function pickEmployeePayload(body) {
 const checkedPhoneIndexDbs = new Set()
 
 /**
- * Drop any legacy unique index on phoneNormalized once per tenant DB so shared phone numbers are allowed.
+ * Drop any legacy unique index on phone fields once per tenant DB so shared phone numbers are allowed.
  */
 async function ensureNonUniquePhoneIndex(TenantEmployee) {
   const dbName = TenantEmployee?.db?.name || 'default'
@@ -202,7 +202,10 @@ async function ensureNonUniquePhoneIndex(TenantEmployee) {
   try {
     const indexes = await TenantEmployee.collection.indexes()
     for (const idx of indexes) {
-      if (idx.unique && idx.key && idx.key.phoneNormalized) {
+      if (!idx.unique || !idx.key || !idx.name) continue
+      const keys = Object.keys(idx.key)
+      const isPhoneUnique = keys.some((k) => k === 'phoneNormalized' || k === 'phoneNumber')
+      if (isPhoneUnique) {
         await TenantEmployee.collection.dropIndex(idx.name)
       }
     }
