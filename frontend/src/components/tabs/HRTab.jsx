@@ -769,7 +769,7 @@ function hasRebateAmount(emp) {
   return Number.isFinite(n) && n > 0
 }
 
-const TH = 'sticky top-0 z-[1] whitespace-nowrap bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-600'
+const TH = 'sticky top-0 z-[2] whitespace-nowrap bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-600'
 const TH_RIGHT = `${TH} text-right`
 const TH_CENTER = `${TH} text-center`
 const TD = 'whitespace-nowrap align-middle text-sm text-slate-600'
@@ -813,13 +813,13 @@ function KpiCard({ label, value, money, icon: Icon }) {
   )
 }
 
-function SortableTh({ label, sortKey, tableSort, onSort, align = 'left', title, className = '' }) {
+function SortableTh({ label, sortKey, tableSort, onSort, align = 'left', title, className = '', style = null }) {
   const active = tableSort.key === sortKey
   const marker = active ? (tableSort.dir === 'asc' ? '↑' : '↓') : '↕'
   const alignClass = align === 'right' ? TH_RIGHT : align === 'center' ? TH_CENTER : TH
   const justify = align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : 'justify-start'
   return (
-    <th className={`${alignClass} ${className}`.trim()} style={CELL_PAD}>
+    <th className={`${alignClass} ${className}`.trim()} style={{ ...CELL_PAD, ...(style || {}) }}>
       <button
         type="button"
         onClick={() => onSort(sortKey)}
@@ -1692,7 +1692,7 @@ function EmployeeList({ token, company }) {
             className="max-h-[70vh] overflow-auto"
             aria-label="Employee payroll table — middle columns auto-scroll left to right"
           >
-            <table className="w-full min-w-[2480px] table-fixed border-collapse">
+            <table className="w-full min-w-[2480px] table-fixed border-separate border-spacing-0">
               <colgroup>
                 <col style={{ width: 160 }} />
                 <col style={{ width: 130 }} />
@@ -1721,7 +1721,8 @@ function EmployeeList({ token, company }) {
                     sortKey="name"
                     tableSort={tableSort}
                     onSort={cycleTableSort}
-                    className="sticky left-0 z-30 bg-slate-50 shadow-[6px_0_10px_-6px_rgba(15,23,42,0.14)]"
+                    className="sticky left-0 bg-slate-50 shadow-[6px_0_10px_-6px_rgba(15,23,42,0.18)] border-r border-slate-200"
+                    style={{ zIndex: 50, position: 'sticky', left: 0, top: 0, background: '#F8FAFC' }}
                   />
                   <th className={TH} style={CELL_PAD}>{t('idNumber')}</th>
                   <SortableTh label={t('employeeCode')} sortKey="employeeCode" tableSort={tableSort} onSort={cycleTableSort} />
@@ -1748,8 +1749,8 @@ function EmployeeList({ token, company }) {
                   <SortableTh label={t('rebateStatus')} sortKey="rebateStatus" tableSort={tableSort} onSort={cycleTableSort} align="center" />
                   <th className={TH_CENTER} style={CELL_PAD}>{t('rebateCollected')}</th>
                   <th
-                    className={`${TH_CENTER} sticky right-0 z-30 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.14)]`}
-                    style={CELL_PAD}
+                    className={`${TH_CENTER} sticky right-0 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.18)] border-l border-slate-200`}
+                    style={{ ...CELL_PAD, zIndex: 50, position: 'sticky', right: 0, top: 0, background: '#F8FAFC' }}
                   >
                     {t('actions')}
                   </th>
@@ -1766,8 +1767,8 @@ function EmployeeList({ token, company }) {
                       className="group border-b border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-orange-50/40"
                     >
                       <td
-                        className="sticky left-0 z-10 truncate align-middle bg-white text-sm font-semibold text-slate-900 shadow-[6px_0_10px_-6px_rgba(15,23,42,0.12)] group-hover:bg-orange-50"
-                        style={CELL_PAD}
+                        className="sticky left-0 truncate align-middle bg-white text-sm font-semibold text-slate-900 shadow-[6px_0_10px_-6px_rgba(15,23,42,0.14)] border-r border-slate-100 group-hover:bg-orange-50"
+                        style={{ ...CELL_PAD, zIndex: 15, position: 'sticky', left: 0 }}
                         title={emp.name}
                       >
                         <span className="inline-flex max-w-full items-center gap-1.5">
@@ -1824,8 +1825,8 @@ function EmployeeList({ token, company }) {
                         </label>
                       </td>
                       <td
-                        className="sticky right-0 z-10 align-middle bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)] group-hover:bg-orange-50"
-                        style={CELL_PAD}
+                        className="sticky right-0 align-middle bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.14)] border-l border-slate-100 group-hover:bg-orange-50"
+                        style={{ ...CELL_PAD, zIndex: 15, position: 'sticky', right: 0 }}
                       >
                         <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                           <button
