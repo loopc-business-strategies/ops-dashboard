@@ -20,7 +20,6 @@ const EmployeeRemark = require('../models/EmployeeRemark')
 const EmployeeSalaryAssignment = require('../models/EmployeeSalaryAssignment')
 const { protect } = require('../middleware/auth')
 const { Joi, validateBody, validateParams } = require('../middleware/validate')
-const { softDeleteById } = require('../utils/softDelete')
 const { auditLog } = require('../middleware/audit')
 const { requireStructuredPayroll } = require('../middleware/structuredPayrollGate')
 const {
@@ -458,7 +457,7 @@ router.delete('/:id', protect, validateParams(employeeIdParam), async (req, res)
       return res.status(403).json({ success: false, message: 'HR department head can only delete HR employees.' })
     }
 
-    await softDeleteById(TenantEmployee, req.params.id, req)
+    await TenantEmployee.findByIdAndDelete(req.params.id)
     res.json({ success: true, message: 'Employee deleted.' })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })

@@ -1035,6 +1035,7 @@ function EmployeeList({ token, company }) {
     try {
       await hrAPI.deleteEmployee(token, id)
       setEmployees((prev) => prev.filter((e) => e._id !== id))
+      setPayrollEmployees((prev) => prev.filter((e) => e._id !== id))
     } catch {
       setError(t('failedDeleteEmployee'))
     }

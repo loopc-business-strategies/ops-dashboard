@@ -388,7 +388,54 @@ describe('HR employees routes', () => {
     expect(second.body.existingEmployeeId).toBe(String(first.body.employee._id))
   })
 
-  test('recreating archived identity reactivates and merges form payload', async () => {
+  test('hard delete removes employee and allows fresh re-create with same ID', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const created = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+      .send({
+        name: 'Hard Delete Target',
+        idNumber: 'ID-HARD-DEL-1',
+        phoneNumber: '+998905555555',
+        employeeCode: 'EMP-HARD-1',
+        department: 'hr',
+      })
+    expect(created.status).toBe(201)
+    const deletedId = created.body.employee._id
+
+    const deleted = await request(app)
+      .delete(`/api/hr/employees/${deletedId}`)
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+    expect(deleted.status).toBe(200)
+
+    const list = await request(app)
+      .get('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+    expect(list.status).toBe(200)
+    expect((list.body.employees || []).some((e) => String(e._id) === String(deletedId))).toBe(false)
+
+    const recreated = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+      .send({
+        name: 'Rehired Person',
+        idNumber: 'ID-HARD-DEL-1',
+        phoneNumber: '+998906666666',
+        employeeCode: 'EMP-HARD-2',
+        department: 'hr',
+        salaryAgreed: 5650000,
+        salaryCardNumber: '22618000994700527101',
+        rebate: 4472000,
+      })
+    expect(recreated.status).toBe(201)
+    expect(recreated.body.reactivated).toBeUndefined()
+    expect(String(recreated.body.employee._id)).not.toBe(String(deletedId))
+    expect(recreated.body.employee.name).toBe('Rehired Person')
+    expect(recreated.body.employee.employeeCode).toBe('EMP-HARD-2')
+    expect(recreated.body.employee.salaryCardNumber).toBe('22618000994700527101')
+  })
+
+  test('recreating legacy soft-deleted identity reactivates and merges form payload', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const created = await request(app)
       .post('/api/hr/employees')
@@ -403,10 +450,11 @@ describe('HR employees routes', () => {
     expect(created.status).toBe(201)
     const archivedId = created.body.employee._id
 
-    const deleted = await request(app)
-      .delete(`/api/hr/employees/${archivedId}`)
-      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
-    expect(deleted.status).toBe(200)
+    const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
+    await TenantEmployee.updateOne(
+      { _id: archivedId },
+      { $set: { isDeleted: true, deletedAt: new Date('2026-10-01T12:00:00.000Z') } },
+    )
 
     const recreated = await request(app)
       .post('/api/hr/employees')
@@ -430,12 +478,6 @@ describe('HR employees routes', () => {
     expect(recreated.body.employee.employeeCode).toBe('EMP-SOFT-2')
     expect(recreated.body.employee.salaryCardNumber).toBe('22618000994700527101')
     expect(Number(recreated.body.employee.salaryAgreed)).toBe(5650000)
-
-    const explicit = await request(app)
-      .post(`/api/hr/employees/${archivedId}/reactivate`)
-      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
-    expect(explicit.status).toBe(400)
-    expect(explicit.body.message).toMatch(/already active/i)
   })
 
   test('asOf list includes archived employees employed on that date', async () => {
@@ -477,11 +519,8 @@ describe('HR employees routes', () => {
     expect(mayNames).toContain('Early Hire')
     expect(mayNames).not.toContain('Late Hire')
 
-    await request(app)
-      .delete(`/api/hr/employees/${early.body.employee._id}`)
-      .set('Authorization', `Bearer ${token}`)
-
     const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
+    // Legacy soft-archive (API delete is now hard-delete); seed archive for as-of history tests.
     await TenantEmployee.updateOne(
       { _id: early.body.employee._id },
       { $set: { deletedAt: new Date('2026-10-20T12:00:00.000Z'), isDeleted: true } },
