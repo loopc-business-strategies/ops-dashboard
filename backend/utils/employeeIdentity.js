@@ -54,6 +54,7 @@ function archivedEmployeeError(field, existingEmployeeId) {
 
 /**
  * Find any employee (active or archived) colliding on normalized ID number.
+ * Prefers an active match over archived when both exist.
  * Phone numbers may be shared across employees and are intentionally not unique.
  * @returns {{ field, employee, archived: boolean }|null}
  */
@@ -66,32 +67,26 @@ async function findEmployeeIdentityConflict(Model, {
   const query = {}
   if (excludeId) query._id = { $ne: excludeId }
 
-  let employee = await Model.findOne({ ...query, idNumberNormalized })
-    .select('_id name idNumber phoneNumber idNumberNormalized phoneNormalized isDeleted')
+  const candidates = await Model.find(query)
+    .select('_id name idNumber phoneNumber idNumberNormalized phoneNormalized isDeleted createdAt')
     .lean()
 
-  if (!employee) {
-    const legacy = await Model.find({
-      ...query,
-      $or: [
-        { idNumberNormalized: { $in: [null, ''] } },
-        { idNumberNormalized: { $exists: false } },
-      ],
-    })
-      .select('_id name idNumber phoneNumber idNumberNormalized phoneNormalized isDeleted')
-      .lean()
+  const matches = candidates.filter((row) => {
+    const empId = row.idNumberNormalized || normalizeIdNumber(row.idNumber)
+    return Boolean(empId && empId === idNumberNormalized)
+  })
+  if (!matches.length) return null
 
-    for (const row of legacy) {
-      const empId = row.idNumberNormalized || normalizeIdNumber(row.idNumber)
-      if (empId && empId === idNumberNormalized) {
-        employee = row
-        break
-      }
-    }
-  }
+  matches.sort((a, b) => {
+    const aArch = a.isDeleted === true ? 1 : 0
+    const bArch = b.isDeleted === true ? 1 : 0
+    if (aArch !== bArch) return aArch - bArch
+    const at = a.createdAt ? new Date(a.createdAt).getTime() : 0
+    const bt = b.createdAt ? new Date(b.createdAt).getTime() : 0
+    return at - bt
+  })
 
-  if (!employee) return null
-
+  const employee = matches[0]
   return {
     field: 'idNumber',
     employee,

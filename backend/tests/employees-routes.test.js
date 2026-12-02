@@ -358,6 +358,36 @@ describe('HR employees routes', () => {
     expect(second.body.employee.phoneNormalized).toBe('998903334444')
   })
 
+  test('rejects create when same national ID is already active', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const first = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+      .send({
+        name: 'Active Twin One',
+        idNumber: 'ID-ACTIVE-TWIN-1',
+        phoneNumber: '+998901111000',
+        employeeCode: 'EMP-ACT-1',
+        department: 'hr',
+      })
+    expect(first.status).toBe(201)
+
+    const second = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+      .send({
+        name: 'Active Twin Two',
+        idNumber: 'id-active-twin-1',
+        phoneNumber: '+998901111001',
+        employeeCode: 'EMP-ACT-2',
+        department: 'hr',
+      })
+    expect(second.status).toBe(409)
+    expect(second.body.code).toBe('DUPLICATE_EMPLOYEE')
+    expect(second.body.field).toBe('idNumber')
+    expect(second.body.existingEmployeeId).toBe(String(first.body.employee._id))
+  })
+
   test('recreating archived identity reactivates and merges form payload', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const created = await request(app)
