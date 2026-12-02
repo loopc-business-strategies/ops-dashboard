@@ -358,7 +358,7 @@ describe('HR employees routes', () => {
     expect(second.body.employee.phoneNormalized).toBe('998903334444')
   })
 
-  test('blocks recreating archived identity and supports reactivate', async () => {
+  test('recreating archived identity reactivates and merges form payload', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const created = await request(app)
       .post('/api/hr/employees')
@@ -387,17 +387,25 @@ describe('HR employees routes', () => {
         phoneNumber: '+998906666666',
         employeeCode: 'EMP-SOFT-2',
         department: 'hr',
+        salaryAgreed: 5650000,
+        salaryCardNumber: '22618000994700527101',
+        rebate: 4472000,
       })
-    expect(recreated.status).toBe(409)
-    expect(recreated.body.code).toBe('ARCHIVED_EMPLOYEE')
-    expect(recreated.body.existingEmployeeId).toBe(String(archivedId))
+    expect(recreated.status).toBe(200)
+    expect(recreated.body.reactivated).toBe(true)
+    expect(recreated.body.employee._id).toBe(String(archivedId))
+    expect(recreated.body.employee.isDeleted).toBe(false)
+    expect(recreated.body.employee.name).toBe('Rehired Person')
+    expect(recreated.body.employee.phoneNumber).toBe('+998906666666')
+    expect(recreated.body.employee.employeeCode).toBe('EMP-SOFT-2')
+    expect(recreated.body.employee.salaryCardNumber).toBe('22618000994700527101')
+    expect(Number(recreated.body.employee.salaryAgreed)).toBe(5650000)
 
-    const reactivated = await request(app)
+    const explicit = await request(app)
       .post(`/api/hr/employees/${archivedId}/reactivate`)
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
-    expect(reactivated.status).toBe(200)
-    expect(reactivated.body.employee.isDeleted).toBe(false)
-    expect(reactivated.body.employee.employeeCode).toBe('EMP-SOFT-1')
+    expect(explicit.status).toBe(400)
+    expect(explicit.body.message).toMatch(/already active/i)
   })
 
   test('asOf list includes archived employees employed on that date', async () => {

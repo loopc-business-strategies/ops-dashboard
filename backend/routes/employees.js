@@ -271,7 +271,7 @@ router.get('/:id', protect, validateParams(employeeIdParam), async (req, res) =>
   }
 })
 
-// POST create employee
+// POST create employee (archived same ID → reactivate + merge form payload)
 router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
@@ -285,7 +285,56 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
     }
 
     payload.isDeleted = false
-    if (await rejectIfIdentityConflict(res, TenantEmployee, payload)) return
+    await ensureNonUniquePhoneIndex(TenantEmployee)
+    const conflict = await findEmployeeIdentityConflict(TenantEmployee, {
+      idNumberNormalized: payload.idNumberNormalized || '',
+    })
+    if (conflict && !conflict.archived) {
+      return res.status(409).json(duplicateEmployeeError(conflict.field, conflict.employee._id))
+    }
+
+    if (conflict && conflict.archived) {
+      const employee = await TenantEmployee.findById(conflict.employee._id)
+      if (!employee) {
+        return res.status(404).json({ success: false, message: 'Employee not found.' })
+      }
+
+      const requestedCode = String(payload.employeeCode || '').trim()
+      if (requestedCode) {
+        payload.employeeCode = await resolveEmployeeCodeForCreate(
+          TenantEmployee,
+          requestedCode,
+          employee._id,
+        )
+      } else {
+        payload.employeeCode = employee.employeeCode
+      }
+
+      Object.keys(payload).forEach((key) => {
+        if (payload[key] !== undefined) employee[key] = payload[key]
+      })
+      employee.isDeleted = false
+      employee.deletedAt = null
+      employee.deletedBy = null
+      employee.deletedByName = ''
+      employee.deletionReason = ''
+      if (employee.status === 'TERMINATED') employee.status = 'ACTIVE'
+
+      try {
+        await employee.save()
+      } catch (err) {
+        if (isDuplicateKeyError(err) && duplicateFieldFromMongoError(err) === 'employeeCode') {
+          employee.employeeCode = await resolveEmployeeCodeForCreate(TenantEmployee, '', employee._id)
+          await employee.save()
+        } else if (isDuplicateKeyError(err)) {
+          return sendDuplicateKeyResponse(res, err, TenantEmployee)
+        } else {
+          throw err
+        }
+      }
+
+      return res.status(200).json({ success: true, reactivated: true, employee })
+    }
 
     const maxAttempts = 5
     let lastErr = null

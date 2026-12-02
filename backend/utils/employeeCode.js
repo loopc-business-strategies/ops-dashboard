@@ -53,9 +53,9 @@ function normalizeEmployeeCodeFormat(code) {
  * Prefer client code when unique; otherwise allocate next free EMP-N.
  * Bare digits (e.g. 001) are normalized to EMP-001 before uniqueness check.
  */
-async function resolveEmployeeCodeForCreate(Model, requestedCode) {
+async function resolveEmployeeCodeForCreate(Model, requestedCode, excludeId = null) {
   const requested = normalizeEmployeeCodeFormat(String(requestedCode || '').trim())
-  if (requested && !(await employeeCodeExists(Model, requested))) {
+  if (requested && !(await employeeCodeExists(Model, requested, excludeId))) {
     return requested
   }
   return allocateNextEmployeeCode(Model)
