@@ -402,6 +402,65 @@ describe('applyLoopcOpsEntriesToModel (Production Dashboard from the Operations 
     })
   })
 
+  test('Updated Mix vault weight wins over original Post Mix on the Vault card', () => {
+    const alloy = (overrides = {}) => ({
+      source: 'gold_alloy',
+      batchNumber: 'BMG-0005',
+      alloyMixCode: 'BMG-0005',
+      purity: 91.67,
+      ...overrides,
+    })
+    const rows = [
+      alloy({
+        _id: 'v-post',
+        departmentKey: 'vault_room',
+        transferFromDepartment: 'post_mix',
+        transferToDepartment: 'melting',
+        metalIn: 1090.513,
+        metalOut: 1090.513,
+        metalLoss: 0,
+        batchStartedAt: '2026-12-03T07:05:00.000Z',
+        batchOverAt: '2026-12-03T07:06:00.000Z',
+      }),
+      alloy({
+        _id: 'm1',
+        departmentKey: 'melting',
+        transferFromDepartment: 'vault_room',
+        transferToDepartment: 'vault_room',
+        metalIn: 1090.513,
+        metalOut: 1090.25,
+        metalLoss: 0.263,
+        batchStartedAt: '2026-12-03T07:14:00.000Z',
+        batchOverAt: '2026-12-03T07:43:00.000Z',
+      }),
+      alloy({
+        _id: 'v-update',
+        departmentKey: 'vault_room',
+        transferFromDepartment: 'update_mix',
+        transferToDepartment: '',
+        metalIn: 1090.25,
+        metalOut: null,
+        metalLoss: null,
+        batchStartedAt: '2026-12-03T11:05:00.000Z',
+        batchOverAt: null,
+      }),
+    ]
+    const next = applyLoopcOpsEntriesToModel(baseModel(), rows, null, { keepModelWhenEmpty: true })
+    expect(next.deptCards.find((c) => c.key === 'vault_room')).toMatchObject({
+      metalIn: 1090.25,
+      metalOut: null,
+      metalLoss: 0.263,
+      status: 'Running',
+    })
+    expect(next.deptCards.find((c) => c.key === 'melting')).toMatchObject({
+      metalIn: 1090.513,
+      metalOut: 1090.25,
+      metalLoss: 0.263,
+    })
+    expect(next.compactKpis.totalProductionToday).toBe(1090.25)
+    expect(next.compactKpis.totalOutput).toBe(1090.25)
+  })
+
   test('the manager assigned on the tablets replaces the last approver on that department card', () => {
     const rows = [mgFloorRow(), mgFloorRow({ _id: 'm1', departmentKey: 'melting' })]
     const departmentManagers = { rolling: { id: 'u1', name: 'Ravi' } }

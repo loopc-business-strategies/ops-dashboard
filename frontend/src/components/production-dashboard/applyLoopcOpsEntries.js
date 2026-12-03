@@ -45,6 +45,27 @@ function mixCodeOf(entry) {
   return String(entry?.batchNumber || entry?.alloyMixCode || '').trim().toUpperCase()
 }
 
+function fromDeptKey(entry) {
+  return String(entry?.transferFromDepartment || '').trim().toLowerCase()
+}
+
+/** Prefer latest Updated Mix vault IN over the original Post Mix when both exist. */
+function latestVaultPostIn(visits = []) {
+  const posts = (Array.isArray(visits) ? visits : [])
+    .filter((v) => {
+      const from = fromDeptKey(v)
+      return from === 'post_mix' || from === 'update_mix'
+    })
+    .sort(byBatchStartAsc)
+  if (!posts.length) return null
+  const latest = posts[posts.length - 1]
+  return {
+    entry: latest,
+    metalIn: numOrNull(latest.metalIn),
+    from: fromDeptKey(latest),
+  }
+}
+
 function byBatchStartAsc(a, b) {
   const ta = a?.batchStartedAt ? new Date(a.batchStartedAt).getTime() : 0
   const tb = b?.batchStartedAt ? new Date(b.batchStartedAt).getTime() : 0
@@ -95,16 +116,18 @@ function collapseGoldAlloyDeptRows(rows = [], { pathLossByMix = null, department
     const sorted = [...visits].sort(byBatchStartAsc)
     const first = sorted[0]
     const last = sorted[sorted.length - 1]
-    const post = sorted.find(
-      (v) => String(v.transferFromDepartment || '').trim().toLowerCase() === 'post_mix',
-    )
-    const inn = numOrNull(post?.metalIn) ?? numOrNull(first.metalIn)
+    const latestPost = latestVaultPostIn(sorted)
+    const inn = latestPost?.metalIn ?? numOrNull(first.metalIn)
+    const open = sorted.find((v) => !v.batchOverAt) || last
     let out = null
-    for (let i = sorted.length - 1; i >= 0; i -= 1) {
-      const o = numOrNull(sorted[i].metalOut)
-      if (o != null) {
-        out = o
-        break
+    // Still sitting in this dept with no OUT yet — don't reuse an older hop's OUT.
+    if (!(open && !open.batchOverAt && numOrNull(open.metalOut) == null)) {
+      for (let i = sorted.length - 1; i >= 0; i -= 1) {
+        const o = numOrNull(sorted[i].metalOut)
+        if (o != null) {
+          out = o
+          break
+        }
       }
     }
     let lossSum = 0
@@ -120,7 +143,6 @@ function collapseGoldAlloyDeptRows(rows = [], { pathLossByMix = null, department
       lossSum = pathLoss
       hasLoss = true
     }
-    const open = sorted.find((v) => !v.batchOverAt) || last
     const allClosed = sorted.every((v) => Boolean(v.batchOverAt))
     collapsed.push({
       ...open,
@@ -133,9 +155,10 @@ function collapseGoldAlloyDeptRows(rows = [], { pathLossByMix = null, department
       metalLoss: hasLoss ? lossSum : null,
       batchStartedAt: first.batchStartedAt || open.batchStartedAt || null,
       batchOverAt: allClosed ? (last.batchOverAt || open.batchOverAt || null) : null,
-      transferFromDepartment: post
-        ? 'post_mix'
-        : (first.transferFromDepartment || open.transferFromDepartment || ''),
+      transferFromDepartment: latestPost?.from
+        || first.transferFromDepartment
+        || open.transferFromDepartment
+        || '',
       transferToDepartment: last.transferToDepartment || open.transferToDepartment || '',
     })
   }
@@ -522,12 +545,11 @@ export function buildLoopcOpsDashboardOverlay(
   // multiplied by every hop.
   const summarizeAlloyGroup = (group) => {
     const isVault = (e) => String(e?.departmentKey || '').trim().toLowerCase() === 'vault_room'
-    const fromKey = (e) => String(e?.transferFromDepartment || '').trim().toLowerCase()
-    const post = group.find((e) => fromKey(e) === 'post_mix')
     const vaults = group.filter(isVault).sort(byBatchStartAsc)
     const floor = group.filter((e) => e?.departmentKey && !isVault(e))
 
-    let inn = numOrNull(post?.metalIn)
+    // Latest Updated Mix / Post Mix vault weight (not the original post after a shrink).
+    let inn = latestVaultPostIn(vaults)?.metalIn ?? null
     if (inn == null && vaults.length) inn = numOrNull(vaults[0]?.metalIn)
     if (inn == null) {
       const ins = group.map((e) => numOrNull(e.metalIn)).filter((v) => v != null)

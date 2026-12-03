@@ -493,10 +493,17 @@ export function alloyBatchMetals(rows) {
     return String(a?.id || '').localeCompare(String(b?.id || ''))
   }
 
-  const post = list.find((r) => fromKey(r) === 'post_mix')
+  const vaultPosts = list
+    .filter((r) => {
+      const from = fromKey(r)
+      return from === 'post_mix' || from === 'update_mix'
+    })
+    .sort(byStart)
+  const post = vaultPosts[vaultPosts.length - 1] || null
   const vaults = list.filter(isVault).sort(byStart)
   const floor = list.filter((r) => r?.deptKey && !isVault(r))
 
+  // Prefer latest Updated Mix vault weight over the original Post Mix.
   let metalIn = Number.isFinite(post?.metalIn) ? post.metalIn : null
   if (metalIn == null && vaults.length && Number.isFinite(vaults[0].metalIn)) {
     metalIn = vaults[0].metalIn
