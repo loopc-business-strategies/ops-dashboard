@@ -1792,9 +1792,89 @@ async function clearMixCodeConflict(code, keepJobId, session = null) {
 }
 
 /**
+ * Vault "from Melting/Rolling" IN must match that dept's Metal OUT (e.g. 563.98),
+ * not the prior floor IN / Post Mix target (564.2).
+ */
+async function resolveVaultReturnWeightFromFloorOut({
+  session = null,
+  mixCode,
+  fromDepartment,
+  fallbackIn = null,
+  fallbackFineGold = null,
+} = {}) {
+  const code = String(mixCode || '').trim().toUpperCase()
+  const fromDept = normalizeDept(fromDepartment)
+  const fallback = toQty(fallbackIn)
+  if (!code || !fromDept) {
+    return {
+      gross: fallback > QTY_EPS ? fallback : 0,
+      fineGold: fallbackFineGold != null && Number.isFinite(Number(fallbackFineGold))
+        ? toQty(fallbackFineGold)
+        : null,
+      purity: null,
+    }
+  }
+  const floorVisit = await withSession(
+    OperationsProductionEntry.findOne({
+      source: 'gold_alloy',
+      alloyMixCode: code,
+      departmentKey: fromDept,
+      metalOut: { $ne: null },
+    }).sort({ updatedAt: -1, batchOverAt: -1 }),
+    session,
+  )
+  const outGross = floorVisit?.metalOut != null ? toQty(floorVisit.metalOut) : 0
+  const outFg = floorVisit?.fineGoldOut != null && Number.isFinite(Number(floorVisit.fineGoldOut))
+    ? toQty(floorVisit.fineGoldOut)
+    : null
+  const outPurity = floorVisit?.purityOut != null && Number.isFinite(Number(floorVisit.purityOut))
+    ? Number(floorVisit.purityOut)
+    : (floorVisit?.purity != null && Number.isFinite(Number(floorVisit.purity))
+      ? Number(floorVisit.purity)
+      : null)
+  if (outGross > QTY_EPS) {
+    return { gross: outGross, fineGold: outFg, purity: outPurity }
+  }
+  return {
+    gross: fallback > QTY_EPS ? fallback : 0,
+    fineGold: fallbackFineGold != null && Number.isFinite(Number(fallbackFineGold))
+      ? toQty(fallbackFineGold)
+      : null,
+    purity: outPurity,
+  }
+}
+
+async function syncOpenVaultVisitToFloorOutWeight({
+  session = null,
+  visitLean,
+  weight,
+  fineGold = null,
+  purity = null,
+} = {}) {
+  const visitId = visitLean?._id
+  const gross = toQty(weight)
+  if (!visitId || !(gross > QTY_EPS)) return false
+  const visit = await withSession(OperationsProductionEntry.findById(visitId), session)
+  if (!visit || visit.metalOut != null) return false
+  const prev = toQty(visit.metalIn)
+  const prevFg = visit.fineGold != null ? toQty(visit.fineGold) : null
+  const nextFg = fineGold != null && Number.isFinite(Number(fineGold)) ? toQty(fineGold) : prevFg
+  const changed = Math.abs(prev - gross) > QTY_EPS
+    || (nextFg != null && (prevFg == null || Math.abs(prevFg - nextFg) > 0.00005))
+  if (!changed) return false
+  visit.metalIn = gross
+  if (nextFg != null) visit.fineGold = nextFg
+  if (purity != null && Number.isFinite(Number(purity))) visit.purity = Number(purity)
+  visit.metalLoss = null
+  await visit.save(writeOpts(session))
+  return true
+}
+
+/**
  * Ops can keep an open Vault "from Melting/Rolling/…" visit after reverse/Update
  * while the AlloyMixJob is closed/archived (__REV__) — Allocate then shows 0 open.
  * Heal custody so those batches appear under Vault Room again.
+ * Also corrects Vault IN when it still shows floor IN instead of Floor Metal OUT.
  */
 async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
   const floorFrom = new Set(
@@ -1807,7 +1887,7 @@ async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
       metalIn: { $ne: null },
       $or: [{ metalOut: null }, { metalOut: { $exists: false } }],
     })
-      .select('alloyMixCode batchNumber metalIn fineGold purity transferFromDepartment updatedAt')
+      .select('_id alloyMixCode batchNumber metalIn fineGold purity transferFromDepartment updatedAt')
       .sort({ updatedAt: -1 })
       .lean(),
     session,
@@ -1826,13 +1906,58 @@ async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
 
   let healed = 0
   for (const [code, visit] of byCode) {
+    const fromDept = normalizeDept(visit.transferFromDepartment)
+      || String(visit.transferFromDepartment || '').trim().toLowerCase()
+    const weighed = await resolveVaultReturnWeightFromFloorOut({
+      session,
+      mixCode: code,
+      fromDepartment: fromDept,
+      fallbackIn: visit.metalIn,
+      fallbackFineGold: visit.fineGold,
+    })
+    const inn = weighed.gross > QTY_EPS ? weighed.gross : toQty(visit.metalIn)
+    await syncOpenVaultVisitToFloorOutWeight({
+      session,
+      visitLean: visit,
+      weight: inn,
+      fineGold: weighed.fineGold,
+      purity: weighed.purity,
+    })
+
     let job = await findJobForVaultReconcile(code, session)
     if (!job) continue
 
     const liveAlready = !job.isDeleted && job.status !== 'closed'
     if (liveAlready) {
       const alreadyVault = job.status === 'in_vault' && job.currentDepartment === VAULT
-      if (alreadyVault && String(job.mixCode || '').toUpperCase() === code) continue
+        && String(job.mixCode || '').toUpperCase() === code
+      if (alreadyVault) {
+        let touched = false
+        if (inn > QTY_EPS && Math.abs(toQty(job.targetGross) - inn) > QTY_EPS) {
+          job.targetGross = inn
+          touched = true
+        }
+        if (weighed.fineGold != null
+          && (job.fineGold == null || Math.abs(toQty(job.fineGold) - weighed.fineGold) > 0.00005)) {
+          job.fineGold = weighed.fineGold
+          touched = true
+        }
+        if (touched) {
+          job.history = Array.isArray(job.history) ? job.history : []
+          job.history.push({
+            at: new Date(),
+            action: 'repair',
+            fromDepartment: fromDept,
+            toDepartment: VAULT,
+            note: `Sync Vault weight to ${fromDept} Metal Out ${inn} g`,
+            actorId: null,
+            actorName: 'system',
+          })
+          await job.save(writeOpts(session))
+          healed += 1
+        }
+        continue
+      }
       // Floor Metal OUT already closed that dept visit; open Vault return ⇒ custody is vault.
       if (job.status === 'in_department' && job.currentDepartment) {
         const floorOpen = await findOpenAlloyOpsVisit({
@@ -1844,7 +1969,6 @@ async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
       }
     }
 
-    const fromDept = normalizeDept(visit.transferFromDepartment) || job.currentDepartment || ''
     if (String(job.mixCode || '').toUpperCase() !== code) {
       await clearMixCodeConflict(code, job._id, session)
       job.mixCode = code
@@ -1853,7 +1977,6 @@ async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
       }
     }
 
-    const inn = toQty(visit.metalIn)
     job.isDeleted = false
     job.deletedAt = null
     job.deletedBy = null
@@ -1863,10 +1986,12 @@ async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
     job.pendingFromDepartment = ''
     job.closedAt = null
     if (inn > QTY_EPS) job.targetGross = inn
-    if (visit.fineGold != null && Number.isFinite(Number(visit.fineGold))) {
+    if (weighed.fineGold != null) job.fineGold = weighed.fineGold
+    else if (visit.fineGold != null && Number.isFinite(Number(visit.fineGold))) {
       job.fineGold = toQty(visit.fineGold)
     }
-    if (visit.purity != null && Number.isFinite(Number(visit.purity))) {
+    if (weighed.purity != null) job.purity = weighed.purity
+    else if (visit.purity != null && Number.isFinite(Number(visit.purity))) {
       job.purity = Number(visit.purity)
     }
     job.history = Array.isArray(job.history) ? job.history : []

@@ -580,13 +580,17 @@ async function returnAlloyMixToVaultAfterMetalOut({
   const goldOnlyFg = fineGoldOut != null && Number.isFinite(Number(fineGoldOut))
     ? Math.round(Number(fineGoldOut) * 10000) / 10000
     : null
-  // + Add metal can make Overall Gross > Post Mix target — bump job/lot then full-allocate.
-  // Do not pass a smaller weight (that would partial-split); Updated Mix handles OUT < target.
+  // Align job weight to Floor Metal Out before full allocate → Vault.
+  // Above target (+ Add metal): bump. Below target (oxidation loss): shrink so Vault IN
+  // is 563.98 not the prior Rolling IN 564.2 (partial weight would split a child job).
   const extrasAboveTarget = hasGross
     && Number.isFinite(priorTarget)
     && gross > priorTarget + QTY_EPS
+  const shrinkBelowTarget = hasGross
+    && Number.isFinite(priorTarget)
+    && gross + QTY_EPS < priorTarget
   let jobDirty = false
-  if (extrasAboveTarget) {
+  if (extrasAboveTarget || shrinkBelowTarget) {
     job.targetGross = Math.round(gross * 10000) / 10000
     jobDirty = true
     if (job.stockLotId) {

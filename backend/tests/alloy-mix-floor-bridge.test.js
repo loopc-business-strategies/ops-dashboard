@@ -753,6 +753,131 @@ describe('alloy mix floor bridge', () => {
     expect(liveAmlGrams).toBeCloseTo(0.8, 5)
   })
 
+  test('Metal Out below target shrinks Vault IN to OUT weight (not prior floor IN)', async () => {
+    const { applyApprovedEntryToWorkbook } = require('../services/mgFloor/workbookLink')
+    const { returnAlloyMixToVaultAfterMetalOut } = require('../services/mgFloor/batchEntries')
+    const { user, fineGold, silver, finished, service } = await seedMixFixture()
+    const result = await service.postAlloyMix({
+      user,
+      tenant: 'mg',
+      karat: 18,
+      targetGross: 100,
+      finishedProductId: String(finished._id),
+      lines: [
+        { itemId: String(fineGold._id), gross: 75, role: 'gold', label: 'gold' },
+        { itemId: String(silver._id), gross: 25, role: 'silver', label: 'silver' },
+      ],
+      reuseMixCode: 'BMG-5600',
+    })
+    const mixCode = result.mixJob.mixCode
+    await allocateMixJob({ user, mixId: result.mixJob.id, toDepartment: 'rolling' })
+    await receiveMixJob({
+      user,
+      mixId: result.mixJob.id,
+      decision: 'APPROVED',
+      actorDepartment: 'rolling',
+    })
+
+    const floorOut = {
+      direction: 'OUT',
+      status: 'APPROVED',
+      department: 'rolling',
+      batchLabel: mixCode,
+      entryId: 'floor-out-bmg-5600',
+      entryDate: '2026-12-03',
+      decidedByName: 'Floor Manager',
+      decidedById: user._id,
+      decidedAt: new Date('2026-12-03T12:00:00.000Z'),
+      lines: [{ metal: '18k alloyed gold', qty: 99.78, purity: 75 }],
+    }
+    const linked = await applyApprovedEntryToWorkbook(floorOut)
+    expect(Number(linked.metalOut)).toBe(99.78)
+
+    await returnAlloyMixToVaultAfterMetalOut({
+      user,
+      batchLabel: mixCode,
+      department: 'rolling',
+      outGross: 99.78,
+      fineGoldOut: 74.835,
+    })
+
+    const openVault = await OperationsProductionEntry.findOne({
+      source: 'gold_alloy',
+      departmentKey: 'vault_room',
+      alloyMixCode: mixCode,
+      metalOut: null,
+    }).lean()
+    expect(openVault).toBeTruthy()
+    expect(Number(openVault.metalIn)).toBeCloseTo(99.78, 5)
+    expect(String(openVault.transferFromDepartment || '').toLowerCase()).toBe('rolling')
+
+    const liveJob = await AlloyMixJob.findOne({
+      mixCode,
+      isDeleted: { $ne: true },
+      status: 'in_vault',
+    }).lean()
+    expect(Number(liveJob.targetGross)).toBeCloseTo(99.78, 5)
+  })
+
+  test('reconcile syncs stale Vault IN down to Rolling Metal OUT', async () => {
+    const { user, fineGold, silver, finished, service } = await seedMixFixture()
+    const result = await service.postAlloyMix({
+      user,
+      tenant: 'mg',
+      karat: 18,
+      targetGross: 100,
+      finishedProductId: String(finished._id),
+      lines: [
+        { itemId: String(fineGold._id), gross: 75, role: 'gold', label: 'gold' },
+        { itemId: String(silver._id), gross: 25, role: 'silver', label: 'silver' },
+      ],
+      reuseMixCode: 'BMG-5601',
+    })
+    const mixCode = result.mixJob.mixCode
+    await allocateMixJob({ user, mixId: result.mixJob.id, toDepartment: 'rolling' })
+    await receiveMixJob({
+      user,
+      mixId: result.mixJob.id,
+      decision: 'APPROVED',
+      actorDepartment: 'rolling',
+    })
+    await allocateMixJob({
+      user,
+      mixId: result.mixJob.id,
+      toDepartment: 'vault_room',
+    })
+
+    // Rolling OUT stamped after a stale full-target Vault return (100).
+    await OperationsProductionEntry.updateOne(
+      { alloyMixCode: mixCode, departmentKey: 'rolling' },
+      {
+        $set: {
+          metalOut: 99.78,
+          fineGoldOut: 74.835,
+          purityOut: 75,
+          batchOverAt: new Date(),
+        },
+      },
+    )
+    const staleVault = await OperationsProductionEntry.findOne({
+      alloyMixCode: mixCode,
+      departmentKey: 'vault_room',
+      metalOut: null,
+    })
+    expect(Number(staleVault.metalIn)).toBeCloseTo(100, 5)
+
+    await listMixJobs({})
+
+    const fixedVault = await OperationsProductionEntry.findById(staleVault._id).lean()
+    expect(Number(fixedVault.metalIn)).toBeCloseTo(99.78, 5)
+    const liveJob = await AlloyMixJob.findOne({
+      mixCode,
+      isDeleted: { $ne: true },
+      status: 'in_vault',
+    }).lean()
+    expect(Number(liveJob.targetGross)).toBeCloseTo(99.78, 5)
+  })
+
   test('reconcile reopens archived __REV__ job when Vault still has open floor return', async () => {
     const { user, fineGold, silver, finished, service } = await seedMixFixture()
     const result = await service.postAlloyMix({
