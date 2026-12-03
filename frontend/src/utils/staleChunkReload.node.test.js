@@ -11,6 +11,8 @@ describe('staleChunkReload', () => {
       'Failed to fetch dynamically imported module: https://vb.loopcstrategies.com/assets/Dashboard-f6Q4ueTG.js',
     ))).toBe(true)
     expect(isStaleChunkError(new Error('ChunkLoadError: Loading chunk 5 failed'))).toBe(true)
+    expect(isStaleChunkError(new Error("Cannot read properties of undefined (reading 'default')"))).toBe(true)
+    expect(isStaleChunkError(new Error("Cannot read property 'default' of undefined"))).toBe(true)
     expect(isStaleChunkError(new Error('Network Error'))).toBe(false)
   })
 

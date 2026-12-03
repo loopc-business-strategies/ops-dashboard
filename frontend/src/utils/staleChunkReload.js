@@ -9,7 +9,28 @@ export function isStaleChunkError(error) {
     || /error loading dynamically imported module/i.test(message)
     || /Loading chunk [\w-]+ failed/i.test(message)
     || /ChunkLoadError/i.test(message)
+    // After deploy, React.lazy can throw this when an old hashed chunk 404s / returns empty.
+    || /Cannot read properties of undefined \(reading 'default'\)/i.test(message)
+    || /Cannot read property 'default' of undefined/i.test(message)
+    || /missing default export/i.test(message)
   )
+}
+
+/**
+ * Wrap a dynamic import so React.lazy always gets `{ default: Component }`.
+ * Turns empty/corrupt chunks into a stale-chunk error (auto-reload) instead of a blank module crash.
+ */
+export function importLazyDefault(loader, label = 'module') {
+  return Promise.resolve()
+    .then(() => loader())
+    .then((mod) => {
+      if (mod?.default) return mod
+      const err = new Error(
+        `Failed to fetch dynamically imported module (${label} missing default export)`,
+      )
+      err.name = 'ChunkLoadError'
+      throw err
+    })
 }
 
 /**

@@ -12,6 +12,7 @@ import { loadSharedCustomers, loadSharedVendors } from '../../../utils/erpShared
 import { loadSharedVoucherList } from '../../../utils/erpSharedVoucherList'
 import { loadSharedSummaryReport } from './useErpReportsController'
 import { loadSharedLedgerPage } from '../../../utils/erpSharedLedger'
+import { importLazyDefault } from '../../../utils/staleChunkReload'
 import { resetDashboardConnectionsIssued, resetLiveMetalFetchStarted, whenDashboardConnectionsOpened, whenLiveMetalFetchSettled } from '../../../utils/liveMetalRates'
 import {
   hasExpenseRegisterFinished,
@@ -19,27 +20,27 @@ import {
   whenExpenseRegisterSettled,
 } from './useExpenseRegister'
 
-const loadErpDashboardTab = () => import('./tabs/ERPDashboardTab')
-const loadErpEditRecordModal = () => import('./ErpEditRecordModal')
-const loadChartOfAccountsTree = () => import('../ChartOfAccountsTree')
-const loadDirectDealsTab = () => import('../DirectDealsTab')
-const loadErpInventoryTab = () => import('./tabs/ERPInventoryTab')
-const loadErpStockMasterTab = () => import('./tabs/ERPStockMasterTab')
-const loadErpGoldAlloyTab = () => import('./tabs/ERPGoldAlloyTab')
-const loadErpVendorsTab = () => import('./tabs/ERPVendorsTab')
-const loadErpLedgerTab = () => import('./tabs/ERPLedgerTab')
-const loadErpPeriodClosingTab = () => import('./tabs/ERPPeriodClosingTab')
-const loadErpTransactionsTab = () => import('./tabs/ERPTransactionsTab')
-const loadErpReportsTab = () => import('./tabs/ERPReportsTab')
-const loadErpActivityLogTab = () => import('./tabs/ERPActivityLogTab')
-const loadErpFixingRegisterTab = () => import('./tabs/ERPFixingRegisterTab')
-const loadErpCustomersTab = () => import('./tabs/ERPCustomersTab')
-const loadErpCustomerMarginTab = () => import('./tabs/ERPCustomerMarginTab')
-const loadErpSupplierMarginTab = () => import('./tabs/ERPSupplierMarginTab')
-const loadErpMappingsTab = () => import('./tabs/ERPMappingsTab')
-const loadErpEnquiryTab = () => import('./tabs/ERPEnquiryTab')
-const loadErpSettingsTab = () => import('./tabs/ERPSettingsTab')
-const loadErpCurrenciesTab = () => import('./tabs/ERPCurrenciesTab')
+const loadErpDashboardTab = () => importLazyDefault(() => import('./tabs/ERPDashboardTab'), 'ERPDashboardTab')
+const loadErpEditRecordModal = () => importLazyDefault(() => import('./ErpEditRecordModal'), 'ErpEditRecordModal')
+const loadChartOfAccountsTree = () => importLazyDefault(() => import('../ChartOfAccountsTree'), 'ChartOfAccountsTree')
+const loadDirectDealsTab = () => importLazyDefault(() => import('../DirectDealsTab'), 'DirectDealsTab')
+const loadErpInventoryTab = () => importLazyDefault(() => import('./tabs/ERPInventoryTab'), 'ERPInventoryTab')
+const loadErpStockMasterTab = () => importLazyDefault(() => import('./tabs/ERPStockMasterTab'), 'ERPStockMasterTab')
+const loadErpGoldAlloyTab = () => importLazyDefault(() => import('./tabs/ERPGoldAlloyTab'), 'ERPGoldAlloyTab')
+const loadErpVendorsTab = () => importLazyDefault(() => import('./tabs/ERPVendorsTab'), 'ERPVendorsTab')
+const loadErpLedgerTab = () => importLazyDefault(() => import('./tabs/ERPLedgerTab'), 'ERPLedgerTab')
+const loadErpPeriodClosingTab = () => importLazyDefault(() => import('./tabs/ERPPeriodClosingTab'), 'ERPPeriodClosingTab')
+const loadErpTransactionsTab = () => importLazyDefault(() => import('./tabs/ERPTransactionsTab'), 'ERPTransactionsTab')
+const loadErpReportsTab = () => importLazyDefault(() => import('./tabs/ERPReportsTab'), 'ERPReportsTab')
+const loadErpActivityLogTab = () => importLazyDefault(() => import('./tabs/ERPActivityLogTab'), 'ERPActivityLogTab')
+const loadErpFixingRegisterTab = () => importLazyDefault(() => import('./tabs/ERPFixingRegisterTab'), 'ERPFixingRegisterTab')
+const loadErpCustomersTab = () => importLazyDefault(() => import('./tabs/ERPCustomersTab'), 'ERPCustomersTab')
+const loadErpCustomerMarginTab = () => importLazyDefault(() => import('./tabs/ERPCustomerMarginTab'), 'ERPCustomerMarginTab')
+const loadErpSupplierMarginTab = () => importLazyDefault(() => import('./tabs/ERPSupplierMarginTab'), 'ERPSupplierMarginTab')
+const loadErpMappingsTab = () => importLazyDefault(() => import('./tabs/ERPMappingsTab'), 'ERPMappingsTab')
+const loadErpEnquiryTab = () => importLazyDefault(() => import('./tabs/ERPEnquiryTab'), 'ERPEnquiryTab')
+const loadErpSettingsTab = () => importLazyDefault(() => import('./tabs/ERPSettingsTab'), 'ERPSettingsTab')
+const loadErpCurrenciesTab = () => importLazyDefault(() => import('./tabs/ERPCurrenciesTab'), 'ERPCurrenciesTab')
 
 const ERPDashboardTab = lazy(loadErpDashboardTab)
 const ErpEditRecordModal = lazy(loadErpEditRecordModal)
@@ -62,7 +63,7 @@ const ERPMappingsTab = lazy(loadErpMappingsTab)
 const ERPEnquiryTab = lazy(loadErpEnquiryTab)
 const ERPSettingsTab = lazy(loadErpSettingsTab)
 const ERPCurrenciesTab = lazy(loadErpCurrenciesTab)
-const VoucherTab = lazy(() => importVoucherTab())
+const VoucherTab = lazy(() => importLazyDefault(() => importVoucherTab(), 'VoucherTab'))
 
 const ERP_MENU_CHUNK_LOADERS = [
   loadChartOfAccountsTree,
@@ -1036,7 +1037,7 @@ export default function ERPTabPanels({
       {/* INVENTORY TAB */}
       {keepTab('gold-alloy') && (
       <div style={activeTab === 'gold-alloy' ? undefined : hiddenTabStyle} aria-hidden={activeTab !== 'gold-alloy'}>
-        <Suspense fallback={<ErpSubTabFallback />}>
+        <LazyChunkGate label="Loading Gold Alloy…" color={C?.inkSoft || '#6B7280'}>
           <ERPGoldAlloyTab
             activeTab={activeTab}
             C={C}
@@ -1048,7 +1049,7 @@ export default function ERPTabPanels({
             showNotification={showNotification}
             setError={setError}
           />
-        </Suspense>
+        </LazyChunkGate>
       </div>
       )}
       {(keepTab('inventory') || keepTab('stock-master')) && (

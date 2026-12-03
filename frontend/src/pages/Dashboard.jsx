@@ -33,22 +33,23 @@ import {
   setOnlineUserIds,
 } from '../utils/presenceStore'
 import { resolveChatTargetIdFromSocketPayload } from '../utils/notificationChatTarget'
+import { importLazyDefault, isStaleChunkError, reloadOnceForStaleChunk } from '../utils/staleChunkReload'
 
 // Import tab content components
-const OverviewTab = lazy(() => import('../components/tabs/OverviewTab'))
-const AdminTab = lazy(() => import('../components/tabs/AdminTab'))
-const HRTab = lazy(() => import('../components/tabs/HRTab'))
-const FinanceTab = lazy(() => import('../components/tabs/FinanceTab'))
-const ProductionNewTab = lazy(() => import('../components/tabs/ProductionNewTab'))
-const ChatTab = lazy(() => import('../components/tabs/ChatTab'))
-const MasterSettingsTab = lazy(() => import('../components/tabs/MasterSettingsTab'))
-const TrainingTab = lazy(() => import('../components/tabs/TrainingTab'))
-const OperationsTab = lazy(() => import('../components/tabs/OperationsTab'))
-const SalesTab = lazy(() => import('../components/tabs/SalesTab'))
-const ERPTab = lazy(() => import('../components/tabs/ERPTab'))
-const ComplianceTab = lazy(() => import('../components/tabs/ComplianceTab'))
-const ProcurementPlusTab = lazy(() => import('../components/tabs/ProcurementPlusTab'))
-const PlaceholderTab = lazy(() => import('../components/tabs/PlaceholderTab'))
+const OverviewTab = lazy(() => importLazyDefault(() => import('../components/tabs/OverviewTab'), 'OverviewTab'))
+const AdminTab = lazy(() => importLazyDefault(() => import('../components/tabs/AdminTab'), 'AdminTab'))
+const HRTab = lazy(() => importLazyDefault(() => import('../components/tabs/HRTab'), 'HRTab'))
+const FinanceTab = lazy(() => importLazyDefault(() => import('../components/tabs/FinanceTab'), 'FinanceTab'))
+const ProductionNewTab = lazy(() => importLazyDefault(() => import('../components/tabs/ProductionNewTab'), 'ProductionNewTab'))
+const ChatTab = lazy(() => importLazyDefault(() => import('../components/tabs/ChatTab'), 'ChatTab'))
+const MasterSettingsTab = lazy(() => importLazyDefault(() => import('../components/tabs/MasterSettingsTab'), 'MasterSettingsTab'))
+const TrainingTab = lazy(() => importLazyDefault(() => import('../components/tabs/TrainingTab'), 'TrainingTab'))
+const OperationsTab = lazy(() => importLazyDefault(() => import('../components/tabs/OperationsTab'), 'OperationsTab'))
+const SalesTab = lazy(() => importLazyDefault(() => import('../components/tabs/SalesTab'), 'SalesTab'))
+const ERPTab = lazy(() => importLazyDefault(() => import('../components/tabs/ERPTab'), 'ERPTab'))
+const ComplianceTab = lazy(() => importLazyDefault(() => import('../components/tabs/ComplianceTab'), 'ComplianceTab'))
+const ProcurementPlusTab = lazy(() => importLazyDefault(() => import('../components/tabs/ProcurementPlusTab'), 'ProcurementPlusTab'))
+const PlaceholderTab = lazy(() => importLazyDefault(() => import('../components/tabs/PlaceholderTab'), 'PlaceholderTab'))
 
 const TAB_CHUNK_PREFETCHERS = {
   overview: () => import('../components/tabs/OverviewTab'),
@@ -100,26 +101,41 @@ function prefetchTabChunk(tabId) {
 class TabErrorBoundary extends Component {
   constructor(props) {
     super(props)
-    this.state = { hasError: false, errorMessage: '' }
+    this.state = { hasError: false, errorMessage: '', reloading: false }
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || String(error || '') }
   }
 
   componentDidCatch(error, info) {
     console.error('[TabErrorBoundary]', error, info?.componentStack)
+    if (isStaleChunkError(error)) {
+      const reloaded = reloadOnceForStaleChunk()
+      if (reloaded) {
+        this.setState({ reloading: true })
+        return
+      }
+    }
     this.setState({ errorMessage: error?.message || String(error) })
   }
 
   componentDidUpdate(prevProps) {
     if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
-      this.setState({ hasError: false, errorMessage: '' })
+      this.setState({ hasError: false, errorMessage: '', reloading: false })
     }
   }
 
   render() {
     if (this.state.hasError) {
+      if (this.state.reloading) {
+        return (
+          <div className="p-6 rounded-xl border" style={{ background: '#FFFFFF', borderColor: '#E5E7EB', color: '#1C2A33' }}>
+            <p style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Updating dashboard…</p>
+            <p style={{ margin: '8px 0 0', color: '#6B7280', fontSize: 14 }}>A newer version deployed — reloading this page.</p>
+          </div>
+        )
+      }
       return (
         <div className="p-6 rounded-xl border" style={{ background: '#FFFFFF', borderColor: '#E5E7EB', color: '#1C2A33' }}>
           <p style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>This module failed to load.</p>
@@ -129,6 +145,22 @@ class TabErrorBoundary extends Component {
               {this.state.errorMessage}
             </p>
           )}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              marginTop: 12,
+              padding: '0.4rem 0.85rem',
+              borderRadius: 8,
+              border: '1px solid #D1D5DB',
+              background: '#FFFFFF',
+              color: '#1C2A33',
+              cursor: 'pointer',
+              fontSize: 13,
+            }}
+          >
+            Reload page
+          </button>
         </div>
       )
     }
