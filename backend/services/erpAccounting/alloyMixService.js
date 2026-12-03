@@ -24,8 +24,9 @@ const QTY_EPS = 1e-9
 /** AccountMapping.mappingType for oxidation / melting metal loss on alloy Update. */
 const ALLOY_METAL_LOSS_MAPPING_TYPE = 'alloy_metal_loss'
 
+/** 4 dp — must match alloyMixFloorBridge / Gold Alloy calc (3 dp broke Updated Mix remain checks). */
 function toQty(n) {
-  return Math.round(Number(n || 0) * 1000) / 1000
+  return Math.round(Number(n || 0) * 10000) / 10000
 }
 
 function toMoney(n) {

@@ -18,6 +18,7 @@ const historyEntrySchema = new mongoose.Schema(
         'receive_reject',
         'close',
         'transfer_finished',
+        'repair',
       ],
       required: true,
     },
