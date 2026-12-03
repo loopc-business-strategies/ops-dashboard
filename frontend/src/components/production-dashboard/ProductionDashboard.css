@@ -2003,6 +2003,10 @@
   flex-shrink: 0;
 }
 
+.pd-dept-people-side .pd-dept-people-manager {
+  margin-left: 0.15rem;
+}
+
 .pd-dept-people-ico .pd-icon {
   width: 0.75rem;
   height: 0.75rem;

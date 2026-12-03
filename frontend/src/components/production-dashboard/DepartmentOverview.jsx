@@ -10,6 +10,7 @@ import {
 import {
   DeptIcon,
   IconBriefcase,
+  IconEmployees,
   IconMetalIn,
   IconMetalOut,
   IconLossWarn,
@@ -614,6 +615,17 @@ function DeptCard({
 
       {/* Scrollable mid section — keeps footer (batch / vault balance) from being clipped */}
       <div className="pd-dept-card-body">
+      <div className="pd-dept-people" title="Logged-in employees on this department tablet">
+        <div className="pd-dept-people-side">
+          <span className="pd-dept-people-ico" aria-hidden>
+            <IconEmployees size={14} />
+          </span>
+          <span className="pd-dept-people-label">Employees</span>
+          <strong className="pd-dept-people-manager">
+            {ui.employeeCount == null ? '—' : ui.employeeCount}
+          </strong>
+        </div>
+      </div>
       {/* Metal IN/OUT + batch history on every dept card (incl. Vault) for gold-alloy visits. */}
       <div className="pd-dept-metrics">
         <div className="pd-dept-metric pd-dept-metric--in">

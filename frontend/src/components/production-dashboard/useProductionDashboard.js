@@ -7,15 +7,21 @@ import { useAuth } from '../../context/AuthContext'
 import { getTenantBranding } from '../../config/tenantBranding'
 import { buildDashboardModel, dayKey, addDays } from './buildDashboardModel'
 import { applyLoopcOpsEntriesToModel } from './applyLoopcOpsEntries'
+import { matchDashboardDeptKey } from './departmentConfig'
 import { subscribeRealtimeEvents } from '../../utils/realtimeEventsBus'
 
-/** Unique OPEN tablet logins — matches MG Floor tablet "Employees - N". */
-export function countOpenFloorAttendance(attendanceRes) {
+function attendanceRowsFrom(attendanceRes) {
   if (!attendanceRes) return null
   const rows = attendanceRes.attendance
     || attendanceRes.rows
     || (Array.isArray(attendanceRes) ? attendanceRes : null)
-  if (!Array.isArray(rows)) return null
+  return Array.isArray(rows) ? rows : null
+}
+
+/** Unique OPEN tablet logins — matches MG Floor tablet "Employees - N". */
+export function countOpenFloorAttendance(attendanceRes) {
+  const rows = attendanceRowsFrom(attendanceRes)
+  if (!rows) return null
   const ids = new Set()
   for (const row of rows) {
     if (String(row.status || 'OPEN').toUpperCase() === 'CLOSED') continue
@@ -25,8 +31,47 @@ export function countOpenFloorAttendance(attendanceRes) {
   return ids.size
 }
 
+/**
+ * OPEN tablet logins grouped by dashboard department key.
+ * @returns {Record<string, number>|null}
+ */
+export function summarizeOpenFloorAttendanceByDept(attendanceRes) {
+  const rows = attendanceRowsFrom(attendanceRes)
+  if (!rows) return null
+  const byDept = new Map()
+  for (const row of rows) {
+    if (String(row.status || 'OPEN').toUpperCase() === 'CLOSED') continue
+    const deptKey = matchDashboardDeptKey(row.floorDepartment)
+    if (!deptKey) continue
+    const userKey = String(row.userId || row.name || '').trim()
+    if (!userKey) continue
+    if (!byDept.has(deptKey)) byDept.set(deptKey, new Set())
+    byDept.get(deptKey).add(userKey)
+  }
+  const out = {}
+  for (const [key, set] of byDept.entries()) out[key] = set.size
+  return out
+}
+
+function patchDeptCardsWithAttendance(cards, byDept) {
+  if (!Array.isArray(cards)) return cards
+  return cards.map((c) => ({
+    ...c,
+    employeeCount: byDept[c.key] ?? 0,
+  }))
+}
+
 function fetchOpenFloorAttendance(signal) {
   return mgFloorAttendanceApi.list({ status: 'OPEN', limit: 500 }, { signal }).catch(() => null)
+}
+
+function attendancePayload(attendanceRes) {
+  if (!attendanceRes) return {}
+  const floorAttendanceOpenCount = countOpenFloorAttendance(attendanceRes)
+  return {
+    floorAttendanceOpen: attendanceRes,
+    ...(floorAttendanceOpenCount != null ? { floorAttendanceOpenCount } : {}),
+  }
 }
 
 /** Sum department-performance rows into a period totals object. */
@@ -191,9 +236,30 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         },
       )
     }
-    // MG TV header: prefer open tablet attendance over workbook/ProcessRun operators
-    // (Idle / no ops rows must not blank the Employees chip while people are logged in).
-    if (isMg && payload.floorAttendanceOpenCount != null) {
+    // MG TV: prefer open tablet attendance for header + per-dept card counts
+    // (Idle / no ops rows must not blank Employees while people are logged in).
+    if (isMg && payload.floorAttendanceOpen != null) {
+      const byDept = summarizeOpenFloorAttendanceByDept(payload.floorAttendanceOpen) || {}
+      const n = payload.floorAttendanceOpenCount != null
+        ? Number(payload.floorAttendanceOpenCount)
+        : countOpenFloorAttendance(payload.floorAttendanceOpen)
+      model = {
+        ...model,
+        deptCards: patchDeptCardsWithAttendance(model.deptCards, byDept),
+        liveDeptCards: patchDeptCardsWithAttendance(model.liveDeptCards, byDept),
+        ...(Number.isFinite(n) ? {
+          compactKpis: {
+            ...(model.compactKpis || {}),
+            employees: n,
+          },
+          employeeKpi: {
+            ...(model.employeeKpi || {}),
+            total: n,
+            active: n,
+          },
+        } : {}),
+      }
+    } else if (isMg && payload.floorAttendanceOpenCount != null) {
       const n = Number(payload.floorAttendanceOpenCount)
       if (Number.isFinite(n)) {
         model = {
@@ -306,7 +372,6 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       const opsEntries = opsEntriesRes?.entries || opsEntriesRes?.items || []
       const opsEntriesAll = opsEntriesAllRes?.entries || opsEntriesAllRes?.items || []
       // When not MG, floorAttendanceRes is undefined (not pushed). When MG and fetch fails, null.
-      const floorAttendanceOpenCount = isMg ? countOpenFloorAttendance(floorAttendanceRes) : null
       publish({
         summaryRes,
         boardRes,
@@ -319,10 +384,11 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
           opsEntries: Array.isArray(opsEntries) ? opsEntries : [],
           opsEntriesAll: Array.isArray(opsEntriesAll) ? opsEntriesAll : [],
         } : {}),
-        ...(floorAttendanceOpenCount != null ? { floorAttendanceOpenCount } : {}),
+        ...(isMg ? attendancePayload(floorAttendanceRes) : {}),
       })
       if (!soft) setLoading(false)
 
+      const needLateAttendance = isMg && !floorAttendanceRes
       const [yesterdayReport, deptsRes, floorSessions, employeesRes, passesRes, processesRes, stockOverview, alertsRes, weightVarianceRes, movementsRes, timeAveragesRes, lossLimitsRes, departmentManagersRes, floorAttendanceLateRes] = await Promise.all([
         productionControlApi.reportDaily({ date: dayKey(addDays(new Date(), -1)) }, { signal: ac.signal }).catch(() => null),
         productionControlApi.listDepartments({ signal: ac.signal }).catch(() => null),
@@ -337,15 +403,14 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         isMg ? mgFloorBatchEntriesApi.timeAverages().catch(() => null) : null,
         isMg ? mgFloorBatchEntriesApi.lossLimits().catch(() => null) : null,
         isMg ? mgFloorBatchEntriesApi.departmentManagers().catch(() => null) : null,
-        isMg && floorAttendanceOpenCount == null ? fetchOpenFloorAttendance(ac.signal) : null,
+        needLateAttendance ? fetchOpenFloorAttendance(ac.signal) : null,
       ])
       if (ac.signal.aborted) return
-      const lateAttendanceCount = countOpenFloorAttendance(floorAttendanceLateRes)
       publish({
         ...(timeAveragesRes?.averages ? { timeAverages: timeAveragesRes.averages } : {}),
         ...(lossLimitsRes?.limits ? { lossLimits: lossLimitsRes.limits } : {}),
         ...(departmentManagersRes?.managers ? { departmentManagers: departmentManagersRes.managers } : {}),
-        ...(lateAttendanceCount != null ? { floorAttendanceOpenCount: lateAttendanceCount } : {}),
+        ...(needLateAttendance ? attendancePayload(floorAttendanceLateRes) : {}),
         yesterdayReport,
         deptsRes,
         floorSessions,
@@ -417,7 +482,6 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         : null
       const opsEntries = opsEntriesRes?.entries || opsEntriesRes?.items || []
       const opsEntriesAll = opsEntriesAllRes?.entries || opsEntriesAllRes?.items || []
-      const floorAttendanceOpenCount = isMg ? countOpenFloorAttendance(floorAttendanceRes) : null
       publish({
         summaryRes,
         boardRes,
@@ -427,7 +491,7 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
           opsEntries: Array.isArray(opsEntries) ? opsEntries : [],
           opsEntriesAll: Array.isArray(opsEntriesAll) ? opsEntriesAll : [],
         } : {}),
-        ...(floorAttendanceOpenCount != null ? { floorAttendanceOpenCount } : {}),
+        ...(isMg ? attendancePayload(floorAttendanceRes) : {}),
       })
     } catch {
       /* ignore soft refresh errors */
