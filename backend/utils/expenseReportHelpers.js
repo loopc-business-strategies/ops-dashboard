@@ -68,7 +68,8 @@ function mapExpenseLedgerEntry(entry, accountMetaMap, getAccountType, toMoney, b
   const debitType = getAccountType(entry.debitAccountId)
   const creditType = getAccountType(entry.creditAccountId)
   const isCreditExpense = creditType === 'Expense' && debitType !== 'Expense'
-  const resolvedCurrency = entry.currency || baseCurrencyCode || 'USD'
+  // Amount is already base (amount × exchangeRate); always label with base currency.
+  const resolvedCurrency = String(baseCurrencyCode || 'USD').toUpperCase()
 
   if (isCreditExpense) {
     const category = creditMeta.accountName || 'Other'

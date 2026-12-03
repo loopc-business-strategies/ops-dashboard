@@ -76,6 +76,33 @@ describe('operationsFeed', () => {
     expect(totals.income).toBe(300)
   })
 
+  test('displays transaction and JV amounts in base currency', () => {
+    const entries = buildOperationEntries(
+      [
+        tx({
+          _id: 't1',
+          type: 'payment',
+          amount: 5_000_000,
+          currency: 'UZS',
+          exchangeRate: 0.00008,
+        }),
+      ],
+      [
+        jv({
+          key: 'j1',
+          totalBaseAmount: 12.4,
+          documentFaceAmount: 155_000,
+          documentCurrencyCode: 'UZS',
+        }),
+      ],
+      'USD',
+    )
+    expect(entries[0].amount).toBeCloseTo(400, 5)
+    expect(entries[0].currency).toBe('USD')
+    expect(entries[1].amount).toBe(12.4)
+    expect(entries[1].currency).toBe('USD')
+  })
+
   test('filterOperationEntries by operation key and account', () => {
     const entries = buildOperationEntries(
       [

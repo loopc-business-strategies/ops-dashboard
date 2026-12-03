@@ -13,6 +13,8 @@ export type TransactionRow = {
   date?: string
   createdAt?: string
   amount?: number
+  /** Document currency face amount is converted with this rate (amount × exchangeRate = base). */
+  exchangeRate?: number
   currency?: string
   description?: string
   customerId?: { name?: string }

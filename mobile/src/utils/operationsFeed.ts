@@ -188,10 +188,17 @@ export function categoryLabel(categoryKey: string): string {
   return categoryKey
 }
 
+function toBaseAmount(faceAmount: number, exchangeRate?: number): number {
+  const face = Number(faceAmount || 0)
+  const rate = Number(exchangeRate)
+  if (Number.isFinite(rate) && rate > 0) return face * rate
+  return face
+}
+
 function transactionToOperation(tx: TransactionRow, baseCurrency: string): OperationEntry {
   const apiType = String(tx.type || '').toLowerCase()
-  const amount = Number(tx.amount || 0)
-  const currency = String(tx.currency || baseCurrency || 'USD')
+  const amount = toBaseAmount(Number(tx.amount || 0), tx.exchangeRate)
+  const currency = String(baseCurrency || 'USD').trim().toUpperCase() || 'USD'
   const debitCode = tx.debitAccountId?.accountCode
   const creditCode = tx.creditAccountId?.accountCode
 
@@ -213,10 +220,9 @@ function transactionToOperation(tx: TransactionRow, baseCurrency: string): Opera
 
 function jvToOperation(voucher: GroupedJvVoucher, baseCurrency: string): OperationEntry {
   const jvType = String(voucher.referenceType || 'journal').toLowerCase() as 'journal' | 'bank_jv'
-  const amount =
-    voucher.documentFaceAmount != null ? voucher.documentFaceAmount : voucher.totalBaseAmount
-  const currency =
-    voucher.documentCurrencyCode || String(voucher.representative?.currency || baseCurrency || 'USD')
+  // Always show base-currency totals on the Transactions list (not document face UZS/etc).
+  const amount = Number(voucher.totalBaseAmount || 0)
+  const currency = String(baseCurrency || 'USD').trim().toUpperCase() || 'USD'
 
   return {
     kind: 'jv',

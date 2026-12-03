@@ -4,6 +4,31 @@ import { computeMarginMetricsRaw } from '@/src/utils/metalMarginPolicy'
 /** Beyond this size the metal position is too small for Margin % to mean anything (equity over 1,000x the margin). */
 export const MARGIN_PERCENT_DISPLAY_LIMIT = 100000
 
+/** Treat display-rounded 0.00 as zero equity (hide from Home margins card). */
+export const DASHBOARD_ZERO_EQUITY_EPS = 0.005
+
+export function hasNonZeroEquity(row: { equity?: number } | null | undefined, eps = DASHBOARD_ZERO_EQUITY_EPS) {
+  return Math.abs(Number(row?.equity || 0)) >= eps
+}
+
+/**
+ * Home Margins card: drop zero-equity parties, sort by equity, show all remaining MG parties.
+ */
+export function filterAndSortDashboardMarginRows<T extends { equity?: number; name?: string }>(
+  rows: T[] | null | undefined,
+  equitySort: 'desc' | 'asc' = 'desc',
+): T[] {
+  const filtered = (rows || []).filter((row) => hasNonZeroEquity(row))
+  const dir = equitySort === 'asc' ? 1 : -1
+  filtered.sort((a, b) => {
+    const av = Number(a?.equity || 0)
+    const bv = Number(b?.equity || 0)
+    if (av !== bv) return (av - bv) * dir
+    return String(a?.name || '').localeCompare(String(b?.name || ''))
+  })
+  return filtered
+}
+
 export function formatMarginPercent(value: number | null | undefined, decimals = 1): string {
   const pct = Number(value)
   if (value === null || value === undefined || !Number.isFinite(pct) || Math.abs(pct) >= MARGIN_PERCENT_DISPLAY_LIMIT) return '—'

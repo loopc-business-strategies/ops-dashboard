@@ -247,7 +247,7 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
                   ) : null}
                 </View>
                 <Text style={localStyles.rowAmount}>
-                  {fmtMoney(item.amount, item.currency || baseCurrencyCode)}
+                  {fmtMoney(item.amount, baseCurrencyCode)}
                 </Text>
               </View>
             </View>

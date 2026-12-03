@@ -1,5 +1,28 @@
 import { describe, expect, test } from 'vitest'
-import { formatMarginPercent, mapMarginRow } from '@/src/utils/marginWidgetHelpers'
+import {
+  filterAndSortDashboardMarginRows,
+  formatMarginPercent,
+  hasNonZeroEquity,
+  mapMarginRow,
+} from '@/src/utils/marginWidgetHelpers'
+
+describe('filterAndSortDashboardMarginRows', () => {
+  test('hides zero equity and sorts highest first', () => {
+    const rows = filterAndSortDashboardMarginRows([
+      { name: 'Zero Co', equity: 0 },
+      { name: 'Low Co', equity: -100 },
+      { name: 'High Co', equity: 500 },
+      { name: 'Tiny Co', equity: 0.002 },
+    ])
+    expect(rows.map((r) => r.name)).toEqual(['High Co', 'Low Co'])
+  })
+
+  test('hasNonZeroEquity treats rounded 0.00 as zero', () => {
+    expect(hasNonZeroEquity({ equity: 0 })).toBe(false)
+    expect(hasNonZeroEquity({ equity: 0.001 })).toBe(false)
+    expect(hasNonZeroEquity({ equity: 0.01 })).toBe(true)
+  })
+})
 
 describe('formatMarginPercent', () => {
   test('shows ordinary figures and hides ones from a tiny metal position', () => {
