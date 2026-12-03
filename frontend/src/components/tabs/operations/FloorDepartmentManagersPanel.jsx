@@ -28,9 +28,15 @@ function fmtTime(value) {
   return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
+function optionLabel(m) {
+  const role = String(m.productionRole || m.role || '').replace(/_/g, ' ')
+  return role ? `${m.name} (${role})` : m.name
+}
+
 export default function FloorDepartmentManagersPanel({ toast }) {
   const [assigned, setAssigned] = useState({})
   const [options, setOptions] = useState([])
+  const [canAssign, setCanAssign] = useState(false)
   const [openLogins, setOpenLogins] = useState([])
   const [loading, setLoading] = useState(true)
   const [savingDept, setSavingDept] = useState('')
@@ -43,10 +49,15 @@ export default function FloorDepartmentManagersPanel({ toast }) {
     try {
       const [mgrRes, optRes, attRes] = await Promise.all([
         mgFloorBatchEntriesApi.departmentManagers(),
-        mgFloorBatchEntriesApi.departmentManagerOptions(),
+        mgFloorBatchEntriesApi.departmentManagerOptions().catch((err) => {
+          // 403 = viewer without assign rights; leave options empty and rely on canAssign.
+          if (err?.response?.status === 403) return { managers: [] }
+          throw err
+        }),
         mgFloorAttendanceApi.list({ status: 'OPEN', limit: 200 }),
       ])
       setAssigned(mgrRes?.managers || {})
+      setCanAssign(Boolean(mgrRes?.canAssign))
       setOptions(Array.isArray(optRes?.managers) ? optRes.managers : [])
       setOpenLogins(Array.isArray(attRes?.rows) ? attRes.rows : Array.isArray(attRes?.attendance) ? attRes.attendance : [])
     } catch (err) {
@@ -71,6 +82,7 @@ export default function FloorDepartmentManagersPanel({ toast }) {
   }, {})
 
   const handleAssign = async (deptKey, managerId) => {
+    if (!canAssign) return
     setSavingDept(deptKey)
     try {
       await mgFloorBatchEntriesApi.setDepartmentManager(deptKey, managerId || null)
@@ -129,6 +141,24 @@ export default function FloorDepartmentManagersPanel({ toast }) {
           <div style={{ padding: '12px 18px', color: C.red, fontSize: 13 }}>{error}</div>
         ) : null}
 
+        {!loading && !error && !canAssign ? (
+          <div style={{ padding: '10px 18px', color: C.t3, fontSize: 13 }}>
+            Only Super Admin and Floor Manager can assign department managers.
+          </div>
+        ) : null}
+
+        {!loading && !error && canAssign && options.length === 0 ? (
+          <div style={{ padding: '10px 18px', color: C.t3, fontSize: 13 }}>
+            No assignable people found. Add production/operations employees or Floor Managers in Admin Users.
+          </div>
+        ) : null}
+
+        {!loading && !error && canAssign && options.length > 0 ? (
+          <div style={{ padding: '8px 18px', color: C.t4, fontSize: 12 }}>
+            Pick any Super Admin, Floor Manager, or floor employee. Employees are promoted to Floor Manager when assigned.
+          </div>
+        ) : null}
+
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 680 }}>
             <thead>
@@ -150,6 +180,7 @@ export default function FloorDepartmentManagersPanel({ toast }) {
                   const staff = loginsByDept[dept.key] || []
                   const currentMgr = assigned[dept.key] || null
                   const busy = savingDept === dept.key
+                  const locked = !canAssign || busy
                   return (
                     <tr key={dept.key} style={staff.length > 0 ? { background: '#f0fdf4' } : undefined}>
                       <td style={{ ...TD, fontWeight: 700, color: C.t1, whiteSpace: 'nowrap' }}>
@@ -194,30 +225,33 @@ export default function FloorDepartmentManagersPanel({ toast }) {
                           </div>
                         )}
                       </td>
-                      <td style={{ ...TD, width: 240 }}>
+                      <td style={{ ...TD, width: 260 }}>
                         <select
                           aria-label={`Assigned manager for ${dept.label}`}
                           value={currentMgr?.id || ''}
-                          disabled={busy}
+                          disabled={locked}
                           onChange={(e) => handleAssign(dept.key, e.target.value)}
                           style={{
                             width: '100%',
                             padding: '7px 10px',
                             borderRadius: 8,
                             border: '1px solid #cbd5e1',
-                            background: '#ffffff',
+                            background: locked ? '#f8fafc' : '#ffffff',
                             color: '#0f172a',
                             fontSize: 12,
                             fontWeight: 600,
-                            cursor: busy ? 'wait' : 'pointer',
+                            cursor: locked ? (busy ? 'wait' : 'not-allowed') : 'pointer',
                           }}
                         >
                           <option value="">— Unassigned —</option>
                           {options.map((m) => (
                             <option key={m.id} value={m.id}>
-                              {m.name}
+                              {optionLabel(m)}
                             </option>
                           ))}
+                          {currentMgr?.id && !options.some((o) => String(o.id) === String(currentMgr.id)) ? (
+                            <option value={currentMgr.id}>{currentMgr.name}</option>
+                          ) : null}
                         </select>
                       </td>
                     </tr>

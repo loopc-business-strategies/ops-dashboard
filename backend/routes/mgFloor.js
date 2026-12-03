@@ -172,6 +172,7 @@ router.post('/auth/login-check', ...mgProtect, async (req, res) => {
 const attendanceLoginSchema = Joi.object({
   loginMethod: Joi.string().valid('password', 'pin', 'biometric', 'qr', '').optional(),
   deviceLabel: Joi.string().allow('').trim().max(120).optional(),
+  floorDepartment: Joi.string().trim().allow('').max(80).optional(),
 })
 const attendanceQuery = Joi.object({
   date: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -497,6 +498,7 @@ router.get('/batch-entries', ...mgProtect, requireProductionPermission('view'), 
 })), async (req, res) => {
   try {
     const result = await batchEntries.listBatchEntries(req.query)
+    await batchEntries.annotateCanDecide(req.user, result.entries || [])
     res.json({
       success: true,
       canDecide: hasProductionPermission(req.user, 'approvePass'),

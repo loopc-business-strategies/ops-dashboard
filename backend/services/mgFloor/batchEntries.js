@@ -5,6 +5,11 @@ const { hasProductionPermission } = require('../productionControl/permissions')
 const { writeProductionAudit } = require('../productionControl/audit')
 const { applyApprovedEntryToWorkbook, removeEntryFromWorkbook, summarizeLines } = require('./workbookLink')
 const {
+  assertAssignedDepartmentManager,
+  getDepartmentManagers,
+  isAssignedDepartmentManager,
+} = require('./departmentManagers')
+const {
   BATCH_ENTRY_DIRECTIONS,
   BATCH_ENTRY_STATUSES,
   BATCH_ENTRY_MAX_LINES,
@@ -270,6 +275,16 @@ async function listBatchEntries(query = {}) {
   return { entries, total, counts, limit, skip, oldestPendingAt: oldestPending?.submittedAt || null }
 }
 
+async function annotateCanDecide(user, entries) {
+  const managers = await getDepartmentManagers()
+  const roleOk = canDecide(user)
+  for (const entry of entries) {
+    entry.canDecide =
+      roleOk && isAssignedDepartmentManager(user, entry.department, managers, { requireAssignment: false })
+  }
+  return entries
+}
+
 async function decideBatchEntry(req, id, decision, reason = '') {
   const user = req.user
   if (!canDecide(user)) {
@@ -280,6 +295,7 @@ async function decideBatchEntry(req, id, decision, reason = '') {
   }
   const current = await FloorBatchEntry.findById(id).lean()
   if (!current) throw new ProductionError('Entry not found', 404)
+  await assertAssignedDepartmentManager(user, current.department)
   if (blocksSelfDecision(user, current.employeeId)) {
     throw new ProductionError('You cannot approve or reject a batch you sent yourself', 403)
   }
@@ -583,6 +599,7 @@ async function undoApproval(req, id, reason = '') {
   }
   const current = await FloorBatchEntry.findById(id).lean()
   if (!current) throw new ProductionError('Entry not found', 404)
+  await assertAssignedDepartmentManager(user, current.department)
   if (blocksSelfDecision(user, current.employeeId)) {
     throw new ProductionError('You cannot undo a batch you sent yourself', 403)
   }
@@ -674,6 +691,7 @@ async function undoApproval(req, id, reason = '') {
 module.exports = {
   submitBatchEntry,
   listBatchEntries,
+  annotateCanDecide,
   decideBatchEntry,
   undoApproval,
   createSystemPendingMetalIn,

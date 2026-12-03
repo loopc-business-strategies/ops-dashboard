@@ -337,7 +337,9 @@ export default function TabFloorManager({ showToast, onChanged }) {
                   </td>
                   {showActions && entry.status === 'APPROVED' ? (
                     <td style={{ ...TD, whiteSpace: 'nowrap' }}>
-                      {undoMinutesLeft(entry, data.undoWindowHours, now) != null ? (
+                      {!entry.canDecide ? (
+                        <span style={{ fontSize: 11.5, color: C.t4 }}>Assigned manager only</span>
+                      ) : undoMinutesLeft(entry, data.undoWindowHours, now) != null ? (
                         <>
                           <button
                             type="button"
@@ -358,23 +360,29 @@ export default function TabFloorManager({ showToast, onChanged }) {
                   ) : null}
                   {showActions && entry.status === 'PENDING' ? (
                     <td style={{ ...TD, whiteSpace: 'nowrap' }}>
-                      <button
-                        type="button"
-                        className={`${B.succ} ${B.sm}`}
-                        disabled={busyId === entry._id}
-                        onClick={() => approve(entry)}
-                        style={{ marginRight: 8 }}
-                      >
-                        {busyId === entry._id ? 'Saving…' : 'Approve'}
-                      </button>
-                      <button
-                        type="button"
-                        className={`${B.danger} ${B.sm}`}
-                        disabled={busyId === entry._id}
-                        onClick={() => askReason(entry, 'reject')}
-                      >
-                        Reject
-                      </button>
+                      {!entry.canDecide ? (
+                        <span style={{ fontSize: 11.5, color: C.t4 }}>Assigned manager only</span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className={`${B.succ} ${B.sm}`}
+                            disabled={busyId === entry._id}
+                            onClick={() => approve(entry)}
+                            style={{ marginRight: 8 }}
+                          >
+                            {busyId === entry._id ? 'Saving…' : 'Approve'}
+                          </button>
+                          <button
+                            type="button"
+                            className={`${B.danger} ${B.sm}`}
+                            disabled={busyId === entry._id}
+                            onClick={() => askReason(entry, 'reject')}
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
                     </td>
                   ) : null}
                 </tr>
