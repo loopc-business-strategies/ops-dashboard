@@ -1365,6 +1365,31 @@
 .pd-fullscreen-page .pd-layout--control-center .pd-dept-card-body {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Keep Employees + Metal IN/OUT/Batches visible without mid-card scroll on wall TVs. */
+.pd-fullscreen-page .pd-layout--control-center .pd-dept-people,
+.pd-fullscreen-page .pd-layout--control-center .pd-dept-metrics {
+  flex-shrink: 0;
+}
+
+.pd-fullscreen-page .pd-layout--control-center .pd-dept-people {
+  padding: 0.25rem 0;
+  gap: 0.35rem;
+}
+
+.pd-fullscreen-page .pd-layout--control-center .pd-dept-metrics {
+  padding: 0.3rem 0;
+  gap: 0.28rem;
+}
+
+.pd-fullscreen-page .pd-layout--control-center .pd-dept-loss-block {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -5410,50 +5435,58 @@
   }
 }
 
-/* 55″ FHD TV (1920×1080): scale fullscreen PD for wall viewing.
-   Height/width divided by zoom so one screen still fits (--pd-vvh from JS).
-   Height guards keep ultra-wide (e.g. 3440×1440) on the normal layout. */
+/* Wall TVs: densify typography instead of CSS zoom.
+   Zoom + overflow:hidden flex grids clipped Employees/Metal rows on 1080p boards. */
 @media (min-width: 1920px) and (min-height: 1000px) {
-  .pd-fullscreen-page {
-    zoom: 1.25;
-    width: calc(100% / 1.25);
-    height: calc(var(--pd-vvh, 100dvh) / 1.25);
-    max-height: calc(var(--pd-vvh, 100dvh) / 1.25);
+  .pd-fullscreen-page .pd-layout--control-center .pd-kpi-compact-value {
+    font-size: 1.05rem;
+  }
+
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-name {
+    font-size: 0.95rem;
+  }
+
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-people-label {
+    font-size: 10px;
+  }
+
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-people-manager {
+    font-size: 13px;
+  }
+
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-metric-value {
+    font-size: 14px;
+  }
+
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-metric-label {
+    font-size: 8px;
   }
 }
 
 @media (min-width: 2400px) and (min-height: 1300px) {
-  .pd-fullscreen-page {
-    zoom: 1.3333;
-    width: calc(100% / 1.3333);
-    height: calc(var(--pd-vvh, 100dvh) / 1.3333);
-    max-height: calc(var(--pd-vvh, 100dvh) / 1.3333);
+  .pd-fullscreen-page .pd-layout--control-center .pd-kpi-compact-value {
+    font-size: 1.15rem;
+  }
+
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-name {
+    font-size: 1.05rem;
+  }
+
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-metric-value {
+    font-size: 15px;
   }
 }
 
 @media (min-width: 3200px) and (min-height: 1700px) {
-  .pd-fullscreen-page {
-    zoom: 1.6667;
-    width: calc(100% / 1.6667);
-    height: calc(var(--pd-vvh, 100dvh) / 1.6667);
-    max-height: calc(var(--pd-vvh, 100dvh) / 1.6667);
+  .pd-fullscreen-page .pd-layout--control-center .pd-kpi-compact-value {
+    font-size: 1.25rem;
   }
-}
 
-@media (min-width: 3800px) and (min-height: 2100px) {
-  .pd-fullscreen-page {
-    zoom: 2;
-    width: calc(100% / 2);
-    height: calc(var(--pd-vvh, 100dvh) / 2);
-    max-height: calc(var(--pd-vvh, 100dvh) / 2);
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-name {
+    font-size: 1.15rem;
   }
-}
 
-@media (min-width: 5000px) and (min-height: 2800px) {
-  .pd-fullscreen-page {
-    zoom: 2.6667;
-    width: calc(100% / 2.6667);
-    height: calc(var(--pd-vvh, 100dvh) / 2.6667);
-    max-height: calc(var(--pd-vvh, 100dvh) / 2.6667);
+  .pd-fullscreen-page .pd-layout--control-center .pd-dept-metric-value {
+    font-size: 16px;
   }
 }
