@@ -683,6 +683,10 @@ router.put('/department-managers/:department', ...mgProtect, requireProductionPe
 })), async (req, res) => {
   try {
     const result = await departmentManagers.setDepartmentManager(req, { department: req.params.department, managerId: req.body.managerId })
+    emitWorkbookUpdate(req, 'mg-floor:department-manager', {
+      department: String(req.params.department || ''),
+      managerId: req.body.managerId == null ? null : String(req.body.managerId),
+    })
     res.json({ success: true, ...result })
   } catch (err) {
     handleError(res, err)

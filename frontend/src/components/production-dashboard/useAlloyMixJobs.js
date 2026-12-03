@@ -29,7 +29,8 @@ export function useAlloyMixJobs({ enabled = true, tenantKey = 'mg' } = {}) {
         setError('')
       })
       .catch((err) => {
-        setJobs([])
+        // Soft poll failure must not clear LIVE chips; keep prior jobs (same as ops preserve).
+        if (!soft) setJobs([])
         setError(err?.response?.data?.message || 'Could not load alloy mixes')
       })
       .finally(() => {

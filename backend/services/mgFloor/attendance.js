@@ -18,6 +18,13 @@ async function recordLogin(user, { loginMethod = '', deviceLabel = '' } = {}, no
   if (open) {
     if (now - open.loginAt < STALE_OPEN_MS) {
       open.lastActivityAt = now
+      // Keep OPEN row aligned with current user assignment (QR / switch dept / profile).
+      const nextDept = normalizeFloorDepartment(user.floorDepartment) || ''
+      if (nextDept && open.floorDepartment !== nextDept) open.floorDepartment = nextDept
+      if (user.name) open.name = user.name
+      if (user.employeeCode != null) open.employeeCode = user.employeeCode || ''
+      const role = resolveProductionRole(user) || ''
+      if (role) open.productionRole = role
       await open.save()
       return { attendance: open, reused: true }
     }
