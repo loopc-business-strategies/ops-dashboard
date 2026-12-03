@@ -5,6 +5,7 @@ const MANAGER_CACHE_KEY = 'mg_floor_department_managers_v2'
 export type AssignedManager = {
   id: string
   name: string
+  employeeCode?: string
 }
 
 /**
@@ -22,6 +23,10 @@ export async function getCachedManagers(): Promise<Record<string, AssignedManage
 }
 
 export async function cacheManagers(managers: Record<string, AssignedManager>): Promise<void> {
-  const slim = Object.fromEntries(Object.entries(managers).map(([dept, m]) => [dept, { id: m.id, name: m.name }]))
+  const slim = Object.fromEntries(Object.entries(managers).map(([dept, m]) => [dept, {
+    id: m.id,
+    name: m.name,
+    ...(m.employeeCode ? { employeeCode: m.employeeCode } : {}),
+  }]))
   await AsyncStorage.setItem(MANAGER_CACHE_KEY, JSON.stringify(slim)).catch(() => {})
 }

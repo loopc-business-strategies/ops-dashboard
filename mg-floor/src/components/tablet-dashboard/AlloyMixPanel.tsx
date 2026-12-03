@@ -51,6 +51,9 @@ type Props = {
   onJobsChange?: (jobs: AlloyMixJob[]) => void
   /** After Approve seeds Metal In — refresh batch approval list immediately. */
   onReceiveDone?: () => void
+  /** Incoming Accept/Reject — only the assigned department manager. */
+  canReceive?: boolean
+  receiveBlockedReason?: string | null
 }
 
 export function AlloyMixPanel({
@@ -61,6 +64,8 @@ export function AlloyMixPanel({
   refreshKey = '',
   onJobsChange,
   onReceiveDone,
+  canReceive = true,
+  receiveBlockedReason = null,
 }: Props) {
   const [jobs, setJobs] = useState<AlloyMixJob[]>([])
   const [loading, setLoading] = useState(false)
@@ -393,6 +398,10 @@ export function AlloyMixPanel({
       onIdlePress?.()
       return
     }
+    if (!canReceive) {
+      setError(receiveBlockedReason || 'Only the assigned manager can approve or reject incoming batches.')
+      return
+    }
     setBusyId(job.id)
     setError('')
     try {
@@ -467,7 +476,7 @@ export function AlloyMixPanel({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Approve ${job.mixCode}`}
-                    disabled={Boolean(busyId) || idle}
+                    disabled={Boolean(busyId) || idle || !canReceive}
                     onPress={() => onReceive(job, 'APPROVED')}
                     style={({ pressed }) => [
                       styles.approveBtn,
@@ -482,7 +491,7 @@ export function AlloyMixPanel({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Reject ${job.mixCode}`}
-                    disabled={Boolean(busyId) || idle}
+                    disabled={Boolean(busyId) || idle || !canReceive}
                     onPress={() => onReceive(job, 'REJECTED')}
                     style={({ pressed }) => [
                       styles.rejectBtn,

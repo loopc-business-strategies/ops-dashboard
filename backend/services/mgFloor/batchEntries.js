@@ -132,6 +132,15 @@ async function submitBatchEntry(req, body = {}) {
     throw new ProductionError(`Insufficient production permission to send Metal ${direction === 'IN' ? 'In' : 'Out'}`, 403)
   }
   const department = resolveEntryDepartment(user, body.department)
+  // When a department manager is assigned, only they (or Super Admin) may send Metal In/Out.
+  const managers = await getDepartmentManagers()
+  const assigned = managers[department]
+  if (assigned?.id && !isSuperAdmin(user) && String(user._id || user.id) !== String(assigned.id)) {
+    throw new ProductionError(
+      `Only the assigned manager (${assigned.name}) can send Metal ${direction === 'IN' ? 'In' : 'Out'} for ${department}`,
+      403,
+    )
+  }
 
   const entryId = String(body.entryId || '').trim()
   if (!ENTRY_ID_PATTERN.test(entryId)) {

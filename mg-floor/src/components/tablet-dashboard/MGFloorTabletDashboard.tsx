@@ -88,6 +88,8 @@ export function MGFloorTabletDashboard() {
   /** Tablet view department (can differ from who is logged in — Switch Department keeps staff logged in). */
   const [viewDepartment, setViewDepartment] = useState('')
   const [confirmLogoutAll, setConfirmLogoutAll] = useState(false)
+  /** Per-row logout confirm (QR / password sessions must not drop on a single tap). */
+  const [confirmLogoutUser, setConfirmLogoutUser] = useState<{ id: string; name: string } | null>(null)
   const [assignOpen, setAssignOpen] = useState(false)
   const [callOpen, setCallOpen] = useState(false)
   const [breakdownOpen, setBreakdownOpen] = useState(false)
@@ -165,11 +167,40 @@ export function MGFloorTabletDashboard() {
     return entryForm.direction === 'IN' ? nextInChoices : metalOutChoices(metalIn, metalOut, today)
   }, [entryForm, nextInChoices, metalIn, metalOut, today])
 
+  const sameEmployeeCode = (a?: string, b?: string) => {
+    const x = String(a || '').trim().toUpperCase()
+    const y = String(b || '').trim().toUpperCase()
+    return Boolean(x && y && x === y)
+  }
+  const isAssignedManagerSession = (s: { user: { id: string; employeeCode?: string } }) => {
+    if (!manager?.id) return false
+    if (s.user.id === manager.id) return true
+    return sameEmployeeCode(s.user.employeeCode, manager.employeeCode)
+  }
+  const managerSession = useMemo(
+    () => (manager?.id ? sessions.find((s) => isAssignedManagerSession(s)) || null : null),
+    // manager fields + sessions; helper closes over manager
+    [sessions, manager?.id, manager?.employeeCode],
+  )
+  const assignedManagerLoggedIn = Boolean(managerSession)
+  const requireAssignedManager = () => {
+    if (!manager?.id) return null
+    if (!assignedManagerLoggedIn) {
+      return `${manager.name} must log in on this tablet for Metal In/Out and incoming approve.`
+    }
+    return null
+  }
+  /** When a manager is assigned, only they may send Metal In/Out and accept incoming. */
+  const canAssignedManagerAct = !manager?.id || assignedManagerLoggedIn
+  const canIncomingReceive = canAssignedManagerAct
+
   const sendHint = !token
     ? 'Log in to send for Floor Manager approval'
     : !dept
       ? 'No floor department is assigned to your account. Ask an admin.'
-      : undefined
+      : manager?.id && !assignedManagerLoggedIn
+        ? `${manager.name} must be logged in on this tablet to send Metal In/Out.`
+        : undefined
 
   const sameMixLabel = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase()
 
@@ -218,14 +249,22 @@ export function MGFloorTabletDashboard() {
 
   const employees = useMemo(
     () =>
-      employeeRows(sessions, loggedOut).map((row) => ({
+      employeeRows(sessions, loggedOut, new Date(), dept).map((row) => ({
         id: row.userId,
         name: row.name || '—',
         login: formatClock(row.loginAt),
         logout: row.logoutAt ? formatClock(row.logoutAt) : '--',
         active: row.active,
+        isManager: Boolean(
+          manager?.id
+          && (row.userId === manager.id
+            || sameEmployeeCode(
+              sessions.find((s) => s.user.id === row.userId)?.user.employeeCode,
+              manager.employeeCode,
+            )),
+        ),
       })),
-    [sessions, loggedOut],
+    [sessions, loggedOut, dept, manager?.id, manager?.employeeCode],
   )
 
   const senders = useMemo(() => sessions.map((s) => ({ id: s.user.id, name: s.user.name })), [sessions])
@@ -245,8 +284,14 @@ export function MGFloorTabletDashboard() {
   }
 
   const onLogout = () => {
-    if (sessions.length > 1) setConfirmLogoutAll(true)
-    else logout().catch(() => {})
+    // Always confirm — single QR login must not disappear from an accidental Logout tap.
+    setConfirmLogoutAll(true)
+  }
+
+  const onRequestLogoutUser = (id: string) => {
+    const session = sessions.find((s) => s.user.id === id)
+    if (!session) return
+    setConfirmLogoutUser({ id: session.user.id, name: session.user.name || 'Employee' })
   }
 
   const sendBatch = (direction: BatchDirection, batch: MetalBatchEdit, senderId: string | null) => {
@@ -309,17 +354,29 @@ export function MGFloorTabletDashboard() {
               <AssignManagerButton idle={idle} managerName={manager?.name} onPress={idle ? openLogin : openAssign} />
               <DepartmentBadge department={dept} loggedIn={Boolean(token) || Boolean(dept)} />
               <IdleFade idle={idle}>
-                <EmployeeTable employees={employees} onLogout={(id) => logoutUser(id).catch(() => {})} />
+                <EmployeeTable
+                  employees={employees}
+                  onLogout={onRequestLogoutUser}
+                  emptyLabel={
+                    dept
+                      ? sessions.length > 0
+                        ? `No one logged in for ${floorDepartmentLabel(dept) || 'this department'} (others still signed in — Switch Department to see them). Tap Login to join.`
+                        : `No one logged in for ${floorDepartmentLabel(dept) || 'this department'}. Tap Login.`
+                      : 'No one logged in yet. Tap Login.'
+                  }
+                />
               </IdleFade>
               <View style={styles.alloyMixSlot}>
                 <AlloyMixPanel
-                  token={token}
+                  token={managerSession?.token || token}
                   department={dept}
                   idle={idle}
                   onIdlePress={openLogin}
                   refreshKey={approvedKey}
                   onJobsChange={setOpenMixJobs}
                   onReceiveDone={approvals.reload}
+                  canReceive={canIncomingReceive}
+                  receiveBlockedReason={requireAssignedManager()}
                 />
               </View>
               <BreakdownButton
@@ -340,10 +397,10 @@ export function MGFloorTabletDashboard() {
               <MetalProcessPanel
                 title="Metal In"
                 rows={panelRows(metalIn, 'IN')}
-                onAdd={idle ? openLogin : () => openNew('IN')}
-                onFix={(row) => (idle ? openLogin() : openFix('IN', row))}
+                onAdd={idle ? openLogin : (!canAssignedManagerAct ? openAssign : () => openNew('IN'))}
+                onFix={(row) => (idle ? openLogin() : (!canAssignedManagerAct ? openAssign() : openFix('IN', row)))}
                 compact={compact}
-                idle={idle}
+                idle={idle || Boolean(manager?.id && !assignedManagerLoggedIn)}
               />
               <IdleFade idle={idle}>
                 <MetalLossCard
@@ -362,10 +419,10 @@ export function MGFloorTabletDashboard() {
                 <MetalProcessPanel
                   title="Metal Out"
                   rows={panelRows(metalOut, 'OUT')}
-                  onAdd={idle ? openLogin : () => openNew('OUT')}
-                  onFix={(row) => (idle ? openLogin() : openFix('OUT', row))}
+                  onAdd={idle ? openLogin : (!canAssignedManagerAct ? openAssign : () => openNew('OUT'))}
+                  onFix={(row) => (idle ? openLogin() : (!canAssignedManagerAct ? openAssign() : openFix('OUT', row)))}
                   compact={compact}
-                  idle={idle}
+                  idle={idle || Boolean(manager?.id && !assignedManagerLoggedIn)}
                 />
               </View>
               <IdleFade idle={idle}>
@@ -414,10 +471,15 @@ export function MGFloorTabletDashboard() {
           batchOptions={batchOptions}
           initial={entryForm.initial}
           metalOptions={metalOptionsFor(entryForm.direction)}
-          canSend={Boolean(token) && Boolean(dept)}
+          canSend={Boolean(token) && Boolean(dept) && canAssignedManagerAct}
           hint={sendHint}
-          senders={senders}
-          onSend={(batch, senderId) => sendBatch(entryForm.direction, batch, senderId)}
+          senders={managerSession ? [{ id: managerSession.user.id, name: managerSession.user.name }] : senders}
+          onSend={(batch, senderId) => {
+            if (manager?.id && managerSession) {
+              return sendBatch(entryForm.direction, batch, managerSession.user.id)
+            }
+            return sendBatch(entryForm.direction, batch, senderId)
+          }}
           onClose={() => setEntryForm(null)}
           metalInFor={entryForm.direction === 'OUT' ? metalInLines : undefined}
           resolveLines={(choice) => resolveLinesForChoice(choice, entryForm.direction)}
@@ -447,8 +509,14 @@ export function MGFloorTabletDashboard() {
       <Modal visible={confirmLogoutAll} transparent animationType="fade" onRequestClose={() => setConfirmLogoutAll(false)}>
         <View style={styles.confirmBackdrop}>
           <View style={styles.confirmSheet}>
-            <Text style={styles.confirmTitle}>Logout all {sessions.length} employees?</Text>
-            <Text style={styles.confirmBody}>Everyone logged in on this tablet will be logged out.</Text>
+            <Text style={styles.confirmTitle}>
+              {sessions.length > 1 ? `Logout all ${sessions.length} employees?` : 'Logout this employee?'}
+            </Text>
+            <Text style={styles.confirmBody}>
+              {sessions.length > 1
+                ? 'Everyone logged in on this tablet will be logged out.'
+                : `${sessions[0]?.user.name || 'This employee'} will be logged out only after you confirm.`}
+            </Text>
             <View style={styles.confirmRow}>
               <Pressable accessibilityRole="button" onPress={() => setConfirmLogoutAll(false)} style={[styles.confirmBtn, styles.confirmCancel]}>
                 <Text style={styles.confirmCancelText}>Cancel</Text>
@@ -461,7 +529,42 @@ export function MGFloorTabletDashboard() {
                 }}
                 style={[styles.confirmBtn, styles.confirmOk]}
               >
-                <Text style={styles.confirmOkText}>Logout all</Text>
+                <Text style={styles.confirmOkText}>{sessions.length > 1 ? 'Logout all' : 'Logout'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        visible={Boolean(confirmLogoutUser)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmLogoutUser(null)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmSheet}>
+            <Text style={styles.confirmTitle}>Logout {confirmLogoutUser?.name}?</Text>
+            <Text style={styles.confirmBody}>
+              They stay logged in until you confirm. Cancel keeps their QR / password session on this tablet.
+            </Text>
+            <View style={styles.confirmRow}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setConfirmLogoutUser(null)}
+                style={[styles.confirmBtn, styles.confirmCancel]}
+              >
+                <Text style={styles.confirmCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  const id = confirmLogoutUser?.id
+                  setConfirmLogoutUser(null)
+                  if (id) logoutUser(id).catch(() => {})
+                }}
+                style={[styles.confirmBtn, styles.confirmOk]}
+              >
+                <Text style={styles.confirmOkText}>Logout</Text>
               </Pressable>
             </View>
           </View>

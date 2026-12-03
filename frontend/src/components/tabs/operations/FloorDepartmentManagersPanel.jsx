@@ -109,11 +109,12 @@ export default function FloorDepartmentManagersPanel({ toast }) {
     )
 
     return staff.map((row) => {
+      // Prefer the attendance userId (tablet login account). API may enrich name/code only.
       const id = String(row.userId || '')
       const code = String(row.employeeCode || '').trim().toUpperCase()
       const api = byId.get(id) || (code ? byCode.get(code) : null)
       return {
-        id: api?.id || id,
+        id,
         name: api?.name || row.name || '—',
         employeeCode: api?.employeeCode || row.employeeCode || '',
       }

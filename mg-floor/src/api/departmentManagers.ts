@@ -1,6 +1,12 @@
 import { apiRequest } from '@/src/api/client'
 
-export type DepartmentManager = { id: string; name: string; assignedByName?: string; assignedAt?: string | null }
+export type DepartmentManager = {
+  id: string
+  name: string
+  employeeCode?: string
+  assignedByName?: string
+  assignedAt?: string | null
+}
 export type ManagerOption = {
   id: string
   name: string

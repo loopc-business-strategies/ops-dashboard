@@ -81,30 +81,16 @@ async function listLoggedInEmployeesByDepartment() {
   const users = await User.find({ _id: { $in: ids } }).select(FIELDS).lean()
   const byId = new Map(users.map((u) => [String(u._id), u]))
 
-  // Attendance may still point at a replaced shadow user — recover by employee code.
-  const missingCodes = [...new Set(
-    rows
-      .filter((r) => r.userId && !byId.get(String(r.userId)) && String(r.employeeCode || '').trim())
-      .map((r) => String(r.employeeCode).trim()),
-  )]
-  if (missingCodes.length) {
-    const byCode = await User.find({ employeeCode: { $in: missingCodes }, ...ACTIVE }).select(FIELDS).lean()
-    for (const u of byCode) {
-      const code = String(u.employeeCode || '').trim()
-      if (code) byId.set(`code:${code}`, u)
-    }
-  }
-
   const out = {}
   for (const row of rows) {
     const dept = normalizeFloorDepartment(row.floorDepartment)
     if (!dept) continue
 
-    let user = byId.get(String(row.userId))
-    if (!user) {
-      const code = String(row.employeeCode || '').trim()
-      if (code) user = byId.get(`code:${code}`)
-    }
+    // Always use the attendance userId — that is the account signed into the tablet.
+    // Never swap to another User matched only by employeeCode (breaks manager session match).
+    const id = String(row.userId || '')
+    if (!id) continue
+    const user = byId.get(id)
 
     if (user) {
       if (!isFloorEmployeeAssignable(user)) continue
@@ -115,13 +101,12 @@ async function listLoggedInEmployeesByDepartment() {
       if (name === 'nan' || name === 'admin' || name === 'mgfm') continue
     }
 
-    const id = String(user?._id || row.userId)
-    if (!id) continue
     if (!out[dept]) out[dept] = []
     if (out[dept].some((m) => m.id === id)) continue
-    // Also dedupe by employee code when the same person has multiple user ids.
     const code = String(user?.employeeCode || row.employeeCode || '').trim()
-    if (code && out[dept].some((m) => String(m.employeeCode || '').trim() === code)) continue
+    if (code && out[dept].some((m) => String(m.employeeCode || '').trim().toUpperCase() === code.toUpperCase())) {
+      continue
+    }
 
     out[dept].push({
       id,
@@ -173,6 +158,7 @@ async function getDepartmentManagers() {
     out[s.department] = {
       id: String(user._id),
       name: user.name,
+      employeeCode: user.employeeCode || '',
       assignedByName: s.managerAssignedByName || '',
       assignedAt: s.managerAssignedAt || null,
     }
