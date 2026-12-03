@@ -753,7 +753,7 @@ describe('alloy mix floor bridge', () => {
     expect(liveAmlGrams).toBeCloseTo(0.8, 5)
   })
 
-  test('reconcile reopens closed job when Vault still has open Melting return visit', async () => {
+  test('reconcile reopens archived __REV__ job when Vault still has open floor return', async () => {
     const { user, fineGold, silver, finished, service } = await seedMixFixture()
     const result = await service.postAlloyMix({
       user,
@@ -770,12 +770,12 @@ describe('alloy mix floor bridge', () => {
     const mixCode = result.mixJob.mixCode
     expect(mixCode).toBe('BMG-0008')
 
-    await allocateMixJob({ user, mixId: result.mixJob.id, toDepartment: 'melting' })
+    await allocateMixJob({ user, mixId: result.mixJob.id, toDepartment: 'rolling' })
     await receiveMixJob({
       user,
       mixId: result.mixJob.id,
       decision: 'APPROVED',
-      actorDepartment: 'melting',
+      actorDepartment: 'rolling',
     })
     await allocateMixJob({
       user,
@@ -790,12 +790,22 @@ describe('alloy mix floor bridge', () => {
       metalOut: null,
     }).lean()
     expect(openVault).toBeTruthy()
-    expect(String(openVault.transferFromDepartment || '').toLowerCase()).toBe('melting')
+    expect(String(openVault.transferFromDepartment || '').toLowerCase()).toBe('rolling')
 
-    // Simulate reverse/Update leaving Ops visit open while job is closed.
+    // Reverse/Update archives mixCode to BMG-0008__REV__… and soft-deletes the job,
+    // while softDeleteOps keeps the open Vault "from Rolling" visit.
+    const archived = `${mixCode}__REV__${Date.now()}`
     await AlloyMixJob.updateOne(
       { mixCode },
-      { $set: { status: 'closed', isDeleted: true, closedAt: new Date() } },
+      {
+        $set: {
+          mixCode: archived,
+          status: 'closed',
+          isDeleted: true,
+          closedAt: new Date(),
+          deletedAt: new Date(),
+        },
+      },
     )
     expect(
       await AlloyMixJob.countDocuments({
@@ -805,7 +815,7 @@ describe('alloy mix floor bridge', () => {
       }),
     ).toBe(0)
 
-    // listMixJobs auto-reconciles open Vault Melting/Rolling returns into Allocate.
+    // listMixJobs restores BMG-0008 from the __REV__ archive into Vault Allocate.
     const jobs = await listMixJobs({})
     const vaultJobs = jobs.filter((j) => j.currentDepartment === 'vault_room' && j.status === 'in_vault')
     expect(vaultJobs.some((j) => j.mixCode === mixCode)).toBe(true)

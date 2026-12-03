@@ -1740,22 +1740,74 @@ async function receiveMixJob({
   return { job, decision: decided, metalInEntry }
 }
 
+function escapeRegex(value = '') {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Live job, same-code closed job, or latest BMG-####__REV__ archive from reverse/Update. */
+async function findJobForVaultReconcile(code, session = null) {
+  const live = await withSession(
+    AlloyMixJob.findOne({
+      mixCode: code,
+      isDeleted: { $ne: true },
+      status: { $ne: 'closed' },
+    }),
+    session,
+  )
+  if (live) return live
+
+  const sameCode = await withSession(
+    AlloyMixJob.findOne({ mixCode: code }).sort({ updatedAt: -1 }),
+    session,
+  )
+  if (sameCode) return sameCode
+
+  const revRx = new RegExp(`^${escapeRegex(code)}__REV__`, 'i')
+  return withSession(
+    AlloyMixJob.findOne({ mixCode: revRx }).sort({ updatedAt: -1 }),
+    session,
+  )
+}
+
+/**
+ * Free unique mixCode so an archived __REV__ job can take BMG-#### again.
+ */
+async function clearMixCodeConflict(code, keepJobId, session = null) {
+  const conflict = await withSession(
+    AlloyMixJob.findOne({
+      mixCode: code,
+      _id: { $ne: keepJobId },
+    }),
+    session,
+  )
+  if (!conflict) return
+  if (!conflict.isDeleted && conflict.status !== 'closed') {
+    throw httpError(409, `Cannot reopen ${code}: another live mix job already uses this batch`)
+  }
+  conflict.mixCode = archiveMixCode(code)
+  if (conflict.stockCode && String(conflict.stockCode).toUpperCase() === code) {
+    conflict.stockCode = conflict.mixCode
+  }
+  await conflict.save(writeOpts(session))
+}
+
 /**
  * Ops can keep an open Vault "from Melting/Rolling/…" visit after reverse/Update
- * while the AlloyMixJob is closed — Allocate then shows 0 open. Heal custody so
- * those batches appear under Vault Room again.
+ * while the AlloyMixJob is closed/archived (__REV__) — Allocate then shows 0 open.
+ * Heal custody so those batches appear under Vault Room again.
  */
 async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
-  const floorFrom = PRODUCTION_DEPARTMENT_KEYS.filter((k) => k !== VAULT && k !== 'finished_goods')
+  const floorFrom = new Set(
+    PRODUCTION_DEPARTMENT_KEYS.filter((k) => k !== VAULT && k !== 'finished_goods'),
+  )
   const openVaults = await withSession(
     OperationsProductionEntry.find({
       source: 'gold_alloy',
       departmentKey: VAULT,
       metalIn: { $ne: null },
       $or: [{ metalOut: null }, { metalOut: { $exists: false } }],
-      transferFromDepartment: { $in: floorFrom },
     })
-      .select('alloyMixCode metalIn fineGold purity transferFromDepartment updatedAt')
+      .select('alloyMixCode batchNumber metalIn fineGold purity transferFromDepartment updatedAt')
       .sort({ updatedAt: -1 })
       .lean(),
     session,
@@ -1764,70 +1816,52 @@ async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
 
   const byCode = new Map()
   for (const visit of openVaults) {
-    const code = String(visit.alloyMixCode || '').trim().toUpperCase()
-    if (!code || byCode.has(code)) continue
+    const from = normalizeDept(visit.transferFromDepartment)
+      || String(visit.transferFromDepartment || '').trim().toLowerCase()
+    if (!floorFrom.has(from)) continue
+    const code = String(visit.alloyMixCode || visit.batchNumber || '').trim().toUpperCase()
+    if (!code || code.includes('__REV__') || byCode.has(code)) continue
     byCode.set(code, visit)
   }
 
   let healed = 0
   for (const [code, visit] of byCode) {
-    let job = await withSession(
-      AlloyMixJob.findOne({
-        mixCode: code,
-        isDeleted: { $ne: true },
-        status: { $ne: 'closed' },
-      }),
-      session,
-    )
+    let job = await findJobForVaultReconcile(code, session)
+    if (!job) continue
 
-    if (job) {
+    const liveAlready = !job.isDeleted && job.status !== 'closed'
+    if (liveAlready) {
       const alreadyVault = job.status === 'in_vault' && job.currentDepartment === VAULT
-      if (alreadyVault) continue
+      if (alreadyVault && String(job.mixCode || '').toUpperCase() === code) continue
       // Floor Metal OUT already closed that dept visit; open Vault return ⇒ custody is vault.
       if (job.status === 'in_department' && job.currentDepartment) {
         const floorOpen = await findOpenAlloyOpsVisit({
           session,
-          mixCode: code,
+          mixCode: String(job.mixCode || code).toUpperCase(),
           departmentKey: job.currentDepartment,
         })
         if (floorOpen) continue
       }
-      const fromDept = normalizeDept(visit.transferFromDepartment) || job.currentDepartment || ''
-      job.status = 'in_vault'
-      job.currentDepartment = VAULT
-      job.pendingFromDepartment = ''
-      const inn = toQty(visit.metalIn)
-      if (inn > QTY_EPS) job.targetGross = inn
-      if (visit.fineGold != null && Number.isFinite(Number(visit.fineGold))) {
-        job.fineGold = toQty(visit.fineGold)
-      }
-      job.history = Array.isArray(job.history) ? job.history : []
-      job.history.push({
-        at: new Date(),
-        action: 'return_vault',
-        fromDepartment: fromDept,
-        toDepartment: VAULT,
-        note: 'Reconcile open Vault Ops visit (Allocate custody)',
-        actorId: null,
-        actorName: 'system',
-      })
-      await job.save(writeOpts(session))
-      healed += 1
-      continue
     }
 
-    // Revive latest closed/deleted job for this BMG so Allocate can list it.
-    job = await withSession(
-      AlloyMixJob.findOne({ mixCode: code }).sort({ updatedAt: -1 }),
-      session,
-    )
-    if (!job) continue
+    const fromDept = normalizeDept(visit.transferFromDepartment) || job.currentDepartment || ''
+    if (String(job.mixCode || '').toUpperCase() !== code) {
+      await clearMixCodeConflict(code, job._id, session)
+      job.mixCode = code
+      if (job.stockCode && /__REV__/i.test(String(job.stockCode))) {
+        job.stockCode = code
+      }
+    }
+
     const inn = toQty(visit.metalIn)
     job.isDeleted = false
+    job.deletedAt = null
+    job.deletedBy = null
+    job.deleteReason = ''
     job.status = 'in_vault'
     job.currentDepartment = VAULT
     job.pendingFromDepartment = ''
-    job.closedAt = undefined
+    job.closedAt = null
     if (inn > QTY_EPS) job.targetGross = inn
     if (visit.fineGold != null && Number.isFinite(Number(visit.fineGold))) {
       job.fineGold = toQty(visit.fineGold)
@@ -1838,10 +1872,12 @@ async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
     job.history = Array.isArray(job.history) ? job.history : []
     job.history.push({
       at: new Date(),
-      action: 'return_vault',
-      fromDepartment: normalizeDept(visit.transferFromDepartment) || '',
+      action: 'repair',
+      fromDepartment: fromDept,
       toDepartment: VAULT,
-      note: 'Reopen mix for open Vault return visit (Allocate)',
+      note: liveAlready
+        ? 'Reconcile open Vault Ops visit (Allocate custody)'
+        : 'Reopen archived mix for open Vault return visit (Allocate)',
       actorId: null,
       actorName: 'system',
     })
