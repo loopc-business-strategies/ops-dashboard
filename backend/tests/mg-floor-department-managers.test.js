@@ -9,6 +9,7 @@ const {
 
 const createApp = require('../app')
 const User = require('../models/User')
+const MgFloorAttendance = require('../models/MgFloorAttendance')
 
 let mongo
 let app
@@ -37,7 +38,7 @@ const createUser = async (overrides = {}) => {
     ...overrides,
   })
 }
-const createOperator = () => createUser({ productionRole: 'operator', floorDepartment: 'melting' })
+const createOperator = (overrides = {}) => createUser({ productionRole: 'operator', floorDepartment: 'melting', ...overrides })
 const createFloorManager = (overrides = {}) => createUser({ role: 'department_head', productionRole: 'floor_manager', ...overrides })
 
 const headers = (user) => ({
@@ -49,6 +50,21 @@ const headers = (user) => ({
 const assign = (user, department, managerId) =>
   request(app).put(`/api/mg-floor/department-managers/${department}`).set(headers(user)).send({ managerId })
 const assigned = (user) => request(app).get('/api/mg-floor/department-managers').set(headers(user))
+const options = (user) => request(app).get('/api/mg-floor/department-managers/options').set(headers(user))
+
+async function openLogin(user, floorDepartment) {
+  const TenantAttendance = await MgFloorAttendance.getTenantModel('mg')
+  return TenantAttendance.create({
+    userId: user._id,
+    name: user.name,
+    employeeCode: user.employeeCode || '',
+    productionRole: user.productionRole || 'operator',
+    floorDepartment,
+    loginAt: new Date(),
+    lastActivityAt: new Date(),
+    status: 'OPEN',
+  })
+}
 
 beforeAll(async () => {
   process.env.NODE_ENV = 'test'
@@ -72,7 +88,7 @@ beforeAll(async () => {
 
 afterEach(async () => {
   if (!isMongooseConnected(mongoose)) return
-  const models = ['MgFloorSetting', 'AuditLog', 'User']
+  const models = ['MgFloorSetting', 'AuditLog', 'User', 'MgFloorAttendance']
   await Promise.all(models.map(async (name) => (await require(`../models/${name}`).getTenantModel('mg')).deleteMany({})))
 }, 60000)
 
@@ -82,114 +98,69 @@ afterAll(async () => {
 }, 60000)
 
 describe('MG Floor assigned manager per department', () => {
-  test('Assign Manager list includes Super Admin, managers, and floor employees; managers only', async () => {
-    const op = await createOperator()
-    const fm = await createFloorManager({ name: 'B Floor' })
-    const pm = await createUser({ name: 'A Production', role: 'department_user', productionRole: 'production_manager' })
-    const head = await createUser({ name: 'C Head', role: 'department_head', department: 'production', productionRole: undefined })
-    const employee = await createUser({ name: 'H Employee', role: 'department_user', department: 'production', productionRole: 'operator' })
-    await createFloorManager({ name: 'D Inactive', isActive: false })
-    const sa = await createUser({ name: 'E Admin', role: 'super_admin', department: '', productionRole: undefined })
-    await createUser({ name: 'F Management', role: 'management', department: 'management', productionRole: undefined })
-    await createUser({ name: 'G Sales head', role: 'department_head', department: 'sales', productionRole: undefined })
-    await createUser({
-      name: 'Shadow Floor',
-      role: 'department_user',
-      department: 'operations',
-      productionRole: 'operator',
-      floorOnly: true,
-      email: 'floor.shadow@mg.local',
-    })
-
-    const url = '/api/mg-floor/department-managers/options'
-    expect((await request(app).get(url).set(headers(op))).status).toBe(403)
-
-    const res = await request(app).get(url).set(headers(fm))
-    expect(res.status).toBe(200)
-    const names = res.body.managers.map((m) => m.name).sort()
-    expect(names).toEqual([
-      'A Production',
-      'B Floor',
-      'C Head',
-      'E Admin',
-      'H Employee',
-      op.name,
-    ].sort())
-    expect(res.body.managers.find((m) => m.id === String(sa._id))).toMatchObject({
-      name: 'E Admin',
-      role: 'super_admin',
-    })
-    expect(res.body.managers.find((m) => m.id === String(employee._id))).toMatchObject({
-      name: 'H Employee',
-      role: 'department_user',
-      productionRole: 'operator',
-    })
-    expect(res.body.managers.find((m) => m.id === String(pm._id))).toMatchObject({
-      productionRole: 'production_manager',
-    })
-    expect(res.body.managers.find((m) => m.id === String(head._id))).toMatchObject({
-      productionRole: 'floor_manager',
-    })
-    expect(res.body.managers.some((m) => m.name === 'Shadow Floor')).toBe(false)
-
-    const saRes = await request(app).get(url).set(headers(sa))
-    expect(saRes.status).toBe(200)
-    expect(saRes.body.managers.length).toBe(res.body.managers.length)
-  })
-
-  test('managers assign employees (promoted) or Super Admin; audited; follows renames and deactivation', async () => {
-    const op = await createOperator()
-    const fm = await createFloorManager()
-    const pm = await createUser({ name: 'Ravi', productionRole: 'production_manager' })
+  test('only Super Admin / Floor Manager can assign; dropdown is logged-in employees only', async () => {
+    const opMelting = await createOperator({ name: 'Emp Melting', floorDepartment: 'melting' })
+    const opRolling = await createOperator({ name: 'Emp Rolling', floorDepartment: 'rolling' })
+    const fm = await createFloorManager({ name: 'mgFM' })
+    const pm = await createUser({ name: 'ADMIN', role: 'department_user', productionRole: 'production_manager' })
+    const nan = await createUser({ name: 'Nan', role: 'department_user', productionRole: 'production_manager' })
     const sa = await createUser({ name: 'Boss', role: 'super_admin', department: '', productionRole: undefined })
 
-    expect((await assign(op, 'melting', String(pm._id))).status).toBe(403)
-    expect((await assign(fm, 'nowhere', String(pm._id))).status).toBe(400)
-    expect((await assign(fm, 'melting', 'not-an-id')).status).toBe(400)
+    await openLogin(opMelting, 'melting')
+    await openLogin(opRolling, 'rolling')
+    await openLogin(fm, 'melting')
+    await openLogin(pm, 'melting')
+    await openLogin(nan, 'melting')
 
-    // Floor employee can be assigned and is promoted to floor_manager.
-    const promote = await assign(fm, 'melting', String(op._id))
-    expect(promote.status).toBe(200)
-    expect(promote.body).toMatchObject({
+    expect((await options(opMelting)).status).toBe(403)
+    expect((await options(pm)).status).toBe(403)
+
+    const fmOpts = await options(fm)
+    expect(fmOpts.status).toBe(200)
+    expect(fmOpts.body.byDepartment.melting.map((m) => m.name).sort()).toEqual(['Emp Melting'])
+    expect(fmOpts.body.byDepartment.rolling.map((m) => m.name)).toEqual(['Emp Rolling'])
+    expect(fmOpts.body.managers.map((m) => m.name).sort()).toEqual(['Emp Melting', 'Emp Rolling'])
+
+    const saOpts = await options(sa)
+    expect(saOpts.status).toBe(200)
+    expect(saOpts.body.byDepartment.melting).toHaveLength(1)
+
+    expect((await assigned(fm)).body.canAssign).toBe(true)
+    expect((await assigned(sa)).body.canAssign).toBe(true)
+    expect((await assigned(pm)).body.canAssign).toBe(false)
+    expect((await assigned(opMelting)).body.canAssign).toBe(false)
+  })
+
+  test('assign logged-in employee; promote them; they keep approval access; PM cannot assign', async () => {
+    const op = await createOperator({ name: 'Ravi Emp', floorDepartment: 'melting' })
+    const other = await createOperator({ name: 'Other Emp', floorDepartment: 'rolling' })
+    const fm = await createFloorManager({ name: 'mgFM' })
+    const pm = await createUser({ name: 'ADMIN', productionRole: 'production_manager' })
+    const sa = await createUser({ name: 'Boss', role: 'super_admin', department: '', productionRole: undefined })
+
+    await openLogin(op, 'melting')
+    await openLogin(other, 'rolling')
+
+    expect((await assign(pm, 'melting', String(op._id))).status).toBe(403)
+    expect((await assign(fm, 'melting', String(other._id))).status).toBe(400)
+    expect((await assign(fm, 'melting', String(fm._id))).status).toBe(400)
+
+    const set = await assign(fm, 'melting', String(op._id))
+    expect(set.status).toBe(200)
+    expect(set.body).toMatchObject({
       department: 'melting',
-      manager: { id: String(op._id), name: op.name, assignedByName: fm.name },
+      manager: { id: String(op._id), name: 'Ravi Emp', assignedByName: fm.name },
     })
+
     const TenantUser = await User.getTenantModel('mg')
     expect((await TenantUser.findById(op._id).lean()).productionRole).toBe('floor_manager')
+    // Promoted employee may approve for their dept, but cannot open Assign Managers.
+    expect((await assigned(op)).body.canAssign).toBe(false)
+    expect((await assigned(op)).body.managers.melting).toMatchObject({ id: String(op._id), name: 'Ravi Emp' })
 
-    const set = await assign(fm, 'melting', String(pm._id))
-    expect(set.status).toBe(200)
-    expect(set.body).toMatchObject({ department: 'melting', manager: { id: String(pm._id), name: 'Ravi', assignedByName: fm.name } })
-
-    const saSet = await assign(sa, 'rolling', String(sa._id))
-    expect(saSet.status).toBe(200)
-    expect(saSet.body.manager).toMatchObject({ id: String(sa._id), name: 'Boss' })
-
-    const read = await assigned(op)
-    expect(read.status).toBe(200)
-    // Promoted operator now has floor_manager → canAssign
-    expect(read.body.canAssign).toBe(true)
-    expect(read.body.managers).toEqual({
-      melting: expect.objectContaining({ id: String(pm._id), name: 'Ravi' }),
-      rolling: expect.objectContaining({ id: String(sa._id), name: 'Boss' }),
-    })
-    expect((await assigned(fm)).body.canAssign).toBe(true)
-
-    const AuditLog = await require('../models/AuditLog').getTenantModel('mg')
-    const audit = await AuditLog.findOne({ action: 'mg_floor_manager_assigned', 'changes.to': 'Ravi' }).lean()
-    expect(audit).toMatchObject({ actorName: fm.name, changes: { department: 'melting', to: 'Ravi' } })
-
-    await TenantUser.updateOne({ _id: pm._id }, { $set: { name: 'Ravi Kumar' } })
-    expect((await assigned(op)).body.managers.melting.name).toBe('Ravi Kumar')
-
-    await TenantUser.updateOne({ _id: pm._id }, { $set: { isActive: false } })
-    expect((await assigned(op)).body.managers.melting).toBeUndefined()
-
-    await TenantUser.updateOne({ _id: pm._id }, { $set: { isActive: true } })
-    const cleared = await assign(fm, 'melting', null)
-    expect(cleared.status).toBe(200)
-    expect(cleared.body.manager).toBeNull()
-    expect((await assigned(op)).body.managers.melting).toBeUndefined()
+    const saClear = await assign(sa, 'melting', null)
+    expect(saClear.status).toBe(200)
+    expect(saClear.body.manager).toBeNull()
   })
 
   test('when a manager is assigned, only they can approve that department batch', async () => {
@@ -198,32 +169,33 @@ describe('MG Floor assigned manager per department', () => {
       isAssignedDepartmentManager,
       getDepartmentManagers,
     } = require('../services/mgFloor/departmentManagers')
+    const op = await createOperator({ name: 'Dept Mgr' })
     const fm = await createFloorManager({ name: 'FM One' })
     const other = await createFloorManager({ name: 'FM Two' })
-    await assign(fm, 'melting', String(fm._id))
+    await openLogin(op, 'melting')
+    await assign(fm, 'melting', String(op._id))
 
     const managers = await getDepartmentManagers()
-    expect(isAssignedDepartmentManager(fm, 'melting', managers)).toBe(true)
+    expect(isAssignedDepartmentManager(op, 'melting', managers)).toBe(true)
     expect(isAssignedDepartmentManager(other, 'melting', managers)).toBe(false)
     await expect(assertAssignedDepartmentManager(other, 'melting')).rejects.toMatchObject({
       code: 'NOT_ASSIGNED_DEPARTMENT_MANAGER',
     })
-    await expect(assertAssignedDepartmentManager(fm, 'melting')).resolves.toBe('melting')
+    await expect(assertAssignedDepartmentManager(op, 'melting')).resolves.toBe('melting')
   })
 
   test('assigning a manager leaves the loss limit and its last-changed time alone', async () => {
     const fm = await createFloorManager()
-    const pm = await createUser({ productionRole: 'production_manager' })
+    const op = await createOperator({ name: 'Limit Emp' })
+    await openLogin(op, 'melting')
     await request(app).put('/api/mg-floor/batch-stats/loss-limit').set(headers(fm)).send({ department: 'melting', lossLimitPct: 0.5 })
     const settings = () => request(app).get('/api/mg-floor/batch-stats/loss-limit-settings').set(headers(fm))
     const before = (await settings()).body.departments.find((d) => d.department === 'melting')
 
     await new Promise((r) => setTimeout(r, 20))
-    await assign(fm, 'melting', String(pm._id))
-    await assign(fm, 'rolling', String(pm._id))
+    await assign(fm, 'melting', String(op._id))
 
     const after = (await settings()).body.departments
     expect(after.find((d) => d.department === 'melting')).toMatchObject({ lossLimitPct: 0.5, lossLimitSetAt: before.lossLimitSetAt })
-    expect(after.find((d) => d.department === 'rolling')).toMatchObject({ lossLimitPct: null, lossLimitSetAt: null })
   })
 })

@@ -4,12 +4,12 @@ const { ProductionError } = require('../productionControl/errors')
 const { writeProductionAudit } = require('../productionControl/audit')
 const { resolveProductionRole } = require('../productionControl/permissions')
 const { normalizeFloorDepartment } = require('../../constants/mgFloorBatchEntry')
+const { listAttendance } = require('./attendance')
 
 const MANAGER_ROLES = ['floor_manager', 'production_manager']
-const EMPLOYEE_DEPTS = new Set(['production', 'operations'])
 
 const ACTIVE = { isActive: { $ne: false }, isDeleted: { $ne: true } }
-const FIELDS = 'name role department productionRole isActive isDeleted floorOnly email'
+const FIELDS = 'name role department productionRole isActive isDeleted floorOnly email employeeCode'
 
 function isSuperAdmin(user) {
   return String(user?.role || '').toLowerCase() === 'super_admin'
@@ -21,7 +21,20 @@ function isShadowFloorUser(user) {
 }
 
 /**
- * Already has Floor / Production Manager authority (used after assignment + approvals).
+ * Dedicated Floor Manager (mgFM) or Super Admin — only they may use Assign Managers.
+ * Production Managers (ADMIN / Nan) and operators promoted for a department cannot.
+ */
+function canAssignManagers(user) {
+  if (!user || user.isActive === false || user.isDeleted) return false
+  if (isSuperAdmin(user)) return true
+  if (isShadowFloorUser(user)) return false
+  if (resolveProductionRole(user) !== 'floor_manager') return false
+  // Promoted department managers stay department_user + floor_manager — they approve, they do not assign.
+  return String(user.role || '').toLowerCase() !== 'department_user'
+}
+
+/**
+ * Already has Floor / Production Manager authority (approvals when no assignment, etc.).
  */
 function isFloorManager(user) {
   if (!user || user.isActive === false || user.isDeleted) return false
@@ -32,61 +45,86 @@ function isFloorManager(user) {
 }
 
 /**
- * Who may appear in Assign Managers dropdown:
- * - Super Admin
- * - Floor / Production Managers (+ production department heads)
- * - Active production/operations employees (promoted to floor_manager on assign)
+ * Floor employees who may be *selected* as a department manager:
+ * logged-in operators (and previously promoted department_user managers).
+ * Never Super Admin, Production Manager (ADMIN/Nan), or dedicated Floor Manager (mgFM).
  */
-function isAssignableManagerCandidate(user) {
+function isFloorEmployeeAssignable(user) {
   if (!user || user.isActive === false || user.isDeleted) return false
-  if (isShadowFloorUser(user)) return false
-  if (isSuperAdmin(user)) return true
-  if (isFloorManager(user)) return true
-  const role = String(user.role || '').toLowerCase()
-  const dept = String(user.department || '').toLowerCase()
-  if (role === 'department_user' && EMPLOYEE_DEPTS.has(dept)) return true
-  return false
-}
-
-async function listFloorManagers() {
-  const users = await User.find({
-    ...ACTIVE,
-    floorOnly: { $ne: true },
-    $or: [
-      { productionRole: { $in: MANAGER_ROLES } },
-      { role: 'super_admin' },
-      { productionRole: null, role: 'department_head', department: 'production' },
-      { role: 'department_user', department: { $in: [...EMPLOYEE_DEPTS] } },
-    ],
-  })
-    .select(FIELDS)
-    .sort({ name: 1 })
-    .lean()
-
-  return users
-    .filter(isAssignableManagerCandidate)
-    .map((u) => ({
-      id: String(u._id),
-      name: u.name,
-      productionRole: resolveProductionRole(u) || null,
-      role: u.role,
-    }))
+  if (isSuperAdmin(user)) return false
+  const resolved = resolveProductionRole(user)
+  if (resolved === 'production_manager') return false
+  // Dedicated mgFM (department_head + floor_manager) stays out of the employee dropdown.
+  if (resolved === 'floor_manager' && String(user.role || '').toLowerCase() !== 'department_user') {
+    return false
+  }
+  return true
 }
 
 /**
- * Assigned manager per department, e.g. { melting: { id, name, assignedByName, assignedAt } }.
- * Uses the manager's current name and leaves out anyone no longer assignable.
+ * Open tablet logins grouped by floor department (employees only).
+ * @returns {Promise<Record<string, Array<{ id: string, name: string, employeeCode: string, productionRole: string|null }>>>}
+ */
+async function listLoggedInEmployeesByDepartment() {
+  const rows = await listAttendance({ status: 'OPEN', limit: 500 })
+  if (!rows.length) return {}
+
+  const ids = [...new Set(rows.map((r) => String(r.userId)).filter(Boolean))]
+  const users = await User.find({ _id: { $in: ids }, ...ACTIVE }).select(FIELDS).lean()
+  const byId = new Map(users.map((u) => [String(u._id), u]))
+
+  const out = {}
+  for (const row of rows) {
+    const dept = normalizeFloorDepartment(row.floorDepartment)
+    if (!dept) continue
+    const user = byId.get(String(row.userId))
+    if (!user || !isFloorEmployeeAssignable(user)) continue
+    if (!out[dept]) out[dept] = []
+    const id = String(user._id)
+    if (out[dept].some((m) => m.id === id)) continue
+    out[dept].push({
+      id,
+      name: user.name || row.name || '—',
+      employeeCode: user.employeeCode || row.employeeCode || '',
+      productionRole: resolveProductionRole(user) || null,
+      role: user.role,
+    })
+  }
+  for (const dept of Object.keys(out)) {
+    out[dept].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  }
+  return out
+}
+
+/** Flat unique list (legacy / tablet); prefer byDepartment for Assign Managers. */
+async function listFloorManagers() {
+  const byDepartment = await listLoggedInEmployeesByDepartment()
+  const seen = new Set()
+  const managers = []
+  for (const list of Object.values(byDepartment)) {
+    for (const m of list) {
+      if (seen.has(m.id)) continue
+      seen.add(m.id)
+      managers.push(m)
+    }
+  }
+  managers.sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  return managers
+}
+
+async function listAssignableOptions() {
+  const byDepartment = await listLoggedInEmployeesByDepartment()
+  return { byDepartment, managers: await listFloorManagers() }
+}
+
+/**
+ * Assigned manager per department. Keeps whoever was assigned while they stay active.
  */
 async function getDepartmentManagers() {
   const settings = await MgFloorSetting.find({ managerId: { $ne: null } }).lean()
   if (!settings.length) return {}
-  const users = await User.find({ _id: { $in: settings.map((s) => s.managerId) } }).select(FIELDS).lean()
-  // Keep assigned people who are still active managers (incl. promoted employees / super admin).
-  const current = new Map(
-    users
-      .filter((u) => isFloorManager(u) || isAssignableManagerCandidate(u))
-      .map((u) => [String(u._id), u]),
-  )
+  const users = await User.find({ _id: { $in: settings.map((s) => s.managerId) }, ...ACTIVE }).select(FIELDS).lean()
+  const current = new Map(users.map((u) => [String(u._id), u]))
   const out = {}
   for (const s of settings) {
     const user = current.get(String(s.managerId))
@@ -102,25 +140,40 @@ async function getDepartmentManagers() {
 }
 
 /**
- * Floor / Production Managers / Super Admin put someone in charge of a department.
- * Employees selected here are promoted to productionRole=floor_manager so they can approve.
+ * Super Admin / Floor Manager (mgFM) assign a logged-in floor employee for a department.
+ * That employee is promoted to productionRole=floor_manager so they can approve Metal In/Out
+ * and accept incoming on the MG Floor tablet for that department.
  */
 async function setDepartmentManager(req, { department: rawDepartment, managerId }) {
+  if (!canAssignManagers(req.user)) {
+    throw new ProductionError('Only Super Admin or Floor Manager can assign department managers', 403)
+  }
+
   const department = normalizeFloorDepartment(rawDepartment)
   if (!department) {
     const err = new ProductionError('A valid floor department is required', 400)
     err.code = 'INVALID_DEPARTMENT'
     throw err
   }
+
   let manager = null
   if (managerId) {
-    let user = await User.findById(managerId).select(FIELDS)
-    if (!user || !isAssignableManagerCandidate(user)) {
-      throw new ProductionError('Pick an active Super Admin, Floor Manager, or floor employee', 400)
+    const byDept = await listLoggedInEmployeesByDepartment()
+    const allowed = byDept[department] || []
+    if (!allowed.some((m) => m.id === String(managerId))) {
+      throw new ProductionError(
+        'Pick an employee who is currently logged in on this department',
+        400,
+      )
     }
-    // Promote floor employees so assigned-manager approvals keep working.
-    const resolved = resolveProductionRole(user)
-    if (!isSuperAdmin(user) && !MANAGER_ROLES.includes(resolved)) {
+
+    let user = await User.findById(managerId).select(FIELDS)
+    if (!user || !isFloorEmployeeAssignable(user)) {
+      throw new ProductionError('Pick an active floor employee logged in on this department', 400)
+    }
+
+    // Promote so tablet / web approval permissions work for Metal In/Out.
+    if (!MANAGER_ROLES.includes(resolveProductionRole(user))) {
       user.productionRole = 'floor_manager'
       await user.save({ validateBeforeSave: false })
     }
@@ -168,6 +221,12 @@ function isAssignedDepartmentManager(user, department, managers = null, { requir
   return String(user._id || user.id) === String(assigned.id)
 }
 
+function isAssignedManagerOf(user, department, managers) {
+  const dept = normalizeFloorDepartment(department)
+  const assigned = managers?.[dept]
+  return Boolean(assigned?.id && String(user?._id || user?.id) === String(assigned.id))
+}
+
 /**
  * Incoming receive + FM batch approve/undo for a department.
  * When a manager is assigned, only they may act (Super Admin excepted).
@@ -206,11 +265,15 @@ async function assertAssignedDepartmentManager(user, department, { requireAssign
 }
 
 module.exports = {
+  canAssignManagers,
   getDepartmentManagers,
   isFloorManager,
-  isAssignableManagerCandidate,
+  isFloorEmployeeAssignable,
   isAssignedDepartmentManager,
+  isAssignedManagerOf,
   assertAssignedDepartmentManager,
   listFloorManagers,
+  listAssignableOptions,
+  listLoggedInEmployeesByDepartment,
   setDepartmentManager,
 }

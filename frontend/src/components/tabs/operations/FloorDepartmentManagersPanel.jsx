@@ -28,14 +28,22 @@ function fmtTime(value) {
   return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
-function optionLabel(m) {
-  const role = String(m.productionRole || m.role || '').replace(/_/g, ' ')
-  return role ? `${m.name} (${role})` : m.name
+/** Fallback filter when options API is empty — exclude dedicated managers / PM from the dropdown. */
+function isEmployeeLogin(row) {
+  const role = String(row.productionRole || '').toLowerCase()
+  if (role === 'production_manager') return false
+  if (role === 'floor_manager' && String(row.role || '').toLowerCase() !== 'department_user') return false
+  return Boolean(row.userId)
+}
+
+function optionLabel(row) {
+  const code = row.employeeCode ? ` (${row.employeeCode})` : ''
+  return `${row.name || '—'}${code}`
 }
 
 export default function FloorDepartmentManagersPanel({ toast }) {
   const [assigned, setAssigned] = useState({})
-  const [options, setOptions] = useState([])
+  const [optionsByDept, setOptionsByDept] = useState({})
   const [canAssign, setCanAssign] = useState(false)
   const [openLogins, setOpenLogins] = useState([])
   const [loading, setLoading] = useState(true)
@@ -50,15 +58,14 @@ export default function FloorDepartmentManagersPanel({ toast }) {
       const [mgrRes, optRes, attRes] = await Promise.all([
         mgFloorBatchEntriesApi.departmentManagers(),
         mgFloorBatchEntriesApi.departmentManagerOptions().catch((err) => {
-          // 403 = viewer without assign rights; leave options empty and rely on canAssign.
-          if (err?.response?.status === 403) return { managers: [] }
+          if (err?.response?.status === 403) return { byDepartment: {} }
           throw err
         }),
         mgFloorAttendanceApi.list({ status: 'OPEN', limit: 200 }),
       ])
       setAssigned(mgrRes?.managers || {})
       setCanAssign(Boolean(mgrRes?.canAssign))
-      setOptions(Array.isArray(optRes?.managers) ? optRes.managers : [])
+      setOptionsByDept(optRes?.byDepartment && typeof optRes.byDepartment === 'object' ? optRes.byDepartment : {})
       setOpenLogins(Array.isArray(attRes?.rows) ? attRes.rows : Array.isArray(attRes?.attendance) ? attRes.attendance : [])
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Failed to load department managers.')
@@ -81,12 +88,29 @@ export default function FloorDepartmentManagersPanel({ toast }) {
     return acc
   }, {})
 
+  const optionsForDept = (deptKey) => {
+    const fromApi = Array.isArray(optionsByDept[deptKey]) ? optionsByDept[deptKey] : []
+    if (fromApi.length) return fromApi
+    // Fallback: logged-in employees for this department (exclude FM/PM).
+    const seen = new Set()
+    return (loginsByDept[deptKey] || []).filter(isEmployeeLogin).filter((row) => {
+      const id = String(row.userId)
+      if (seen.has(id)) return false
+      seen.add(id)
+      return true
+    }).map((row) => ({
+      id: String(row.userId),
+      name: row.name,
+      employeeCode: row.employeeCode || '',
+    }))
+  }
+
   const handleAssign = async (deptKey, managerId) => {
     if (!canAssign) return
     setSavingDept(deptKey)
     try {
       await mgFloorBatchEntriesApi.setDepartmentManager(deptKey, managerId || null)
-      const chosen = options.find((o) => String(o.id) === String(managerId))
+      const chosen = optionsForDept(deptKey).find((o) => String(o.id) === String(managerId))
       setAssigned((prev) => {
         const next = { ...prev }
         if (chosen) next[deptKey] = { id: chosen.id, name: chosen.name }
@@ -97,6 +121,7 @@ export default function FloorDepartmentManagersPanel({ toast }) {
         const label = FLOOR_DEPARTMENTS.find((d) => d.key === deptKey)?.label || deptKey
         toast(chosen ? `Assigned ${chosen.name} to ${label}` : `Cleared manager for ${label}`)
       }
+      await load()
     } catch (err) {
       if (toast) toast(err?.response?.data?.message || 'Could not assign manager', 'error')
     } finally {
@@ -143,19 +168,13 @@ export default function FloorDepartmentManagersPanel({ toast }) {
 
         {!loading && !error && !canAssign ? (
           <div style={{ padding: '10px 18px', color: C.t3, fontSize: 13 }}>
-            Only Super Admin and Floor Manager can assign department managers.
+            Only Super Admin and Floor Manager (mgFM) can assign department managers.
           </div>
         ) : null}
 
-        {!loading && !error && canAssign && options.length === 0 ? (
-          <div style={{ padding: '10px 18px', color: C.t3, fontSize: 13 }}>
-            No assignable people found. Add production/operations employees or Floor Managers in Admin Users.
-          </div>
-        ) : null}
-
-        {!loading && !error && canAssign && options.length > 0 ? (
+        {!loading && !error && canAssign ? (
           <div style={{ padding: '8px 18px', color: C.t4, fontSize: 12 }}>
-            Pick any Super Admin, Floor Manager, or floor employee. Employees are promoted to Floor Manager when assigned.
+            Each dropdown lists only employees logged in on that department. Assigned employees can approve Metal In/Out and accept incoming on the MG Floor tablet.
           </div>
         ) : null}
 
@@ -178,6 +197,7 @@ export default function FloorDepartmentManagersPanel({ toast }) {
               ) : (
                 rows.map((dept) => {
                   const staff = loginsByDept[dept.key] || []
+                  const options = optionsForDept(dept.key)
                   const currentMgr = assigned[dept.key] || null
                   const busy = savingDept === dept.key
                   const locked = !canAssign || busy
@@ -229,7 +249,7 @@ export default function FloorDepartmentManagersPanel({ toast }) {
                         <select
                           aria-label={`Assigned manager for ${dept.label}`}
                           value={currentMgr?.id || ''}
-                          disabled={locked}
+                          disabled={locked || (options.length === 0 && !currentMgr?.id)}
                           onChange={(e) => handleAssign(dept.key, e.target.value)}
                           style={{
                             width: '100%',
@@ -250,9 +270,14 @@ export default function FloorDepartmentManagersPanel({ toast }) {
                             </option>
                           ))}
                           {currentMgr?.id && !options.some((o) => String(o.id) === String(currentMgr.id)) ? (
-                            <option value={currentMgr.id}>{currentMgr.name}</option>
+                            <option value={currentMgr.id}>{currentMgr.name} (assigned)</option>
                           ) : null}
                         </select>
+                        {canAssign && options.length === 0 && !currentMgr?.id ? (
+                          <div style={{ marginTop: 4, fontSize: 11, color: C.t4 }}>
+                            No employees logged in here yet
+                          </div>
+                        ) : null}
                       </td>
                     </tr>
                   )

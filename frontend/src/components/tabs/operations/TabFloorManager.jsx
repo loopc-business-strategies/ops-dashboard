@@ -105,6 +105,7 @@ export default function TabFloorManager({ showToast, onChanged }) {
   const [reason, setReason] = useState('')
   const [rejectError, setRejectError] = useState('')
   const [limits, setLimits] = useState({})
+  const [canAssignManagers, setCanAssignManagers] = useState(false)
   const requestRef = useRef(0)
 
   useEffect(() => {
@@ -112,8 +113,15 @@ export default function TabFloorManager({ showToast, onChanged }) {
     mgFloorBatchEntriesApi.lossLimits()
       .then((res) => { if (alive) setLimits(res?.limits || {}) })
       .catch(() => { /* loss is still shown, just without the limit */ })
+    mgFloorBatchEntriesApi.departmentManagers()
+      .then((res) => { if (alive) setCanAssignManagers(Boolean(res?.canAssign)) })
+      .catch(() => { if (alive) setCanAssignManagers(false) })
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    if (!canAssignManagers && fmView === 'managers') setFmView('approvals')
+  }, [canAssignManagers, fmView])
 
   const load = useCallback(async () => {
     const request = ++requestRef.current
@@ -219,7 +227,7 @@ export default function TabFloorManager({ showToast, onChanged }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
         {[
           { id: 'approvals', label: `Batch Approval (${counts.PENDING || 0})` },
-          { id: 'managers', label: 'Assign Managers' },
+          ...(canAssignManagers ? [{ id: 'managers', label: 'Assign Managers' }] : []),
         ].map((tab) => {
           const active = fmView === tab.id
           return (

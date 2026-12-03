@@ -663,11 +663,22 @@ router.put('/batch-stats/loss-limit', ...mgProtect, requireProductionPermission(
 })
 
 // ── Assigned manager per department (tablet Assign Manager, Call F.M, dashboard cards) ──
+// Assign Managers: Super Admin + Floor Manager (mgFM) only — not Production Manager.
+const requireCanAssignManagers = (req, res, next) => {
+  if (!departmentManagers.canAssignManagers(req.user)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Only Super Admin or Floor Manager can assign department managers',
+    })
+  }
+  return next()
+}
+
 router.get('/department-managers', ...mgProtect, requireProductionPermission('view'), async (req, res) => {
   try {
     res.json({
       success: true,
-      canAssign: hasProductionPermission(req.user, 'approvePass'),
+      canAssign: departmentManagers.canAssignManagers(req.user),
       managers: await departmentManagers.getDepartmentManagers(),
     })
   } catch (err) {
@@ -675,15 +686,16 @@ router.get('/department-managers', ...mgProtect, requireProductionPermission('vi
   }
 })
 
-router.get('/department-managers/options', ...mgProtect, requireProductionPermission('approvePass'), async (req, res) => {
+router.get('/department-managers/options', ...mgProtect, requireCanAssignManagers, async (req, res) => {
   try {
-    res.json({ success: true, managers: await departmentManagers.listFloorManagers() })
+    const options = await departmentManagers.listAssignableOptions()
+    res.json({ success: true, ...options })
   } catch (err) {
     handleError(res, err)
   }
 })
 
-router.put('/department-managers/:department', ...mgProtect, requireProductionPermission('approvePass'), validateParams(Joi.object({
+router.put('/department-managers/:department', ...mgProtect, requireCanAssignManagers, validateParams(Joi.object({
   department: Joi.string().trim().max(80).required(),
 })), validateBody(Joi.object({
   managerId: Joi.string().hex().length(24).allow(null).required(),

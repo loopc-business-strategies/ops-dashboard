@@ -8,6 +8,7 @@ const {
   assertAssignedDepartmentManager,
   getDepartmentManagers,
   isAssignedDepartmentManager,
+  isAssignedManagerOf,
 } = require('./departmentManagers')
 const {
   BATCH_ENTRY_DIRECTIONS,
@@ -278,23 +279,28 @@ async function listBatchEntries(query = {}) {
 async function annotateCanDecide(user, entries) {
   const managers = await getDepartmentManagers()
   const roleOk = canDecide(user)
+  const sa = isSuperAdmin(user)
   for (const entry of entries) {
+    const assignedHere = isAssignedManagerOf(user, entry.department, managers)
     entry.canDecide =
-      roleOk && isAssignedDepartmentManager(user, entry.department, managers, { requireAssignment: false })
+      (sa || assignedHere || roleOk)
+      && isAssignedDepartmentManager(user, entry.department, managers, { requireAssignment: false })
   }
   return entries
 }
 
 async function decideBatchEntry(req, id, decision, reason = '') {
   const user = req.user
-  if (!canDecide(user)) {
-    throw new ProductionError('Only a Floor Manager or Production Manager can approve or reject', 403)
-  }
   if (!mongoose.Types.ObjectId.isValid(String(id))) {
     throw new ProductionError('Entry not found', 404)
   }
   const current = await FloorBatchEntry.findById(id).lean()
   if (!current) throw new ProductionError('Entry not found', 404)
+  const managers = await getDepartmentManagers()
+  const assignedHere = isAssignedManagerOf(user, current.department, managers)
+  if (!isSuperAdmin(user) && !assignedHere && !canDecide(user)) {
+    throw new ProductionError('Only the assigned department manager (or Floor Manager) can approve or reject', 403)
+  }
   await assertAssignedDepartmentManager(user, current.department)
   if (blocksSelfDecision(user, current.employeeId)) {
     throw new ProductionError('You cannot approve or reject a batch you sent yourself', 403)
@@ -591,14 +597,16 @@ async function returnAlloyMixToVaultAfterMetalOut({
  */
 async function undoApproval(req, id, reason = '') {
   const user = req.user
-  if (!canDecide(user)) {
-    throw new ProductionError('Only a Floor Manager or Production Manager can undo an approval', 403)
-  }
   if (!mongoose.Types.ObjectId.isValid(String(id))) {
     throw new ProductionError('Entry not found', 404)
   }
   const current = await FloorBatchEntry.findById(id).lean()
   if (!current) throw new ProductionError('Entry not found', 404)
+  const managers = await getDepartmentManagers()
+  const assignedHere = isAssignedManagerOf(user, current.department, managers)
+  if (!isSuperAdmin(user) && !assignedHere && !canDecide(user)) {
+    throw new ProductionError('Only the assigned department manager (or Floor Manager) can undo an approval', 403)
+  }
   await assertAssignedDepartmentManager(user, current.department)
   if (blocksSelfDecision(user, current.employeeId)) {
     throw new ProductionError('You cannot undo a batch you sent yourself', 403)

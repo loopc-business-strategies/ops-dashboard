@@ -10,15 +10,10 @@ type Props = {
   onClose: () => void
   department: string
   current: AssignedManager | null
-  /** Only Floor / Production Managers may change it. */
+  /** Only Super Admin / Floor Manager (mgFM) may change it. */
   canAssign: boolean
   /** Resolves to an error message, or null once saved. */
   onAssign: (managerId: string | null) => Promise<string | null>
-}
-
-const ROLE_LABEL: Record<ManagerOption['productionRole'], string> = {
-  floor_manager: 'Floor Manager',
-  production_manager: 'Production Manager',
 }
 
 export function AssignManagerModal({ visible, onClose, department, current, canAssign, onAssign }: Props) {
@@ -33,16 +28,20 @@ export function AssignManagerModal({ visible, onClose, department, current, canA
     let cancelled = false
     setOptions(null)
     fetchManagerOptions()
-      .then((res) => !cancelled && setOptions(res.managers))
+      .then((res) => {
+        if (cancelled) return
+        const fromDept = department && res.byDepartment?.[department]
+        setOptions(Array.isArray(fromDept) ? fromDept : res.managers || [])
+      })
       .catch((err) => {
         if (cancelled) return
         setOptions([])
-        setError(toApiError(err).message || 'Could not load managers')
+        setError(toApiError(err).message || 'Could not load employees')
       })
     return () => {
       cancelled = true
     }
-  }, [visible, canAssign])
+  }, [visible, canAssign, department])
 
   const save = async (managerId: string | null) => {
     if (busy) return
@@ -57,6 +56,9 @@ export function AssignManagerModal({ visible, onClose, department, current, canA
     }
   }
 
+  const optionLabel = (m: ManagerOption) =>
+    m.employeeCode ? `${m.name} (${m.employeeCode})` : m.name
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -68,15 +70,17 @@ export function AssignManagerModal({ visible, onClose, department, current, canA
 
           {canAssign ? (
             <>
-              <Text style={styles.label}>Pick the manager in charge — every tablet in this department shows it.</Text>
+              <Text style={styles.label}>
+                Pick a logged-in employee for this department. They can approve Metal In/Out and accept incoming.
+              </Text>
               {options == null ? (
                 <View style={styles.loading}>
                   <ActivityIndicator color={td.orange} />
-                  <Text style={styles.muted}>Loading managers…</Text>
+                  <Text style={styles.muted}>Loading employees…</Text>
                 </View>
               ) : options.length === 0 && !error ? (
                 <Text style={styles.muted}>
-                  No Floor or Production Manager accounts yet. Ask an admin to give someone that role.
+                  No employees are logged in on this department yet.
                 </Text>
               ) : (
                 <ScrollView style={styles.list}>
@@ -91,8 +95,8 @@ export function AssignManagerModal({ visible, onClose, department, current, canA
                         style={[styles.option, active && styles.optionActive]}
                         onPress={() => (active ? onClose() : save(m.id))}
                       >
-                        <Text style={styles.optionText}>{m.name}</Text>
-                        <Text style={styles.optionRole}>{active ? '✓ Assigned' : ROLE_LABEL[m.productionRole] || ''}</Text>
+                        <Text style={styles.optionText}>{optionLabel(m)}</Text>
+                        <Text style={styles.optionRole}>{active ? '✓ Assigned' : 'Employee'}</Text>
                       </Pressable>
                     )
                   })}
@@ -111,7 +115,7 @@ export function AssignManagerModal({ visible, onClose, department, current, canA
             </>
           ) : (
             <Text style={styles.notice}>
-              Only a Floor or Production Manager can change this. Ask one to log in on this tablet.
+              Only Super Admin or Floor Manager (mgFM) can change this.
             </Text>
           )}
 
