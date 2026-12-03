@@ -414,8 +414,20 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         needLateAttendance ? fetchOpenFloorAttendance(ac.signal) : null,
       ])
       if (ac.signal.aborted) return
-      // Clear sticky first-wave error once stock / attendance / managers arrive.
-      if (stockOverview || floorAttendanceLateRes || departmentManagersRes || payloadRef.current?.opsEntries?.length) {
+      // Clear sticky first-wave error once any usable MG/secondary signal arrives
+      // (stock, managers, averages, limits, attendance, or workbook already in payload).
+      const payload = payloadRef.current || {}
+      if (
+        stockOverview
+        || floorAttendanceLateRes
+        || departmentManagersRes
+        || timeAveragesRes
+        || lossLimitsRes
+        || payload.floorAttendanceOpen != null
+        || payload.opsEntries != null
+        || payload.opsEntriesAll != null
+        || (Array.isArray(payload.opsEntries) && payload.opsEntries.length)
+      ) {
         setError(null)
       }
       publish({
