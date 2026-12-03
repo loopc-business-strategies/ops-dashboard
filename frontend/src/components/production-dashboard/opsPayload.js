@@ -26,3 +26,25 @@ export function hasFloorLoadSignal({
   if (isMg && floorAttendanceRes != null) return true
   return false
 }
+
+/** Settle a PD floor fetch: log real failures, never throw, return null on error/abort. */
+export async function settleApi(label, promise) {
+  try {
+    return await promise
+  } catch (err) {
+    if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED' || err?.name === 'AbortError') {
+      return null
+    }
+    const status = err?.response?.status
+    const message = err?.response?.data?.message || err?.message || 'request failed'
+    const url = err?.config?.url || err?.response?.config?.url || undefined
+    console.warn('[pd-floor]', { label, status, message, code: err?.code, url })
+    return null
+  }
+}
+
+export function floorLoadErrorMessage(failedLabels = []) {
+  const labels = (failedLabels || []).filter(Boolean)
+  if (!labels.length) return 'Unable to load production floor data'
+  return `Unable to load production floor data (${labels.join(', ')})`
+}

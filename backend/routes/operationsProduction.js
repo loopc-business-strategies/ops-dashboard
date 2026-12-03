@@ -198,6 +198,11 @@ router.get(
 
       res.json({ success: true, entries, items: entries, total, hasMore, limit, skip })
     } catch (err) {
+      console.error('[operations-entries]', {
+        tenant: req.tenant || req.headers?.['x-tenant'] || req.user?.company,
+        path: req.originalUrl || req.url,
+        message: err?.message,
+      })
       handleError(res, err)
     }
   },

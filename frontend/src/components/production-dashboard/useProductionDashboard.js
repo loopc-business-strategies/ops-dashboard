@@ -8,10 +8,20 @@ import { getTenantBranding } from '../../config/tenantBranding'
 import { buildDashboardModel, dayKey, addDays } from './buildDashboardModel'
 import { applyLoopcOpsEntriesToModel } from './applyLoopcOpsEntries'
 import { matchDashboardDeptKey } from './departmentConfig'
-import { hasFloorLoadSignal, opsEntriesPublishPatch } from './opsPayload'
+import {
+  floorLoadErrorMessage,
+  hasFloorLoadSignal,
+  opsEntriesPublishPatch,
+  settleApi,
+} from './opsPayload'
 import { subscribeRealtimeEvents } from '../../utils/realtimeEventsBus'
 
-export { opsEntriesPublishPatch, hasFloorLoadSignal } from './opsPayload'
+export {
+  floorLoadErrorMessage,
+  hasFloorLoadSignal,
+  opsEntriesPublishPatch,
+  settleApi,
+} from './opsPayload'
 
 function attendanceRowsFrom(attendanceRes) {
   if (!attendanceRes) return null
@@ -65,7 +75,10 @@ function patchDeptCardsWithAttendance(cards, byDept) {
 }
 
 function fetchOpenFloorAttendance(signal) {
-  return mgFloorAttendanceApi.list({ status: 'OPEN', limit: 500 }, { signal }).catch(() => null)
+  return settleApi(
+    'mg-floor/attendance',
+    mgFloorAttendanceApi.list({ status: 'OPEN', limit: 500 }, { signal }),
+  )
 }
 
 function attendancePayload(attendanceRes) {
@@ -132,10 +145,13 @@ async function fetchPriorOpsEntries(signal) {
   const dateTo = dayKey(addDays(new Date(), -1))
   const entries = []
   for (let page = 0; page < PRIOR_OPS_MAX_PAGES; page += 1) {
-    const res = await productionControlApi.listOperationsEntries(
-      { dateTo, limit: PRIOR_OPS_PAGE_SIZE, skip: page * PRIOR_OPS_PAGE_SIZE },
-      { signal },
-    ).catch(() => null)
+    const res = await settleApi(
+      `operations-entries-prior:p${page}`,
+      productionControlApi.listOperationsEntries(
+        { dateTo, limit: PRIOR_OPS_PAGE_SIZE, skip: page * PRIOR_OPS_PAGE_SIZE },
+        { signal },
+      ),
+    )
     if (!res) return page === 0 ? null : { entries }
     const rows = res.entries || res.items || []
     if (Array.isArray(rows)) entries.push(...rows)
@@ -330,28 +346,94 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
     }
     try {
       const today = dayKey()
+      let opsEntriesRes = null
+      let opsEntriesAllRes = null
+      let floorAttendanceRes = null
+      const failedCritical = []
 
-      const corePromises = [
-        productionControlApi.getLiveFloorSummary({ signal: ac.signal }).catch(() => null),
-        productionControlApi.getLiveFloorBoard({ signal: ac.signal }).catch(() => null),
-        productionControlApi.getLiveFloorWidgets({ signal: ac.signal }).catch(() => null),
-        productionControlApi.getCurrentShift({ signal: ac.signal }).catch(() => null),
-        productionControlApi.getFlow({ signal: ac.signal }).catch(() => null),
-        productionControlApi.reportDaily({ date: today }, { signal: ac.signal }).catch(() => null),
-        productionControlApi.me({ signal: ac.signal }).catch(() => null),
-      ]
-      if (usesWorkbook) {
-        corePromises.push(
-          productionControlApi.listOperationsEntries(
-            { date: today, limit: 500 },
-            { signal: ac.signal },
-          ).catch(() => null),
-        )
+      // Phase A: critical workbook + attendance BEFORE PCC live-floor stampede.
+      if (usesWorkbook || isMg) {
+        const phaseA = []
+        if (usesWorkbook) {
+          phaseA.push(
+            settleApi(
+              'operations-entries',
+              productionControlApi.listOperationsEntries(
+                { date: today, limit: 500 },
+                { signal: ac.signal },
+              ),
+            ),
+          )
+          phaseA.push(
+            isMg ? fetchMgPriorOpsEntries(ac.signal) : fetchPriorOpsEntries(ac.signal),
+          )
+        }
+        if (isMg) phaseA.push(fetchOpenFloorAttendance(ac.signal))
+
+        const phaseAResults = await Promise.all(phaseA)
+        if (ac.signal.aborted) return
+
+        let idx = 0
+        if (usesWorkbook) {
+          opsEntriesRes = phaseAResults[idx++]
+          opsEntriesAllRes = phaseAResults[idx++]
+        }
+        if (isMg) floorAttendanceRes = phaseAResults[idx++]
+
+        // One late retry for still-null critical calls (transient / prior contention).
+        const retryJobs = []
+        if (usesWorkbook && opsEntriesRes == null) {
+          retryJobs.push(
+            settleApi(
+              'operations-entries:retry',
+              productionControlApi.listOperationsEntries(
+                { date: today, limit: 500 },
+                { signal: ac.signal },
+              ),
+            ),
+          )
+        }
+        if (usesWorkbook && opsEntriesAllRes == null) {
+          retryJobs.push(
+            isMg ? fetchMgPriorOpsEntries(ac.signal) : fetchPriorOpsEntries(ac.signal),
+          )
+        }
+        if (isMg && floorAttendanceRes == null) {
+          retryJobs.push(fetchOpenFloorAttendance(ac.signal))
+        }
+        if (retryJobs.length) {
+          const retryResults = await Promise.all(retryJobs)
+          if (ac.signal.aborted) return
+          let r = 0
+          if (usesWorkbook && opsEntriesRes == null) opsEntriesRes = retryResults[r++]
+          if (usesWorkbook && opsEntriesAllRes == null) opsEntriesAllRes = retryResults[r++]
+          if (isMg && floorAttendanceRes == null) floorAttendanceRes = retryResults[r++]
+        }
+
+        if (usesWorkbook && opsEntriesRes == null) failedCritical.push('operations-entries')
+        if (usesWorkbook && opsEntriesAllRes == null) failedCritical.push('operations-entries-prior')
+        if (isMg && floorAttendanceRes == null) failedCritical.push('mg-floor/attendance')
+
+        publish({
+          ...(usesWorkbook ? opsEntriesPublishPatch(opsEntriesRes, opsEntriesAllRes) : {}),
+          ...(isMg ? attendancePayload(floorAttendanceRes) : {}),
+        })
+
+        const criticalSignal = hasFloorLoadSignal({
+          summaryRes: null,
+          boardRes: null,
+          widgetsRes: null,
+          opsEntriesRes,
+          opsEntriesAllRes,
+          floorAttendanceRes: isMg ? floorAttendanceRes : null,
+          isMg,
+        })
+        if (criticalSignal) setError(null)
+        else setError(floorLoadErrorMessage(failedCritical))
+        if (!soft) setLoading(false)
       }
-      if (isLoopc) corePromises.push(fetchPriorOpsEntries(ac.signal))
-      else if (isMg) corePromises.push(fetchMgPriorOpsEntries(ac.signal))
-      if (isMg) corePromises.push(fetchOpenFloorAttendance(ac.signal))
 
+      // Phase B: secondary PCC / stock / managers (must not starve critical floor data).
       const [
         summaryRes,
         boardRes,
@@ -360,47 +442,6 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         flowRes,
         todayReport,
         meRes,
-        opsEntriesRes,
-        opsEntriesAllRes,
-        floorAttendanceRes,
-      ] = await Promise.all(corePromises)
-      if (ac.signal.aborted) return
-
-      // LoopC: fail fast on empty first wave. MG: defer until wave-2 late ops/attendance retry
-      // (cold-load contention often nulls workbook while PCC live-floor is empty by design).
-      const firstWaveSignal = hasFloorLoadSignal({
-        summaryRes,
-        boardRes,
-        widgetsRes,
-        opsEntriesRes,
-        opsEntriesAllRes,
-        floorAttendanceRes: isMg ? floorAttendanceRes : null,
-        isMg,
-      })
-      if (!isMg) {
-        if (!firstWaveSignal) setError('Unable to load production floor data')
-        else setError(null)
-      }
-
-      // When not MG, floorAttendanceRes is undefined (not pushed). When MG and fetch fails, null.
-      // Do not publish empty ops arrays when a fetch failed — preserves soft-refresh / prior payload.
-      publish({
-        summaryRes,
-        boardRes,
-        widgetsRes,
-        shiftRes,
-        flowRes,
-        todayReport,
-        meRes,
-        ...(usesWorkbook ? opsEntriesPublishPatch(opsEntriesRes, opsEntriesAllRes) : {}),
-        ...(isMg ? attendancePayload(floorAttendanceRes) : {}),
-      })
-      if (!soft) setLoading(false)
-
-      const needLateAttendance = isMg && !floorAttendanceRes
-      const needLateOpsToday = usesWorkbook && opsEntriesRes == null
-      const needLateOpsAll = usesWorkbook && opsEntriesAllRes == null
-      const [
         yesterdayReport,
         deptsRes,
         floorSessions,
@@ -414,45 +455,53 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         timeAveragesRes,
         lossLimitsRes,
         departmentManagersRes,
-        floorAttendanceLateRes,
-        opsEntriesLateRes,
-        opsEntriesAllLateRes,
       ] = await Promise.all([
-        productionControlApi.reportDaily({ date: dayKey(addDays(new Date(), -1)) }, { signal: ac.signal }).catch(() => null),
-        productionControlApi.listDepartments({ signal: ac.signal }).catch(() => null),
-        productionControlApi.listFloorSessions({ status: 'OPEN' }, { signal: ac.signal }).catch(() => null),
-        hrAPI.getEmployees().catch(() => null),
-        productionControlApi.listPasses({ limit: 50 }, { signal: ac.signal }).catch(() => null),
-        productionControlApi.listProcesses({ limit: 50 }, { signal: ac.signal }).catch(() => null),
-        productionControlApi.getStockOverview({ signal: ac.signal }).catch(() => null),
-        productionControlApi.listAlerts({ limit: 20, status: 'OPEN' }, { signal: ac.signal }).catch(() => null),
-        productionControlApi.reportWeightVariance({ limit: 100 }, { signal: ac.signal }).catch(() => null),
-        productionControlApi.listMovements({ limit: 80 }, { signal: ac.signal }).catch(() => null),
-        isMg ? mgFloorBatchEntriesApi.timeAverages().catch(() => null) : null,
-        isMg ? mgFloorBatchEntriesApi.lossLimits().catch(() => null) : null,
-        isMg ? mgFloorBatchEntriesApi.departmentManagers().catch(() => null) : null,
-        needLateAttendance ? fetchOpenFloorAttendance(ac.signal) : null,
-        needLateOpsToday
-          ? productionControlApi.listOperationsEntries(
-            { date: today, limit: 500 },
-            { signal: ac.signal },
-          ).catch(() => null)
-          : null,
-        needLateOpsAll
-          ? (isMg ? fetchMgPriorOpsEntries(ac.signal) : fetchPriorOpsEntries(ac.signal))
-          : null,
+        settleApi('live-floor/summary', productionControlApi.getLiveFloorSummary({ signal: ac.signal })),
+        settleApi('live-floor/board', productionControlApi.getLiveFloorBoard({ signal: ac.signal })),
+        settleApi('live-floor/widgets', productionControlApi.getLiveFloorWidgets({ signal: ac.signal })),
+        settleApi('current-shift', productionControlApi.getCurrentShift({ signal: ac.signal })),
+        settleApi('flow', productionControlApi.getFlow({ signal: ac.signal })),
+        settleApi('report-daily', productionControlApi.reportDaily({ date: today }, { signal: ac.signal })),
+        settleApi('production-me', productionControlApi.me({ signal: ac.signal })),
+        settleApi(
+          'report-daily-yesterday',
+          productionControlApi.reportDaily({ date: dayKey(addDays(new Date(), -1)) }, { signal: ac.signal }),
+        ),
+        settleApi('departments', productionControlApi.listDepartments({ signal: ac.signal })),
+        settleApi(
+          'floor-sessions',
+          productionControlApi.listFloorSessions({ status: 'OPEN' }, { signal: ac.signal }),
+        ),
+        settleApi('hr-employees', hrAPI.getEmployees()),
+        settleApi('passes', productionControlApi.listPasses({ limit: 50 }, { signal: ac.signal })),
+        settleApi('processes', productionControlApi.listProcesses({ limit: 50 }, { signal: ac.signal })),
+        settleApi('stock-overview', productionControlApi.getStockOverview({ signal: ac.signal })),
+        settleApi(
+          'alerts',
+          productionControlApi.listAlerts({ limit: 20, status: 'OPEN' }, { signal: ac.signal }),
+        ),
+        settleApi(
+          'weight-variance',
+          productionControlApi.reportWeightVariance({ limit: 100 }, { signal: ac.signal }),
+        ),
+        settleApi('movements', productionControlApi.listMovements({ limit: 80 }, { signal: ac.signal })),
+        isMg ? settleApi('mg-time-averages', mgFloorBatchEntriesApi.timeAverages()) : null,
+        isMg ? settleApi('mg-loss-limits', mgFloorBatchEntriesApi.lossLimits()) : null,
+        isMg ? settleApi('mg-department-managers', mgFloorBatchEntriesApi.departmentManagers()) : null,
       ])
       if (ac.signal.aborted) return
 
       publish({
+        summaryRes,
+        boardRes,
+        widgetsRes,
+        shiftRes,
+        flowRes,
+        todayReport,
+        meRes,
         ...(timeAveragesRes?.averages ? { timeAverages: timeAveragesRes.averages } : {}),
         ...(lossLimitsRes?.limits ? { lossLimits: lossLimitsRes.limits } : {}),
         ...(departmentManagersRes?.managers ? { departmentManagers: departmentManagersRes.managers } : {}),
-        ...(needLateAttendance ? attendancePayload(floorAttendanceLateRes) : {}),
-        ...(usesWorkbook ? opsEntriesPublishPatch(
-          needLateOpsToday ? opsEntriesLateRes : null,
-          needLateOpsAll ? opsEntriesAllLateRes : null,
-        ) : {}),
         yesterdayReport,
         deptsRes,
         floorSessions,
@@ -466,36 +515,26 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         metalMovements: movementsRes?.movements || [],
       })
 
-      // Final MG/LoopC floor signal after late retries + secondary APIs.
+      // Clear Partial data only on real floor signal (ops / attendance / live-floor) — never stock alone.
       const payload = payloadRef.current || {}
-      const lateFloorSignal = hasFloorLoadSignal({
+      const floorSignal = hasFloorLoadSignal({
         summaryRes: payload.summaryRes ?? summaryRes,
         boardRes: payload.boardRes ?? boardRes,
         widgetsRes: payload.widgetsRes ?? widgetsRes,
-        opsEntriesRes: payload.opsEntries != null ? { entries: payload.opsEntries } : (opsEntriesLateRes ?? opsEntriesRes),
-        opsEntriesAllRes: payload.opsEntriesAll != null ? { entries: payload.opsEntriesAll } : (opsEntriesAllLateRes ?? opsEntriesAllRes),
-        floorAttendanceRes: isMg
-          ? (payload.floorAttendanceOpen ?? floorAttendanceLateRes ?? floorAttendanceRes)
-          : null,
+        opsEntriesRes: payload.opsEntries != null ? { entries: payload.opsEntries } : opsEntriesRes,
+        opsEntriesAllRes: payload.opsEntriesAll != null ? { entries: payload.opsEntriesAll } : opsEntriesAllRes,
+        floorAttendanceRes: isMg ? (payload.floorAttendanceOpen ?? floorAttendanceRes) : null,
         isMg,
       })
-      const secondaryOk = Boolean(
-        stockOverview
-        || timeAveragesRes
-        || lossLimitsRes
-        || departmentManagersRes
-        || floorAttendanceLateRes
-        || payload.floorAttendanceOpen != null
-        || payload.opsEntries != null
-        || payload.opsEntriesAll != null,
-      )
-      if (lateFloorSignal || secondaryOk || firstWaveSignal) setError(null)
-      else setError('Unable to load production floor data')
+      if (floorSignal) setError(null)
+      else if (!(usesWorkbook || isMg)) setError(floorLoadErrorMessage(['live-floor']))
+      if (!soft && !(usesWorkbook || isMg)) setLoading(false)
 
       setStockLedgerLoading(true)
-      const stockMoveRes = await productionControlApi
-        .reportStockMovement({ limit: 120 }, { signal: ac.signal })
-        .catch(() => null)
+      const stockMoveRes = await settleApi(
+        'stock-movement',
+        productionControlApi.reportStockMovement({ limit: 120 }, { signal: ac.signal }),
+      )
       if (!ac.signal.aborted) {
         const ledger = stockMoveRes?.report?.ledger || stockMoveRes?.ledger || []
         setStockLedger(Array.isArray(ledger) ? ledger : [])
@@ -505,8 +544,14 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       const thisWeekRange = rangeDates(0, 7)
       const lastWeekRange = rangeDates(7, 7)
       const [thisWeekPerf, lastWeekPerf] = await Promise.all([
-        productionControlApi.reportDepartmentPerformance(thisWeekRange, { signal: ac.signal }).catch(() => null),
-        productionControlApi.reportDepartmentPerformance(lastWeekRange, { signal: ac.signal }).catch(() => null),
+        settleApi(
+          'dept-perf-week',
+          productionControlApi.reportDepartmentPerformance(thisWeekRange, { signal: ac.signal }),
+        ),
+        settleApi(
+          'dept-perf-last-week',
+          productionControlApi.reportDepartmentPerformance(lastWeekRange, { signal: ac.signal }),
+        ),
       ])
       if (ac.signal.aborted) return
       publish({
@@ -523,42 +568,70 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
   const softRefreshFloor = useCallback(async () => {
     const ac = new AbortController()
     try {
-      // Floor boards/widgets only — stock overview refreshes on its own 4-min cadence.
-      const tasks = [
-        productionControlApi.getLiveFloorSummary({ signal: ac.signal }).catch(() => null),
-        productionControlApi.getLiveFloorBoard({ signal: ac.signal }).catch(() => null),
-        productionControlApi.getLiveFloorWidgets({ signal: ac.signal }).catch(() => null),
-        productionControlApi.getCurrentShift({ signal: ac.signal }).catch(() => null),
-      ]
-      if (usesWorkbook) {
-        tasks.push(
-          productionControlApi.listOperationsEntries(
-            { date: dayKey(), limit: 500 },
-            { signal: ac.signal },
-          ).catch(() => null),
-        )
+      // Critical floor data first so soft polls do not starve ops/attendance behind live-floor.
+      let opsEntriesRes = null
+      let opsEntriesAllRes = null
+      let floorAttendanceRes = null
+      if (usesWorkbook || isMg) {
+        const critical = []
+        if (usesWorkbook) {
+          critical.push(
+            settleApi(
+              'soft:operations-entries',
+              productionControlApi.listOperationsEntries(
+                { date: dayKey(), limit: 500 },
+                { signal: ac.signal },
+              ),
+            ),
+          )
+          critical.push(
+            isMg ? fetchMgPriorOpsEntries(ac.signal) : fetchPriorOpsEntries(ac.signal),
+          )
+        }
+        if (isMg) critical.push(fetchOpenFloorAttendance(ac.signal))
+        const criticalResults = await Promise.all(critical)
+        let i = 0
+        if (usesWorkbook) {
+          opsEntriesRes = criticalResults[i++]
+          opsEntriesAllRes = criticalResults[i++]
+        }
+        if (isMg) floorAttendanceRes = criticalResults[i++]
+        publish({
+          ...(usesWorkbook ? opsEntriesPublishPatch(opsEntriesRes, opsEntriesAllRes) : {}),
+          ...(isMg ? attendancePayload(floorAttendanceRes) : {}),
+        })
       }
-      if (isLoopc) tasks.push(fetchPriorOpsEntries(ac.signal))
-      else if (isMg) tasks.push(fetchMgPriorOpsEntries(ac.signal))
-      if (isMg) tasks.push(fetchOpenFloorAttendance(ac.signal))
-      const results = await Promise.all(tasks)
-      const [summaryRes, boardRes, widgetsRes, shiftRes, ...rest] = results
-      const opsEntriesRes = usesWorkbook ? rest[0] : null
-      const opsEntriesAllRes = usesWorkbook ? rest[1] : null
-      const floorAttendanceRes = isMg
-        ? (usesWorkbook ? rest[2] : rest[0])
-        : null
-      // Preserve previously loaded workbook/attendance when a poll request fails (null).
+
+      const [summaryRes, boardRes, widgetsRes, shiftRes] = await Promise.all([
+        settleApi('soft:live-floor/summary', productionControlApi.getLiveFloorSummary({ signal: ac.signal })),
+        settleApi('soft:live-floor/board', productionControlApi.getLiveFloorBoard({ signal: ac.signal })),
+        settleApi('soft:live-floor/widgets', productionControlApi.getLiveFloorWidgets({ signal: ac.signal })),
+        settleApi('soft:current-shift', productionControlApi.getCurrentShift({ signal: ac.signal })),
+      ])
       publish({
         ...(summaryRes != null ? { summaryRes } : {}),
         ...(boardRes != null ? { boardRes } : {}),
         ...(widgetsRes != null ? { widgetsRes } : {}),
         ...(shiftRes != null ? { shiftRes } : {}),
-        ...(usesWorkbook ? opsEntriesPublishPatch(opsEntriesRes, opsEntriesAllRes) : {}),
-        ...(isMg ? attendancePayload(floorAttendanceRes) : {}),
       })
-    } catch {
-      /* ignore soft refresh errors */
+
+      const payload = payloadRef.current || {}
+      if (hasFloorLoadSignal({
+        summaryRes: payload.summaryRes,
+        boardRes: payload.boardRes,
+        widgetsRes: payload.widgetsRes,
+        opsEntriesRes: payload.opsEntries != null ? { entries: payload.opsEntries } : null,
+        opsEntriesAllRes: payload.opsEntriesAll != null ? { entries: payload.opsEntriesAll } : null,
+        floorAttendanceRes: isMg ? payload.floorAttendanceOpen : null,
+        isMg,
+      })) {
+        setError(null)
+      }
+    } catch (err) {
+      console.warn('[pd-floor]', {
+        label: 'softRefreshFloor',
+        message: err?.message || 'soft refresh failed',
+      })
     }
   }, [publish, isLoopc, isMg, usesWorkbook])
 

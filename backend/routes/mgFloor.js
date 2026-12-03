@@ -219,6 +219,11 @@ router.get('/attendance', ...mgProtect, (req, res, next) => {
     const rows = await attendance.listAttendance(req.query)
     res.json({ success: true, attendance: rows })
   } catch (err) {
+    console.error('[mg-floor/attendance]', {
+      tenant: req.tenant || req.headers?.['x-tenant'] || req.user?.company,
+      path: req.originalUrl || req.url,
+      message: err?.message,
+    })
     handleError(res, err)
   }
 })
