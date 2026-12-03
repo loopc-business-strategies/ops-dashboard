@@ -46,23 +46,31 @@ function isFloorManager(user) {
 
 /**
  * Floor employees who may be *selected* as a department manager:
- * logged-in operators (and previously promoted department_user managers).
- * Never Super Admin, Production Manager (ADMIN/Nan), or dedicated Floor Manager (mgFM).
+ * anyone signed into the department except Super Admin / Production Manager / dedicated mgFM.
  */
 function isFloorEmployeeAssignable(user) {
   if (!user || user.isActive === false || user.isDeleted) return false
   if (isSuperAdmin(user)) return false
-  const resolved = resolveProductionRole(user)
-  if (resolved === 'production_manager') return false
-  // Dedicated mgFM (department_head + floor_manager) stays out of the employee dropdown.
-  if (resolved === 'floor_manager' && String(user.role || '').toLowerCase() !== 'department_user') {
-    return false
-  }
+  const role = String(user.role || '').toLowerCase()
+  if (role === 'management') return false
+  const explicit = String(user.productionRole || '').trim().toLowerCase()
+  if (explicit === 'production_manager') return false
+  // Dedicated mgFM only (explicit floor_manager on a non-employee account).
+  if (explicit === 'floor_manager' && role !== 'department_user') return false
+  // Name-based exclusions for known non-floor accounts that sometimes appear on tablets.
+  const name = String(user.name || '').trim().toLowerCase()
+  if (name === 'nan' || name === 'admin' || name === 'mgfm') return false
   return true
+}
+
+function isManagerAttendanceRole(productionRole) {
+  const role = String(productionRole || '').trim().toLowerCase()
+  return role === 'production_manager' || role === 'floor_manager'
 }
 
 /**
  * Open tablet logins grouped by floor department (employees only).
+ * Source of truth = unique OPEN attendance per department (same people as the Logged-In column).
  * @returns {Promise<Record<string, Array<{ id: string, name: string, employeeCode: string, productionRole: string|null }>>>}
  */
 async function listLoggedInEmployeesByDepartment() {
@@ -70,24 +78,57 @@ async function listLoggedInEmployeesByDepartment() {
   if (!rows.length) return {}
 
   const ids = [...new Set(rows.map((r) => String(r.userId)).filter(Boolean))]
-  const users = await User.find({ _id: { $in: ids }, ...ACTIVE }).select(FIELDS).lean()
+  const users = await User.find({ _id: { $in: ids } }).select(FIELDS).lean()
   const byId = new Map(users.map((u) => [String(u._id), u]))
+
+  // Attendance may still point at a replaced shadow user — recover by employee code.
+  const missingCodes = [...new Set(
+    rows
+      .filter((r) => r.userId && !byId.get(String(r.userId)) && String(r.employeeCode || '').trim())
+      .map((r) => String(r.employeeCode).trim()),
+  )]
+  if (missingCodes.length) {
+    const byCode = await User.find({ employeeCode: { $in: missingCodes }, ...ACTIVE }).select(FIELDS).lean()
+    for (const u of byCode) {
+      const code = String(u.employeeCode || '').trim()
+      if (code) byId.set(`code:${code}`, u)
+    }
+  }
 
   const out = {}
   for (const row of rows) {
     const dept = normalizeFloorDepartment(row.floorDepartment)
     if (!dept) continue
-    const user = byId.get(String(row.userId))
-    if (!user || !isFloorEmployeeAssignable(user)) continue
+
+    let user = byId.get(String(row.userId))
+    if (!user) {
+      const code = String(row.employeeCode || '').trim()
+      if (code) user = byId.get(`code:${code}`)
+    }
+
+    if (user) {
+      if (!isFloorEmployeeAssignable(user)) continue
+    } else {
+      // No user doc — still offer the attendance row unless it looks like a manager login.
+      if (isManagerAttendanceRole(row.productionRole)) continue
+      const name = String(row.name || '').trim().toLowerCase()
+      if (name === 'nan' || name === 'admin' || name === 'mgfm') continue
+    }
+
+    const id = String(user?._id || row.userId)
+    if (!id) continue
     if (!out[dept]) out[dept] = []
-    const id = String(user._id)
     if (out[dept].some((m) => m.id === id)) continue
+    // Also dedupe by employee code when the same person has multiple user ids.
+    const code = String(user?.employeeCode || row.employeeCode || '').trim()
+    if (code && out[dept].some((m) => String(m.employeeCode || '').trim() === code)) continue
+
     out[dept].push({
       id,
-      name: user.name || row.name || '—',
-      employeeCode: user.employeeCode || row.employeeCode || '',
-      productionRole: resolveProductionRole(user) || null,
-      role: user.role,
+      name: user?.name || row.name || '—',
+      employeeCode: code,
+      productionRole: (user ? resolveProductionRole(user) : null) || row.productionRole || null,
+      role: user?.role || '',
     })
   }
   for (const dept of Object.keys(out)) {

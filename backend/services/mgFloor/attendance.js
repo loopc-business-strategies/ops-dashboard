@@ -5,6 +5,14 @@ const { normalizeFloorDepartment } = require('../../constants/mgFloorBatchEntry'
 /** A tablet login left open longer than this is treated as forgotten and closed at its last activity. */
 const STALE_OPEN_MS = 16 * 60 * 60 * 1000
 
+/** System admin "Nan" — can use MG Floor, but stay off attendance / TV employee lists. */
+function isHiddenFloorAttendanceAccount(userOrName) {
+  const name = String(userOrName?.name || userOrName || '').trim().toLowerCase()
+  if (name === 'nan') return true
+  if (String(userOrName?._id || userOrName?.id || '') === '69f833b58fdc6aceda8ee2fa') return true
+  return false
+}
+
 function closeRow(row, at, closedBy) {
   row.logoutAt = at
   row.lastActivityAt = at
@@ -13,13 +21,34 @@ function closeRow(row, at, closedBy) {
   row.durationMinutes = Math.max(0, Math.round((at - row.loginAt) / 60000))
 }
 
-async function recordLogin(user, { loginMethod = '', deviceLabel = '' } = {}, now = new Date()) {
+async function maybeUpdateUserFloorDepartment(user, department) {
+  const dept = normalizeFloorDepartment(department)
+  if (!dept || !user?._id) return dept || ''
+  if (normalizeFloorDepartment(user.floorDepartment) === dept) return dept
+  user.floorDepartment = dept
+  if (typeof user.save === 'function') {
+    await user.save({ validateBeforeSave: false })
+  }
+  return dept
+}
+
+async function recordLogin(user, { loginMethod = '', deviceLabel = '', floorDepartment = '' } = {}, now = new Date()) {
+  if (isHiddenFloorAttendanceAccount(user)) {
+    return { attendance: null, reused: false, hidden: true }
+  }
+
+  const dept =
+    (await maybeUpdateUserFloorDepartment(
+      user,
+      floorDepartment || user?.floorDepartment || '',
+    )) || normalizeFloorDepartment(user?.floorDepartment) || ''
+
   const open = await MgFloorAttendance.findOne({ userId: user._id, status: 'OPEN' }).sort({ loginAt: -1 })
   if (open) {
     if (now - open.loginAt < STALE_OPEN_MS) {
       open.lastActivityAt = now
       // Keep OPEN row aligned with current user assignment (QR / switch dept / profile).
-      const nextDept = normalizeFloorDepartment(user.floorDepartment) || ''
+      const nextDept = normalizeFloorDepartment(user.floorDepartment) || dept || ''
       if (nextDept && open.floorDepartment !== nextDept) open.floorDepartment = nextDept
       if (user.name) open.name = user.name
       if (user.employeeCode != null) open.employeeCode = user.employeeCode || ''
@@ -37,7 +66,7 @@ async function recordLogin(user, { loginMethod = '', deviceLabel = '' } = {}, no
     name: user.name,
     employeeCode: user.employeeCode || '',
     productionRole: resolveProductionRole(user) || '',
-    floorDepartment: normalizeFloorDepartment(user.floorDepartment) || '',
+    floorDepartment: dept,
     loginMethod,
     deviceLabel,
     loginAt: now,
@@ -47,6 +76,9 @@ async function recordLogin(user, { loginMethod = '', deviceLabel = '' } = {}, no
 }
 
 async function recordLogout(user, now = new Date()) {
+  if (isHiddenFloorAttendanceAccount(user)) {
+    return { closed: 0, attendance: null, hidden: true }
+  }
   const open = await MgFloorAttendance.find({ userId: user._id, status: 'OPEN' })
   for (const row of open) {
     closeRow(row, now, 'user')
@@ -73,11 +105,29 @@ async function listAttendance({ date, from, to, status, limit } = {}) {
     filter.loginAt = { $gte: day, $lt: next }
   }
   const max = Math.min(500, Math.max(1, Number(limit) || 200))
-  return MgFloorAttendance.find(filter).sort({ loginAt: -1 }).limit(max).lean()
+  // Fetch extra when OPEN so we can collapse duplicate open rows per user after filter.
+  const fetchLimit = filter.status === 'OPEN' ? Math.min(500, max * 3) : max
+  const rows = await MgFloorAttendance.find(filter).sort({ loginAt: -1 }).limit(fetchLimit).lean()
+  const visible = (rows || []).filter((row) => !isHiddenFloorAttendanceAccount(row))
+  // Multiple OPEN rows for the same person (re-login / stale) — keep the latest only.
+  if (filter.status === 'OPEN') {
+    const seen = new Set()
+    const deduped = []
+    for (const row of visible) {
+      const id = String(row.userId || '')
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      deduped.push(row)
+      if (deduped.length >= max) break
+    }
+    return deduped
+  }
+  return visible.slice(0, max)
 }
 
 module.exports = {
   STALE_OPEN_MS,
+  isHiddenFloorAttendanceAccount,
   recordLogin,
   recordLogout,
   listAttendance,

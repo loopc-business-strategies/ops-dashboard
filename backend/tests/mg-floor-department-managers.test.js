@@ -107,23 +107,26 @@ describe('MG Floor assigned manager per department', () => {
     const sa = await createUser({ name: 'Boss', role: 'super_admin', department: '', productionRole: undefined })
 
     await openLogin(opMelting, 'melting')
+    await openLogin(opMelting, 'melting') // duplicate OPEN row — must not double-list
     await openLogin(opRolling, 'rolling')
     await openLogin(fm, 'melting')
     await openLogin(pm, 'melting')
     await openLogin(nan, 'melting')
+    const opMelting2 = await createOperator({ name: 'Emp Melting Two', employeeCode: 'EMP-5184158', floorDepartment: 'melting' })
+    await openLogin(opMelting2, 'melting')
 
     expect((await options(opMelting)).status).toBe(403)
     expect((await options(pm)).status).toBe(403)
 
     const fmOpts = await options(fm)
     expect(fmOpts.status).toBe(200)
-    expect(fmOpts.body.byDepartment.melting.map((m) => m.name).sort()).toEqual(['Emp Melting'])
+    expect(fmOpts.body.byDepartment.melting.map((m) => m.name).sort()).toEqual(['Emp Melting', 'Emp Melting Two'])
     expect(fmOpts.body.byDepartment.rolling.map((m) => m.name)).toEqual(['Emp Rolling'])
-    expect(fmOpts.body.managers.map((m) => m.name).sort()).toEqual(['Emp Melting', 'Emp Rolling'])
+    expect(fmOpts.body.managers.map((m) => m.name).sort()).toEqual(['Emp Melting', 'Emp Melting Two', 'Emp Rolling'])
 
     const saOpts = await options(sa)
     expect(saOpts.status).toBe(200)
-    expect(saOpts.body.byDepartment.melting).toHaveLength(1)
+    expect(saOpts.body.byDepartment.melting).toHaveLength(2)
 
     expect((await assigned(fm)).body.canAssign).toBe(true)
     expect((await assigned(sa)).body.canAssign).toBe(true)

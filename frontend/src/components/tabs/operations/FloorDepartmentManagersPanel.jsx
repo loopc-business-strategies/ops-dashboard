@@ -28,17 +28,26 @@ function fmtTime(value) {
   return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
-/** Fallback filter when options API is empty — exclude dedicated managers / PM from the dropdown. */
-function isEmployeeLogin(row) {
-  const role = String(row.productionRole || '').toLowerCase()
-  if (role === 'production_manager') return false
-  if (role === 'floor_manager' && String(row.role || '').toLowerCase() !== 'department_user') return false
-  return Boolean(row.userId)
+/** Unique signed-in people for a department (latest login wins). */
+function uniqueLoggedIn(rows) {
+  const seenUser = new Set()
+  const seenCode = new Set()
+  const out = []
+  for (const row of rows || []) {
+    const id = String(row.userId || '')
+    const code = String(row.employeeCode || '').trim().toUpperCase()
+    if (id && seenUser.has(id)) continue
+    if (code && seenCode.has(code)) continue
+    if (id) seenUser.add(id)
+    if (code) seenCode.add(code)
+    out.push(row)
+  }
+  return out
 }
 
-function optionLabel(row) {
-  const code = row.employeeCode ? ` (${row.employeeCode})` : ''
-  return `${row.name || '—'}${code}`
+function optionLabel(m) {
+  const code = m.employeeCode ? ` (${m.employeeCode})` : ''
+  return `${m.name || '—'}${code}`
 }
 
 export default function FloorDepartmentManagersPanel({ toast }) {
@@ -88,21 +97,27 @@ export default function FloorDepartmentManagersPanel({ toast }) {
     return acc
   }, {})
 
+  /** Dropdown must match unique logged-in people; prefer API ids when present. */
   const optionsForDept = (deptKey) => {
+    const staff = uniqueLoggedIn(loginsByDept[deptKey] || [])
     const fromApi = Array.isArray(optionsByDept[deptKey]) ? optionsByDept[deptKey] : []
-    if (fromApi.length) return fromApi
-    // Fallback: logged-in employees for this department (exclude FM/PM).
-    const seen = new Set()
-    return (loginsByDept[deptKey] || []).filter(isEmployeeLogin).filter((row) => {
-      const id = String(row.userId)
-      if (seen.has(id)) return false
-      seen.add(id)
-      return true
-    }).map((row) => ({
-      id: String(row.userId),
-      name: row.name,
-      employeeCode: row.employeeCode || '',
-    }))
+    const byId = new Map(fromApi.map((m) => [String(m.id), m]))
+    const byCode = new Map(
+      fromApi
+        .filter((m) => m.employeeCode)
+        .map((m) => [String(m.employeeCode).trim().toUpperCase(), m]),
+    )
+
+    return staff.map((row) => {
+      const id = String(row.userId || '')
+      const code = String(row.employeeCode || '').trim().toUpperCase()
+      const api = byId.get(id) || (code ? byCode.get(code) : null)
+      return {
+        id: api?.id || id,
+        name: api?.name || row.name || '—',
+        employeeCode: api?.employeeCode || row.employeeCode || '',
+      }
+    }).filter((m) => m.id)
   }
 
   const handleAssign = async (deptKey, managerId) => {
@@ -130,17 +145,21 @@ export default function FloorDepartmentManagersPanel({ toast }) {
   }
 
   const rows = onlyActive
-    ? FLOOR_DEPARTMENTS.filter((d) => (loginsByDept[d.key] || []).length > 0)
+    ? FLOOR_DEPARTMENTS.filter((d) => uniqueLoggedIn(loginsByDept[d.key] || []).length > 0)
     : FLOOR_DEPARTMENTS
 
-  const activeDeptCount = FLOOR_DEPARTMENTS.filter((d) => (loginsByDept[d.key] || []).length > 0).length
+  const activeDeptCount = FLOOR_DEPARTMENTS.filter((d) => uniqueLoggedIn(loginsByDept[d.key] || []).length > 0).length
+  const uniqueLoginCount = FLOOR_DEPARTMENTS.reduce(
+    (n, d) => n + uniqueLoggedIn(loginsByDept[d.key] || []).length,
+    0,
+  )
 
   return (
     <div style={{ marginBottom: 18 }}>
       <TableWrap>
         <TableHead
           title="Floor Departments & Assigned Managers"
-          sub={`${activeDeptCount} department${activeDeptCount === 1 ? '' : 's'} with logged-in staff · ${openLogins.length} active login${openLogins.length === 1 ? '' : 's'}`}
+          sub={`${activeDeptCount} department${activeDeptCount === 1 ? '' : 's'} with logged-in staff · ${uniqueLoginCount} unique login${uniqueLoginCount === 1 ? '' : 's'}`}
           right={
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <button
@@ -174,7 +193,7 @@ export default function FloorDepartmentManagersPanel({ toast }) {
 
         {!loading && !error && canAssign ? (
           <div style={{ padding: '8px 18px', color: C.t4, fontSize: 12 }}>
-            Each dropdown lists only employees logged in on that department. Assigned employees can approve Metal In/Out and accept incoming on the MG Floor tablet.
+            Each dropdown lists the same people signed in on that department (one entry per employee). Assigned employees can approve Metal In/Out and accept incoming on the MG Floor tablet.
           </div>
         ) : null}
 
@@ -196,7 +215,7 @@ export default function FloorDepartmentManagersPanel({ toast }) {
                 </tr>
               ) : (
                 rows.map((dept) => {
-                  const staff = loginsByDept[dept.key] || []
+                  const staff = uniqueLoggedIn(loginsByDept[dept.key] || [])
                   const options = optionsForDept(dept.key)
                   const currentMgr = assigned[dept.key] || null
                   const busy = savingDept === dept.key
