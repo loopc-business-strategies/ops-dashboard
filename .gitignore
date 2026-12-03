@@ -38,6 +38,14 @@ mg-floor/modules/*/android/.cxx/
 mg-floor/credentials/*
 !mg-floor/credentials/keystore.properties.example
 mg-floor/.expo/
+
+# Apple ASC API keys / local secrets (never commit)
+credentials/apple/
+tmp-mg-local-exports/
+mobile/credentials.json
+mobile/credentials/
+mg-floor/credentials.json
+!mg-floor/credentials/keystore.properties.example
 device-gateway/node_modules/
 device-gateway/gateway.local.env
 device-gateway/gateway-token.txt

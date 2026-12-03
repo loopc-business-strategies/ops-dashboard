@@ -698,6 +698,14 @@ async function createJobFromPostedMix({
     ProductionStockLot.findOne({ idempotencyKey }),
     session,
   )
+  // After reverse/Update the prior lot is CANCELLED + often renamed BMG-####__REV__….
+  // Never reattach that corpse to a new live job — free the idempotency key and mint fresh.
+  if (lot && String(lot.status || '').toUpperCase() === 'CANCELLED') {
+    const staleKey = `${idempotencyKey}:rev:${Date.now()}`
+    lot.idempotencyKey = staleKey
+    await lot.save(writeOpts(session))
+    lot = null
+  }
   if (!lot) {
     try {
       ;[lot] = await ProductionStockLot.create(
@@ -1605,6 +1613,15 @@ async function receiveMixJob({
   const actorDept = normalizeDept(actorDepartment)
   if (actorDept && actorDept !== dest && user.role !== 'super_admin') {
     throw httpError(403, `Only ${dest} operators can approve or reject this receive`)
+  }
+  // Incoming Accept/Reject: when a manager is assigned for dest, only they may act.
+  const { assertAssignedDepartmentManager } = require('../mgFloor/departmentManagers')
+  try {
+    await assertAssignedDepartmentManager(user, dest, { requireAssignment: false })
+  } catch (err) {
+    const gated = httpError(err.status || 403, err.message || 'Assigned manager required')
+    gated.code = err.code
+    throw gated
   }
   const from = normalizeDept(job.pendingFromDepartment) || VAULT
   const purityPct = job.purity != null ? Number(job.purity) : null

@@ -33,7 +33,7 @@ const apiUrl = apiUrlFromEnv || PROD_API_URL
 
 const config: ExpoConfig = {
   name: APP_NAME,
-  slug: 'nexa',
+  slug: 'nexa-mg',
   version: APP_VERSION,
   orientation: 'portrait',
   icon: './assets/images/icon.png',

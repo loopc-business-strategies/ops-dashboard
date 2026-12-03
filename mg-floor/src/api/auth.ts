@@ -28,11 +28,16 @@ function checkLoginResponse(data: LoginResponse) {
   return data
 }
 
-export async function login(name: string, password: string) {
+export async function login(name: string, password: string, floorDepartment?: string) {
   const data = await apiRequest<LoginResponse>('/api/auth/login', {
     method: 'POST',
     token: null,
-    body: { name, password, company: MG_TENANT },
+    body: {
+      name,
+      password,
+      company: MG_TENANT,
+      ...(floorDepartment ? { floorDepartment } : {}),
+    },
   })
   return checkLoginResponse(data)
 }
@@ -50,7 +55,10 @@ export async function loginWithQr(qrToken: string, floorDepartment?: string) {
   return checkLoginResponse(data)
 }
 
-export async function recordAttendanceLogin(token: string, body: { loginMethod: LoginMethod; deviceLabel?: string }) {
+export async function recordAttendanceLogin(
+  token: string,
+  body: { loginMethod: LoginMethod; deviceLabel?: string; floorDepartment?: string },
+) {
   return apiRequest<{ success: boolean }>('/api/mg-floor/attendance/login', {
     method: 'POST',
     token,

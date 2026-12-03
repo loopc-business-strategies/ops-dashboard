@@ -162,7 +162,8 @@ export function EmployeeLoginModal({ visible, onClose, initialDepartment = '', o
     run(async () => {
       const id = employee.trim()
       if (!id || !password) throw new Error('Enter your Employee ID and password.')
-      const session = await login(id, password)
+      const session = await login(id, password, { floorDepartment: selectedDept || undefined })
+      if (selectedDept && onDepartmentSelected) onDepartmentSelected(selectedDept)
       const cred: QuickLoginCredential = { kind: 'password', name: id, password }
       if (!bioReady || (await hasQuickLogin(session.user.id))) {
         dismiss()
@@ -179,7 +180,11 @@ export function EmployeeLoginModal({ visible, onClose, initialDepartment = '', o
       const cred = await unlockQuickLogin(entry)
       if (!cred) throw new Error('Fingerprint / Face ID was cancelled.')
       try {
-        const session = await login(cred.name, cred.password, { method: 'biometric' })
+        const session = await login(cred.name, cred.password, {
+          method: 'biometric',
+          floorDepartment: selectedDept || undefined,
+        })
+        if (selectedDept && onDepartmentSelected) onDepartmentSelected(selectedDept)
         if (entry.id === LEGACY_QUICK_ID) {
           await saveQuickLogin({ id: session.user.id, name: session.user.name, employeeCode: session.user.employeeCode }, cred)
           await removeQuickLogin(LEGACY_QUICK_ID)

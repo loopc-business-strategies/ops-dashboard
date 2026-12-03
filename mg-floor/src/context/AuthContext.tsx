@@ -44,6 +44,8 @@ type LoginOptions = {
   /** Return an error message to refuse this employee (e.g. wrong department) before they are added. */
   validate?: (session: FloorSession) => string | null
   method?: LoginMethod
+  /** Tablet department chip — updates attendance / FM logged-in list. */
+  floorDepartment?: string
 }
 
 type AuthState = {
@@ -110,12 +112,21 @@ async function writeJson(key: string, value: unknown): Promise<void> {
   }
 }
 
-function sessionFromMe(token: string, me: MeResponse, loginAt: string, loginMethod: LoginMethod): FloorSession {
+function sessionFromMe(
+  token: string,
+  me: MeResponse,
+  loginAt: string,
+  loginMethod: LoginMethod,
+  loginFloorDepartment = '',
+): FloorSession {
   if (String(me.tenant || '').toLowerCase() !== 'mg') throw new Error('Session is not MG')
+  const chip = String(loginFloorDepartment || '').trim()
+  const accountDept = me.user.floorDepartment || ''
   return {
     token,
     loginAt,
     loginMethod,
+    loginFloorDepartment: chip || accountDept || '',
     shift: me.shift,
     permissions: me.permissions || {},
     user: {
@@ -123,7 +134,8 @@ function sessionFromMe(token: string, me: MeResponse, loginAt: string, loginMeth
       name: me.user.name,
       role: me.user.role,
       department: me.user.department,
-      floorDepartment: me.user.floorDepartment || '',
+      // Prefer the tablet login department so Switch Department filtering stays correct.
+      floorDepartment: chip || accountDept || '',
       productionRole: me.productionRole,
       employeeCode: me.user.employeeCode || '',
     },
@@ -169,7 +181,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (data: LoginResponse, method: LoginMethod, opts?: LoginOptions) => {
       if (!data.token) throw new Error('Login failed — no token')
       const me = await fetchMe(data.token)
-      const session = sessionFromMe(data.token, me, new Date().toISOString(), opts?.method || method)
+      const loginDept = opts?.floorDepartment || data.user?.floorDepartment || me.user.floorDepartment || ''
+      const session = sessionFromMe(
+        data.token,
+        me,
+        new Date().toISOString(),
+        opts?.method || method,
+        loginDept,
+      )
       const refused = opts?.validate?.(session)
       if (refused) throw new Error(refused)
 
@@ -178,7 +197,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       commit(upsertSession(sessionsRef.current, session))
       setHydrateError(null)
 
-      recordAttendanceLogin(session.token, { loginMethod: session.loginMethod }).catch(() => {})
+      recordAttendanceLogin(session.token, {
+        loginMethod: session.loginMethod,
+        ...(loginDept ? { floorDepartment: loginDept } : {}),
+      }).catch(() => {})
       if (wasEmpty) {
         ;(async () => {
           await registerDevice({
@@ -186,7 +208,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             appVersion: Constants.expoConfig?.version || '1.0.0',
             os: Platform.OS,
             model: Platform.OS,
-            department: session.user.floorDepartment || session.user.department || (await getSelectedDepartment()) || '',
+            department: loginDept || session.user.department || (await getSelectedDepartment()) || '',
           })
         })().catch(() => {})
       }
@@ -196,7 +218,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   const login = useCallback(
-    async (name: string, password: string, opts?: LoginOptions) => addSession(await apiLogin(name, password), 'password', opts),
+    async (name: string, password: string, opts?: LoginOptions) =>
+      addSession(await apiLogin(name, password, opts?.floorDepartment), 'password', opts),
     [addSession],
   )
 
@@ -227,7 +250,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const next: FloorSession[] = []
     for (const s of current) {
       try {
-        next.push(sessionFromMe(s.token, await fetchMe(s.token), s.loginAt, s.loginMethod))
+        const keptDept = s.loginFloorDepartment || s.user.floorDepartment || ''
+        next.push(sessionFromMe(s.token, await fetchMe(s.token), s.loginAt, s.loginMethod, keptDept))
       } catch {
         next.push(s)
       }
@@ -245,15 +269,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     for (const entry of stored) {
       const token = await secureGet(tokenKey(entry.user.id))
       if (!token) continue
+      const keptDept = entry.loginFloorDepartment || entry.user?.floorDepartment || ''
       try {
-        restored.push(sessionFromMe(token, await fetchMe(token), entry.loginAt, entry.loginMethod))
+        restored.push(
+          sessionFromMe(token, await fetchMe(token), entry.loginAt, entry.loginMethod, keptDept),
+        )
       } catch (err) {
         if (toApiError(err).kind === 'AUTH_ERROR') {
           await secureDelete(tokenKey(entry.user.id))
           continue
         }
         // Offline start: keep working with the saved details; requests retry when the network is back.
-        restored.push({ ...entry, token })
+        restored.push({ ...entry, token, loginFloorDepartment: keptDept })
       }
     }
 
@@ -287,11 +314,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
-    setUnauthorizedHandler((badToken) => {
-      const session = sessionsRef.current.find((s) => s.token === badToken)
-      if (!session) return
+    setUnauthorizedHandler((_badToken) => {
+      // Floor tablets keep QR / password sessions until an operator taps Logout and confirms.
+      // Auto-dropping on 401 looked like random logouts after a successful QR sign-in.
       markSessionExpiredNotice().catch(() => {})
-      dropSession(session, { tellServer: false }).catch(() => {})
     })
     setSenderTokenResolver((userId) => sessionsRef.current.find((s) => s.user.id === userId)?.token ?? null)
     getDeviceId().catch(() => {})

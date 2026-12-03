@@ -1,5 +1,13 @@
 import type { LoginMethod } from '@/src/api/auth'
 
+/** Keep list filtering independent of config imports (vitest unit tests). */
+function normalizeFloorDepartment(value?: string) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+}
+
 export type FloorUser = {
   id: string
   name: string
@@ -18,6 +26,11 @@ export type FloorSession = {
   shift: unknown
   loginAt: string
   loginMethod: LoginMethod
+  /**
+   * Department chosen on this tablet at login (Switch Department / login chip).
+   * Used to filter the employee table when the tablet view changes; survives /me refresh.
+   */
+  loginFloorDepartment?: string
 }
 
 /** An employee who logged out of this tablet today (kept so the table shows their logout time). */
@@ -26,6 +39,7 @@ export type LoggedOutEntry = {
   name: string
   loginAt: string
   logoutAt: string
+  floorDepartment?: string
 }
 
 export type EmployeeListRow = {
@@ -74,19 +88,63 @@ export function recordLogout(log: LoggedOutEntry[], session: FloorSession, at = 
     name: session.user.name,
     loginAt: session.loginAt,
     logoutAt: at.toISOString(),
+    floorDepartment: sessionFloorDepartment(session),
   }
   return [...log.filter((e) => sameLocalDay(e.logoutAt, at)), entry].slice(-50)
 }
 
-/** Logged-in employees first (by login time), then today's logouts (latest first) for people not logged back in. */
-export function employeeRows(sessions: FloorSession[], log: LoggedOutEntry[], now = new Date()): EmployeeListRow[] {
-  const active = [...sessions]
+/** Department this tablet login belongs to (login chip, else account floorDepartment). */
+export function sessionFloorDepartment(session: FloorSession | null | undefined): string {
+  if (!session) return ''
+  return normalizeFloorDepartment(session.loginFloorDepartment || session.user?.floorDepartment || '')
+}
+
+/**
+ * Hide only the system "Nan" admin from the Employees login/logout table.
+ * Nan can still sign in and operate; other employees still show as usual.
+ */
+export function isHiddenFloorEmployeeListAccount(name?: string, userId?: string) {
+  const n = String(name || '').trim().toLowerCase()
+  if (n === 'nan') return true
+  // Live MG Super Admin Nan (ops-dashboard) — hide even if display name changes later.
+  if (String(userId || '') === '69f833b58fdc6aceda8ee2fa') return true
+  return false
+}
+
+/**
+ * Logged-in employees first (by login time), then today's logouts (latest first) for people not logged back in.
+ * When `department` is set, only people who logged in for that tablet department are listed.
+ */
+export function employeeRows(
+  sessions: FloorSession[],
+  log: LoggedOutEntry[],
+  now = new Date(),
+  department = '',
+): EmployeeListRow[] {
+  const dept = normalizeFloorDepartment(department)
+  const inView = (floorDepartment?: string) => !dept || normalizeFloorDepartment(floorDepartment) === dept
+  const viewSessions = sessions.filter(
+    (s) => inView(sessionFloorDepartment(s)) && !isHiddenFloorEmployeeListAccount(s.user?.name, s.user?.id),
+  )
+  const active = [...viewSessions]
     .sort((a, b) => a.loginAt.localeCompare(b.loginAt))
     .map((s) => ({ userId: s.user.id, name: s.user.name, loginAt: s.loginAt, logoutAt: null, active: true }))
-  const activeIds = new Set(sessions.map((s) => s.user.id))
+  const activeIds = new Set(viewSessions.map((s) => s.user.id))
+  // Also treat a hidden Nan session as "active" so her logout row is not listed either.
+  const hiddenActiveIds = new Set(
+    sessions
+      .filter((s) => isHiddenFloorEmployeeListAccount(s.user?.name, s.user?.id))
+      .map((s) => s.user.id),
+  )
   const seen = new Set<string>()
   const out = [...log]
-    .filter((e) => sameLocalDay(e.logoutAt, now) && !activeIds.has(e.userId))
+    .filter((e) => (
+      sameLocalDay(e.logoutAt, now)
+      && !activeIds.has(e.userId)
+      && !hiddenActiveIds.has(e.userId)
+      && !isHiddenFloorEmployeeListAccount(e.name, e.userId)
+      && inView(e.floorDepartment)
+    ))
     .sort((a, b) => b.logoutAt.localeCompare(a.logoutAt))
     .filter((e) => (seen.has(e.userId) ? false : (seen.add(e.userId), true)))
     .map((e) => ({ userId: e.userId, name: e.name, loginAt: e.loginAt, logoutAt: e.logoutAt, active: false }))

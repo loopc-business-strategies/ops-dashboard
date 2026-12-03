@@ -44,6 +44,7 @@
     "production": {
       "autoIncrement": true,
       "channel": "production",
+      "credentialsSource": "local",
       "android": {
         "buildType": "app-bundle"
       },
@@ -58,6 +59,13 @@
     "production": {
       "android": {
         "track": "internal"
+      },
+      "ios": {
+        "ascAppId": "6841958183",
+        "appleTeamId": "A7532R6K9C",
+        "ascApiKeyPath": "../credentials/apple/AuthKey_744D6GFXZ9.p8",
+        "ascApiKeyId": "744D6GFXZ9",
+        "ascApiKeyIssuerId": "fe1a88cc-0cb6-48dc-8186-6bfbb9c10910"
       }
     }
   }

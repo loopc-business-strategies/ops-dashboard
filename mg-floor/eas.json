@@ -1,6 +1,7 @@
 {
   "cli": {
-    "version": ">= 16.0.0"
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
   },
   "build": {
     "development": {
@@ -20,10 +21,26 @@
       }
     },
     "production": {
+      "autoIncrement": true,
+      "credentialsSource": "local",
       "android": { "buildType": "app-bundle" },
+      "ios": {
+        "resourceClass": "m-medium"
+      },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.loopcstrategies.com",
         "MG_APP_ENV": "production"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6841957313",
+        "appleTeamId": "A7532R6K9C",
+        "ascApiKeyPath": "../credentials/apple/AuthKey_744D6GFXZ9.p8",
+        "ascApiKeyId": "744D6GFXZ9",
+        "ascApiKeyIssuerId": "fe1a88cc-0cb6-48dc-8186-6bfbb9c10910"
       }
     }
   }

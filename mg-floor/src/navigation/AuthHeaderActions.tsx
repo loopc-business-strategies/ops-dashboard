@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useAuth } from '@/src/context/AuthContext'
 import { colors, spacing } from '@/src/theme'
@@ -9,8 +9,12 @@ export function AuthHeaderActions() {
   const { token, user, logout } = useAuth()
   const router = useRouter()
 
-  const onLogout = async () => {
-    await logout()
+  const onLogout = () => {
+    // Mirror tablet: never drop a QR/password session without an explicit confirm.
+    Alert.alert('Logout?', 'You will be logged out of this device.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Logout', style: 'destructive', onPress: () => { logout().catch(() => {}) } },
+    ])
   }
 
   if (!token) {

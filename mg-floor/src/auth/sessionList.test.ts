@@ -68,4 +68,38 @@ describe('multi-employee session list', () => {
     const log = recordLogout([old], session('a'), new Date('2026-09-30T09:00:00'))
     expect(log.map((e) => e.userId)).toEqual(['a'])
   })
+
+  test('employee table can filter to the tablet view department after switch', () => {
+    const now = new Date('2026-09-30T12:00:00')
+    const melt = session('a', { dept: 'melting', loginAt: '2026-09-30T09:00:00.000Z' })
+    const roll = session('b', { dept: 'rolling', loginAt: '2026-09-30T08:00:00.000Z' })
+    const rows = employeeRows([melt, roll], [], now, 'rolling')
+    expect(rows.map((r) => r.userId)).toEqual(['b'])
+  })
+
+  test('hides only Nan from the Employees login/logout list', () => {
+    const now = new Date('2026-09-30T12:00:00')
+    const nan: FloorSession = {
+      ...session('nan-id', { loginAt: '2026-09-30T08:00:00.000Z' }),
+      user: { id: 'nan-id', name: 'Nan', role: 'super_admin', floorDepartment: 'melting' },
+    }
+    const op = session('op1', { loginAt: '2026-09-30T09:00:00.000Z' })
+    const rowsActive = employeeRows([nan, op], [], now, 'melting')
+    expect(rowsActive.map((r) => r.name)).toEqual(['Emp op1'])
+
+    const log = recordLogout([], nan, new Date('2026-09-30T11:00:00'))
+    const rowsOut = employeeRows([op], log, now, 'melting')
+    expect(rowsOut.map((r) => r.name)).toEqual(['Emp op1'])
+    expect(rowsOut.some((r) => r.name.toLowerCase() === 'nan')).toBe(false)
+  })
+
+  test('loginFloorDepartment wins over account floorDepartment when filtering', () => {
+    const now = new Date('2026-09-30T12:00:00')
+    const switched: FloorSession = {
+      ...session('a', { dept: 'melting', loginAt: '2026-09-30T09:00:00.000Z' }),
+      loginFloorDepartment: 'rolling',
+    }
+    expect(employeeRows([switched], [], now, 'rolling').map((r) => r.userId)).toEqual(['a'])
+    expect(employeeRows([switched], [], now, 'melting')).toEqual([])
+  })
 })

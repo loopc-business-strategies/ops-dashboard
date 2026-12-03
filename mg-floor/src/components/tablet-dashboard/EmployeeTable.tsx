@@ -13,14 +13,22 @@ export type EmployeeRow = {
   logout: string
   /** Still logged in on this tablet (shows a Logout button when onLogout is given). */
   active?: boolean
+  /** Assigned manager for the current department (from FM Assign Managers). */
+  isManager?: boolean
 }
 
 type Props = {
   employees: EmployeeRow[]
   onLogout?: (id: string) => void
+  /** Empty-list copy (e.g. after Switch Department with no staff in that dept). */
+  emptyLabel?: string
 }
 
-export function EmployeeTable({ employees, onLogout }: Props) {
+export function EmployeeTable({
+  employees,
+  onLogout,
+  emptyLabel = 'No one logged in yet. Tap Login.',
+}: Props) {
   const count = employees.filter((e) => e.active !== false).length
   return (
     <View style={styles.card}>
@@ -34,15 +42,25 @@ export function EmployeeTable({ employees, onLogout }: Props) {
         <Text style={[styles.cell, styles.colTime, styles.headerCell]}>Logout</Text>
       </View>
       <ScrollView style={styles.list} nestedScrollEnabled showsVerticalScrollIndicator persistentScrollbar>
-        {employees.length === 0 ? <Text style={styles.empty}>No one logged in yet. Tap Login.</Text> : null}
+        {employees.length === 0 ? <Text style={styles.empty}>{emptyLabel}</Text> : null}
         {employees.map((e, i) => {
           const canLogout = Boolean(onLogout && e.id && e.active)
           return (
-            <View key={e.id || `${e.name}-${i}`} style={[styles.row, e.active === false && styles.rowOut]}>
+            <View
+              key={e.id || `${e.name}-${i}`}
+              style={[styles.row, e.isManager && styles.rowTall, e.active === false && styles.rowOut]}
+            >
               <Text style={[styles.cell, styles.colHash, styles.muted]}>{i + 1}</Text>
-              <Text style={[styles.cell, styles.colName, e.active === false && styles.muted]} numberOfLines={1}>
-                {e.name}
-              </Text>
+              <View style={[styles.colName, styles.nameBlock]}>
+                <Text style={[styles.nameText, e.active === false && styles.muted]} numberOfLines={1}>
+                  {e.name}
+                </Text>
+                {e.isManager ? (
+                  <View style={styles.managerTag} accessibilityLabel="Manager">
+                    <Text style={styles.managerTagText}>Manager</Text>
+                  </View>
+                ) : null}
+              </View>
               <Text style={[styles.cell, styles.colTime]}>{e.login || '--'}</Text>
               <View style={styles.colTime}>
                 {canLogout ? (
@@ -93,14 +111,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: td.borderGrid,
-    height: ROW_HEIGHT,
+    minHeight: ROW_HEIGHT,
     alignItems: 'center',
   },
+  rowTall: { minHeight: 48, paddingVertical: 4 },
   rowOut: { backgroundColor: '#FAFAFA' },
   headerRow: {
     backgroundColor: td.cream,
     borderBottomWidth: 1,
     borderBottomColor: td.borderLight,
+    height: ROW_HEIGHT,
   },
   cell: {
     color: td.text,
@@ -116,7 +136,34 @@ const styles = StyleSheet.create({
   },
   muted: { color: td.textMuted },
   colHash: { width: 32 },
-  colName: { flex: 1.4, textAlign: 'left' },
+  colName: { flex: 1.4 },
+  nameBlock: {
+    paddingHorizontal: 6,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 2,
+  },
+  nameText: {
+    color: td.text,
+    fontSize: 13,
+    fontWeight: '500',
+    textAlign: 'left',
+  },
+  managerTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: td.cream,
+    borderWidth: 1,
+    borderColor: td.orange,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  managerTagText: {
+    color: td.orange,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
   colTime: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rowLogout: {
     borderWidth: 1.5,

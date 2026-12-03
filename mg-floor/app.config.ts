@@ -35,13 +35,16 @@ const config = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.loopc.mgfloor',
-    infoPlist: usesCleartextTraffic
-      ? {
-          NSAppTransportSecurity: {
-            NSAllowsArbitraryLoads: true,
-          },
-        }
-      : undefined,
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+      ...(usesCleartextTraffic
+        ? {
+            NSAppTransportSecurity: {
+              NSAllowsArbitraryLoads: true,
+            },
+          }
+        : {}),
+    },
   },
   android: {
     package: 'com.loopc.mgfloor',
@@ -79,7 +82,7 @@ const config = {
     apiUrl,
     appEnv: easProfile || process.env.MG_APP_ENV || (isLocalDev ? 'development' : 'production'),
     eas: {
-      projectId: process.env.EAS_PROJECT_ID || 'mg-floor-local',
+      projectId: process.env.EAS_PROJECT_ID || '5677bb6d-50d2-4814-8e54-e29c724a2aa1',
     },
   },
 } as ExpoConfig
