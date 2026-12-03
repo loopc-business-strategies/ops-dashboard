@@ -3,6 +3,7 @@ import erpAccountingAPI from '../../../../api/erp-accounting'
 import {
   GOLD_ALLOY_KARAT_RECIPES,
   addAlloyLineByKey,
+  addAvailableFinishedStockToMixLines,
   ALLOY_METAL_LOSS_MAPPING_TYPE,
   buildAlloyMixPayload,
   buildAlloyInputStockOptionsForLine,
@@ -21,7 +22,9 @@ import {
   computeCalculatedGrossFromGoldWeight,
   createBlankAlloyMixLines,
   findFinishedAlloyProductHint,
+  inferKaratFromFinishedAlloyOption,
   listAvailableAlloyLineTemplates,
+  listAvailableFinishedAlloyStock,
   listFinishedAlloyOptionsForKarat,
   normalizeAlloyMixBatchNo,
   normalizeAlloyPurity,
@@ -32,6 +35,7 @@ import {
   resolveKaratRecipe,
   formatAlloyGramsDisplay,
   roundAlloyGrams,
+  suggestAvailableStockAddGross,
   suggestNextAlloyMixBatchNo,
   summarizeAlloyLines,
   validateAlloyMixPost,
@@ -111,6 +115,10 @@ export default function ERPGoldAlloyTab({
   const [mixFormMode, setMixFormMode] = useState('new')
   /** Editable BMG batch on New/Edit mix dialog (e.g. BMG-0001). */
   const [batchNo, setBatchNo] = useState('')
+  /** New mix dialog tabs: calc form vs finished-alloy available stock. */
+  const [newMixTab, setNewMixTab] = useState('mix')
+  /** Optional override grams when adding/posting from Available stock (keyed by product id). */
+  const [availableStockGrossById, setAvailableStockGrossById] = useState({})
   /** Open Floor/Ops mix jobs keyed by ERP reasonBase (Update Mix only in vault). */
   const [mixJobsByReason, setMixJobsByReason] = useState({})
   /** All mix codes (incl. archived) — used to suggest next Batch No. */
@@ -229,6 +237,11 @@ export default function ERPGoldAlloyTab({
     [karat, stockOptions],
   )
 
+  const availableFinishedStock = useMemo(
+    () => listAvailableFinishedAlloyStock(stockOptions, { karat }),
+    [stockOptions, karat],
+  )
+
   // Keep selected finished product aligned with karat (14K → 14K alloy inventory, etc.).
   useEffect(() => {
     if (!karat) return
@@ -325,6 +338,128 @@ export default function ERPGoldAlloyTab({
     setEditingPosted(null)
     setMixFormMode('new')
     setBatchNo('')
+    setNewMixTab('mix')
+    setAvailableStockGrossById({})
+  }
+
+  const resolveAvailableGross = (option) => {
+    const id = String(option?.id || '')
+    const typed = availableStockGrossById[id]
+    if (typed !== undefined && typed !== '') {
+      const n = Number(typed)
+      if (Number.isFinite(n) && n > 0) return roundAlloyGrams(Math.min(n, Number(option.onHand || option.quantity || 0)))
+    }
+    return suggestAvailableStockAddGross({
+      onHand: option.onHand || option.quantity,
+      lines,
+      targetGross,
+    })
+  }
+
+  /** Add finished-alloy balance into the New mix stock table (known gross + purity). */
+  const addAvailableStockToMix = (option) => {
+    if (formLocked) return
+    const qty = resolveAvailableGross(option)
+    if (!(qty > 0)) {
+      if (typeof setError === 'function') setError('Enter a gross weight within on-hand for this available stock')
+      return
+    }
+    const summaryBefore = summarizeAlloyLines(lines, targetGross)
+    const target = Number(targetGross)
+    const shortfall = Number.isFinite(target) && target > 0
+      ? roundAlloyGrams(target - Number(summaryBefore.totalGross || 0))
+      : 0
+    setLines((prev) => addAvailableFinishedStockToMixLines(prev, option, { gross: qty }))
+    if (!(shortfall > 0.00005)) {
+      const nextTarget = roundAlloyGrams((Number.isFinite(target) && target > 0 ? target : 0) + qty)
+      setTargetGross(String(nextTarget))
+    }
+    const karatFromStock = option.karat || inferKaratFromFinishedAlloyOption(option)
+    if (karatFromStock && !karat) {
+      const recipe = resolveKaratRecipe(karatFromStock)
+      setKarat(karatFromStock)
+      if (recipe) {
+        setGoldRatio(recipe.goldRatio)
+        setAlloyRatio(recipe.alloyRatio)
+      }
+    }
+    if (!finishedProductId) setFinishedProductId(String(option.id))
+    setNewMixTab('mix')
+    if (typeof showNotification === 'function') {
+      showNotification(
+        `Added ${formatAlloyGramsDisplay(qty)} g ${option.name || 'available stock'} to mix`,
+        'success',
+      )
+    }
+  }
+
+  /**
+   * Post this finished-alloy balance alone as a BMG mix batch.
+   * System already knows purity/gross — fills the New mix form and posts.
+   */
+  const postAvailableStockAsMix = async (option) => {
+    if (formLocked || posting || !postingEnabled) return
+    const qty = resolveAvailableGross(option)
+    if (!(qty > 0)) {
+      if (typeof setError === 'function') setError('Enter a gross weight within on-hand for this available stock')
+      return
+    }
+    const karatFromStock = option.karat || inferKaratFromFinishedAlloyOption(option)
+    if (!karatFromStock) {
+      if (typeof setError === 'function') setError('Could not detect karat for this finished alloy stock')
+      return
+    }
+    const recipe = resolveKaratRecipe(karatFromStock)
+    const nextLines = addAvailableFinishedStockToMixLines([], option, { gross: qty })
+    setKarat(karatFromStock)
+    setGoldRatio(recipe ? recipe.goldRatio : '')
+    setAlloyRatio(recipe ? recipe.alloyRatio : '')
+    setGoldInput('')
+    setTargetGross(String(qty))
+    setFinishedProductId(String(option.id))
+    setLines(nextLines)
+    setEditingPosted(null)
+    setMixFormMode('new')
+    if (!batchNo) setBatchNo(suggestNextAlloyMixBatchNo(mixJobCodes))
+    setNewMixTab('mix')
+    // Let state flush, then post with an explicit draft (avoid stale closure).
+    const payload = buildAlloyMixPayload({
+      karat: karatFromStock,
+      targetGross: qty,
+      finishedProductId: option.id,
+      lines: nextLines,
+      reuseMixCode: batchNo || suggestNextAlloyMixBatchNo(mixJobCodes),
+    })
+    const check = validateAlloyMixPost({
+      karat: karatFromStock,
+      targetGross: qty,
+      lines: nextLines,
+      finishedProductId: option.id,
+      stockOptions,
+    })
+    if (!check.ok) {
+      if (typeof setError === 'function') setError(check.message || 'Cannot post this available stock as a mix')
+      return
+    }
+    setPosting(true)
+    try {
+      const result = await erpAccountingAPI.postAlloyMix(token, payload)
+      if (typeof loadInventory === 'function') await Promise.resolve(loadInventory()).catch(() => {})
+      if (typeof reloadPostedMixes === 'function') await Promise.resolve(reloadPostedMixes()).catch(() => {})
+      else await reloadPostedMixes?.()
+      setNewMixOpen(false)
+      resetNewMix()
+      if (typeof showNotification === 'function') {
+        showNotification(
+          `✅ Available stock posted as mix: ${result?.finishedProduct?.name || option.name} +${result?.targetGross || qty} g`,
+          'success',
+        )
+      }
+    } catch (err) {
+      if (typeof setError === 'function') setError(err?.message || 'Failed to post available stock as mix')
+    } finally {
+      setPosting(false)
+    }
   }
 
   const hydratePostedMixForm = (posted) => {
@@ -1807,6 +1942,212 @@ export default function ERPGoldAlloyTab({
               />
             </div>
 
+            {mixFormMode === 'new' && !editingPosted ? (
+              <div
+                role="tablist"
+                aria-label="New mix sections"
+                style={{
+                  display: 'flex',
+                  gap: '0.35rem',
+                  marginBottom: '0.85rem',
+                  borderBottom: '1px solid #E2E8F0',
+                  paddingBottom: '0.35rem',
+                }}
+              >
+                {[
+                  { id: 'mix', label: 'Mix' },
+                  { id: 'available', label: 'Available stock' },
+                ].map((tab) => {
+                  const active = newMixTab === tab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      id={`alloy-mix-tab-${tab.id}`}
+                      onClick={() => setNewMixTab(tab.id)}
+                      style={{
+                        padding: '0.4rem 0.85rem',
+                        borderRadius: '0.4rem 0.4rem 0 0',
+                        border: active ? '1px solid #FED7AA' : '1px solid transparent',
+                        borderBottom: active ? '2px solid #EA580C' : '2px solid transparent',
+                        background: active ? '#FFF7ED' : 'transparent',
+                        color: active ? '#C2410C' : '#64748B',
+                        fontWeight: 800,
+                        fontSize: '0.82rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+
+            {mixFormMode === 'new' && !editingPosted && newMixTab === 'available' ? (
+              <div role="tabpanel" aria-labelledby="alloy-mix-tab-available">
+                <p style={{ margin: '0 0 0.75rem', fontSize: '0.82rem', color: '#475569', lineHeight: 1.45 }}>
+                  Finished alloy on hand (e.g. <strong>22K Alloyed Gold</strong>).
+                  <strong> Add to mix</strong> balances the Mix tab with known gross / purity.
+                  <strong> Post as mix batch</strong> posts this balance alone as a BMG wash (system already knows purity and gross).
+                </p>
+                {!availableFinishedStock.length ? (
+                  <div style={{
+                    padding: '1.1rem 0.85rem',
+                    borderRadius: '0.55rem',
+                    border: '1px dashed #CBD5E1',
+                    background: '#F8FAFC',
+                    color: '#64748B',
+                    fontSize: '0.84rem',
+                    textAlign: 'center',
+                  }}
+                  >
+                    {karat
+                      ? `No ${karat}K finished alloy balance on hand. Clear karat filter on Mix, or restock finished goods.`
+                      : 'No finished alloy balance on hand. Post a mix first, or stock finished alloy products.'}
+                  </div>
+                ) : (
+                  <div style={{
+                    overflowX: 'auto',
+                    border: '1px solid #E5E7EB',
+                    borderRadius: '0.55rem',
+                    background: '#FFFFFF',
+                  }}
+                  >
+                    <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
+                      <thead>
+                        <tr style={{ background: '#F8FAFC', textAlign: 'left' }}>
+                          <th style={{ padding: '0.55rem 0.65rem', fontSize: '0.72rem', color: '#64748B' }}>Finished stock</th>
+                          <th style={{ padding: '0.55rem 0.65rem', fontSize: '0.72rem', color: '#64748B', textAlign: 'right' }}>On hand</th>
+                          <th style={{ padding: '0.55rem 0.65rem', fontSize: '0.72rem', color: '#64748B', textAlign: 'right' }}>Purity</th>
+                          <th style={{ padding: '0.55rem 0.65rem', fontSize: '0.72rem', color: '#64748B', textAlign: 'right' }}>Use (g)</th>
+                          <th style={{ padding: '0.55rem 0.65rem', fontSize: '0.72rem', color: '#64748B' }} />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {availableFinishedStock.map((option) => {
+                          const id = String(option.id)
+                          const suggested = suggestAvailableStockAddGross({
+                            onHand: option.onHand,
+                            lines,
+                            targetGross,
+                          })
+                          const typed = availableStockGrossById[id]
+                          const useValue = typed !== undefined ? typed : (suggested || option.onHand || '')
+                          return (
+                            <tr key={id} style={{ borderTop: '1px solid #F1F5F9' }}>
+                              <td style={{ padding: '0.55rem 0.65rem' }}>
+                                <div style={{ fontWeight: 700, color: '#111827', fontSize: '0.84rem' }}>
+                                  {option.name}
+                                </div>
+                                <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: 2 }}>
+                                  {option.karat ? `${option.karat}K` : '—'}
+                                  {option.mainStock ? ` · ${option.mainStock}` : ''}
+                                </div>
+                              </td>
+                              <td style={{
+                                padding: '0.55rem 0.65rem',
+                                textAlign: 'right',
+                                fontWeight: 700,
+                                fontSize: '0.84rem',
+                                color: '#334155',
+                              }}
+                              >
+                                {formatAlloyGramsDisplay(option.onHand)}
+                              </td>
+                              <td style={{
+                                padding: '0.55rem 0.65rem',
+                                textAlign: 'right',
+                                fontSize: '0.82rem',
+                                color: '#475569',
+                              }}
+                              >
+                                {option.purity || '—'}
+                              </td>
+                              <td style={{ padding: '0.35rem 0.65rem', width: 110 }}>
+                                <input
+                                  aria-label={`Gross grams for ${option.name}`}
+                                  type="number"
+                                  step="0.0001"
+                                  min="0"
+                                  max={option.onHand}
+                                  value={useValue}
+                                  onChange={(e) => setAvailableStockGrossById((prev) => ({
+                                    ...prev,
+                                    [id]: e.target.value,
+                                  }))}
+                                  disabled={formLocked}
+                                  style={{ ...fieldStyle, textAlign: 'right', fontWeight: 700 }}
+                                />
+                              </td>
+                              <td style={{ padding: '0.45rem 0.65rem', whiteSpace: 'nowrap' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => addAvailableStockToMix(option)}
+                                  disabled={formLocked}
+                                  style={{
+                                    ...secondaryBtnStyle,
+                                    marginRight: '0.35rem',
+                                    borderColor: '#FDBA74',
+                                    color: '#C2410C',
+                                    background: '#FFF7ED',
+                                    fontWeight: 800,
+                                    fontSize: '0.76rem',
+                                  }}
+                                >
+                                  Add to mix
+                                </button>
+                                {postingEnabled ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => postAvailableStockAsMix(option)}
+                                    disabled={formLocked || posting}
+                                    style={{
+                                      padding: '0.38rem 0.65rem',
+                                      borderRadius: '0.4rem',
+                                      border: 'none',
+                                      background: posting ? '#CBD5E1' : '#EA580C',
+                                      color: '#FFFFFF',
+                                      fontWeight: 800,
+                                      fontSize: '0.76rem',
+                                      cursor: posting || formLocked ? 'not-allowed' : 'pointer',
+                                    }}
+                                  >
+                                    {posting ? 'Posting…' : 'Post as mix batch'}
+                                  </button>
+                                ) : null}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div style={{
+                  display: 'flex',
+                  gap: '0.55rem',
+                  alignItems: 'center',
+                  marginTop: '0.85rem',
+                }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setNewMixTab('mix')}
+                    style={secondaryBtnStyle}
+                  >
+                    ← Back to Mix
+                  </button>
+                  <button type="button" onClick={closeNewMixDialog} disabled={posting} style={{ ...secondaryBtnStyle, marginLeft: 'auto' }}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div role="tabpanel" aria-labelledby="alloy-mix-tab-mix">
+
             {finishedHint?.message ? (
               <div style={{
                 display: 'inline-block',
@@ -1967,21 +2308,45 @@ export default function ERPGoldAlloyTab({
                     const need = Number(line.gross || 0)
                     const short = line.stockId && need > 0 && onHand + 0.0005 < need
                     const showSingleCalcGross = index === 0
+                    const isAvailableStockLine = Boolean(line.fromAvailableStock)
                     const lineStockOptions = buildAlloyInputStockOptionsForLine(stockOptions, line.key, {
-                      excludeIds: finishedProductId ? [finishedProductId] : [],
+                      excludeIds: finishedProductId && !isAvailableStockLine ? [finishedProductId] : [],
                       selectedId: line.stockId,
                     })
                     return (
-                      <tr key={line.key} style={{ borderTop: '1px solid #F1F5F9' }}>
+                      <tr key={line.key} style={{
+                        borderTop: '1px solid #F1F5F9',
+                        background: isAvailableStockLine ? '#FFFBEB' : undefined,
+                      }}
+                      >
                         <td style={{ padding: '0.45rem 0.65rem', fontWeight: 700, color: '#111827', textTransform: 'lowercase' }}>
-                          {line.label}
+                          {isAvailableStockLine ? 'available' : line.label}
                           {line.role === 'gold' ? (
                             <div style={{ fontWeight: 600, fontSize: '0.68rem', color: '#64748B', marginTop: 2 }}>
                               fine gold
                             </div>
                           ) : null}
+                          {isAvailableStockLine ? (
+                            <div style={{ fontWeight: 600, fontSize: '0.68rem', color: '#B45309', marginTop: 2 }}>
+                              from Available stock
+                            </div>
+                          ) : null}
                         </td>
                         <td style={{ padding: '0.35rem 0.65rem' }}>
+                          {isAvailableStockLine ? (
+                            <div style={{
+                              padding: '0.45rem 0.55rem',
+                              borderRadius: '0.4rem',
+                              border: '1px solid #FDE68A',
+                              background: '#FFFBEB',
+                              fontSize: '0.84rem',
+                              fontWeight: 700,
+                              color: '#92400E',
+                            }}
+                            >
+                              {line.stockLabel || option?.name || line.label}
+                            </div>
+                          ) : (
                           <select
                             aria-label={`Product for ${line.label}`}
                             value={line.stockId}
@@ -1994,6 +2359,7 @@ export default function ERPGoldAlloyTab({
                               <option key={opt.id} value={opt.id}>{opt.inputLabel || opt.label}</option>
                             ))}
                           </select>
+                          )}
                         </td>
                         <td style={{
                           padding: '0.45rem 0.65rem',
@@ -2024,8 +2390,13 @@ export default function ERPGoldAlloyTab({
                             step="0.0001"
                             value={line.purity}
                             onChange={(e) => updateLine(line.key, { purity: e.target.value })}
-                            disabled={formLocked}
-                            style={{ ...fieldStyle, textAlign: 'right' }}
+                            disabled={formLocked || isAvailableStockLine}
+                            readOnly={isAvailableStockLine}
+                            style={{
+                              ...fieldStyle,
+                              textAlign: 'right',
+                              background: isAvailableStockLine ? '#FFFBEB' : fieldStyle.background,
+                            }}
                             placeholder="1"
                           />
                         </td>
@@ -2284,6 +2655,8 @@ export default function ERPGoldAlloyTab({
             {mixFormMode !== 'view' && !postCheck.ok && postingEnabled ? (
               <p style={{ margin: '0.55rem 0 0', fontSize: '0.78rem', color: '#B45309' }}>{postCheck.message}</p>
             ) : null}
+              </div>
+            )}
           </div>
         </div>
       ) : null}

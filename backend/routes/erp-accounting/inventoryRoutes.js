@@ -47,6 +47,8 @@ const alloyMixSchema = Joi.object({
   karat: Joi.number().positive().required(),
   targetGross: Joi.number().positive().required(),
   finishedProductId: objectId.required(),
+  /** Available stock add-on / wash: finished SKU may also be consumed. */
+  allowFinishedAsInput: Joi.boolean().optional(),
   lines: Joi.array().items(Joi.object({
     itemId: objectId.required(),
     gross: Joi.number().positive().required(),
@@ -60,6 +62,7 @@ const alloyMixSchema = Joi.object({
     lossGross: Joi.number().min(0).optional(),
     role: Joi.string().trim().allow('').max(40).optional(),
     label: Joi.string().trim().allow('').max(80).optional(),
+    fromAvailableStock: Joi.boolean().optional(),
   })).min(1).required(),
   description: Joi.string().trim().allow('').max(1000).optional(),
   /** Update/Edit: reuse prior BMG batch instead of minting BMG-0002. */
@@ -469,6 +472,7 @@ function registerInventoryRoutes(deps) {
         description: req.body.description,
         reuseMixCode: req.body.reuseMixCode,
         lossDepartment: req.body.lossDepartment,
+        allowFinishedAsInput: Boolean(req.body.allowFinishedAsInput),
       })
       emitAlloyMixProductionUpdate(req, 'alloy-mix-post', {
         mixCode: result?.mixJob?.mixCode || null,

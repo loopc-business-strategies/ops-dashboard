@@ -498,6 +498,84 @@ export function listFinishedAlloyOptionsForKarat(karat, stockOptions = []) {
   return dedupeFinishedAlloyOptions(matched.length ? matched : list, karatNum)
 }
 
+/** Infer karat number from finished alloy name / purity (e.g. "22K Alloyed Gold" → 22). */
+export function inferKaratFromFinishedAlloyOption(option = {}) {
+  const text = `${option?.name || ''} ${option?.mainStock || ''}`
+  const named = text.match(/(\d{1,2})\s*k/i)
+  if (named) {
+    const n = Number(named[1])
+    if (n > 0 && resolveKaratRecipe(n)) return n
+  }
+  const purity = optionPurityScore(option)
+  if (!(purity > 0)) return null
+  const hit = GOLD_ALLOY_KARAT_RECIPES.find((row) => (
+    Math.abs(normalizeAlloyPurity(row.goldRatio) - purity) <= 0.01
+  ))
+  return hit?.karat || null
+}
+
+/**
+ * Finished alloy products with on-hand balance for the New mix → Available stock tab
+ * (e.g. 22K Alloyed Gold remaining grams).
+ */
+export function listAvailableFinishedAlloyStock(stockOptions = [], { karat } = {}) {
+  return listFinishedAlloyOptionsForKarat(karat || '', stockOptions)
+    .filter((row) => Number(row.quantity) > GROSS_EPS)
+    .map((row) => ({
+      ...row,
+      onHand: roundAlloyGrams(Number(row.quantity) || 0),
+      karat: inferKaratFromFinishedAlloyOption(row),
+    }))
+}
+
+/**
+ * Add (or replace) a finished-alloy available-stock row on the mix.
+ * Used to balance New mix with known gross/purity from inventory.
+ */
+export function addAvailableFinishedStockToMixLines(lines = [], option = {}, { gross } = {}) {
+  const id = String(option?.id || '')
+  const list = Array.isArray(lines) ? [...lines] : []
+  if (!id) return list
+  const qty = roundAlloyGrams(gross != null && gross !== '' ? Number(gross) : Number(option.quantity || option.onHand || 0))
+  if (!(qty > 0)) return list
+  const purity = option.purity || ''
+  const key = `available-${id}`
+  const nextLine = {
+    key,
+    label: option.name || 'available stock',
+    role: 'extra',
+    stockId: id,
+    stockLabel: option.name || '',
+    gross: qty,
+    purity: purity || '1',
+    pure: computeAlloyPure(qty, purity || '1'),
+    fromAvailableStock: true,
+  }
+  const idx = list.findIndex((line) => line.key === key || String(line.stockId) === id)
+  if (idx >= 0) {
+    list[idx] = { ...list[idx], ...nextLine }
+    return list
+  }
+  list.push(nextLine)
+  return list
+}
+
+/**
+ * Suggest how many grams of available finished stock to add:
+ * remaining shortfall to target when short, otherwise full on-hand.
+ */
+export function suggestAvailableStockAddGross({ onHand, lines = [], targetGross } = {}) {
+  const hand = roundAlloyGrams(Number(onHand) || 0)
+  if (!(hand > 0)) return 0
+  const summary = summarizeAlloyLines(lines, targetGross)
+  const target = Number(targetGross)
+  if (Number.isFinite(target) && target > 0) {
+    const shortfall = roundAlloyGrams(target - Number(summary.totalGross || 0))
+    if (shortfall > GROSS_EPS) return roundAlloyGrams(Math.min(hand, shortfall))
+  }
+  return hand
+}
+
 export function isAlloyExtraLineActive(line = {}) {
   return Boolean(String(line.stockId || '').trim())
     || Math.abs(Number(line.gross || 0)) > GROSS_EPS
@@ -546,8 +624,13 @@ export function validateAlloyMixPost({
   if (!active.length) {
     return { ok: false, message: 'Select input stocks with gross weight' }
   }
-  if (active.some((line) => line.stockId === finishedId)) {
-    return { ok: false, message: 'Finished product cannot also be an input stock' }
+  // Available-stock add-on / wash may consume the same finished SKU (net receive later).
+  const finishedAsInput = active.filter((line) => String(line.stockId) === finishedId)
+  if (finishedAsInput.length) {
+    const allFromAvailable = finishedAsInput.every((line) => line.fromAvailableStock)
+    if (!allFromAvailable) {
+      return { ok: false, message: 'Finished product cannot also be an input stock' }
+    }
   }
   for (const line of active) {
     const option = (Array.isArray(stockOptions) ? stockOptions : []).find((row) => row.id === line.stockId)
@@ -597,11 +680,20 @@ export function buildAlloyMixPayload({
   const reuse = normalizeAlloyMixBatchNo(reuseMixCode)
     || String(reuseMixCode || '').trim().toUpperCase()
   const dept = String(lossDepartment || '').trim()
+  const active = activeAlloyMixLines(lines)
+  const finishedId = String(finishedProductId || '')
+  const allowFinishedAsInput = Boolean(
+    finishedId
+    && active.some((line) => (
+      line.fromAvailableStock && String(line.stockId) === finishedId
+    )),
+  )
   return {
     karat: Number(karat),
     targetGross: Number(targetGross),
-    finishedProductId: String(finishedProductId || ''),
-    lines: activeAlloyMixLines(lines).map((line) => {
+    finishedProductId: finishedId,
+    allowFinishedAsInput,
+    lines: active.map((line) => {
       const remain = Number(line.gross) || 0
       const original = Number(line.originalGross)
       const consume = Number.isFinite(original) && original > remain + 0.0005
@@ -613,6 +705,7 @@ export function buildAlloyMixPayload({
         gross: consume,
         role: line.role || '',
         label: line.label || '',
+        ...(line.fromAvailableStock ? { fromAvailableStock: true } : {}),
       }
       // Remain in finished after oxidation (inventory / Inputs OUT).
       if (consume > remain + 0.0005) {

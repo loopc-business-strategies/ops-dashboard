@@ -29,6 +29,10 @@ import {
   alloyMixStatusFromReason,
   buildAlloyMixReasonBase,
   buildAlloyMixPayload,
+  addAvailableFinishedStockToMixLines,
+  inferKaratFromFinishedAlloyOption,
+  listAvailableFinishedAlloyStock,
+  suggestAvailableStockAddGross,
   normalizeAlloyMixBatchNo,
   suggestNextAlloyMixBatchNo,
   computeCalculatedGrossFromGoldWeight,
@@ -843,5 +847,103 @@ describe('goldAlloyCalculator', () => {
     })
     expect(merged.targetGross).toBe(571.51)
     expect(merged.consumed.some((c) => c.name === 'cadmium' && c.gross === 20)).toBe(true)
+  })
+
+  test('Available stock lists finished alloy on hand and infers karat', () => {
+    const options = [
+      {
+        id: 'f22',
+        name: '22K Alloyed Gold',
+        mainStock: 'gold',
+        purity: '0.916',
+        kind: 'product',
+        quantity: 42.5,
+      },
+      {
+        id: 'f18',
+        name: '18K Alloyed Gold',
+        mainStock: 'gold',
+        purity: '0.75',
+        kind: 'product',
+        quantity: 0,
+      },
+      {
+        id: 'au',
+        name: 'Fine Gold',
+        mainStock: 'gold',
+        purity: '1',
+        kind: 'product',
+        quantity: 100,
+      },
+    ]
+    expect(inferKaratFromFinishedAlloyOption(options[0])).toBe(22)
+    const available = listAvailableFinishedAlloyStock(options, { karat: 22 })
+    expect(available).toHaveLength(1)
+    expect(available[0]).toMatchObject({ id: 'f22', onHand: 42.5, karat: 22 })
+    expect(listAvailableFinishedAlloyStock(options, { karat: 18 })).toHaveLength(0)
+  })
+
+  test('Available stock add-on balances shortfall and wash post allows finished as input', () => {
+    let lines = createBlankAlloyMixLines()
+    lines = addAlloyLineByKey(lines, 'gold')
+    lines = addAlloyLineByKey(lines, 'silver')
+    lines = applyAlloyRecipeToLines(lines, {
+      targetGross: 100,
+      goldRatio: 91.6,
+      alloyRatio: 8.4,
+    }).map((line) => {
+      if (line.role === 'gold') return { ...line, stockId: 'g1', gross: 70, pure: 70 }
+      if (line.role === 'alloy') return { ...line, stockId: 's1', gross: 10, pure: 10 }
+      return line
+    })
+    expect(suggestAvailableStockAddGross({ onHand: 42.5, lines, targetGross: 100 })).toBe(20)
+
+    const finished = {
+      id: 'f22',
+      name: '22K Alloyed Gold',
+      purity: '0.916',
+      quantity: 42.5,
+      onHand: 42.5,
+      karat: 22,
+    }
+    lines = addAvailableFinishedStockToMixLines(lines, finished, { gross: 20 })
+    expect(lines.find((l) => l.fromAvailableStock)).toMatchObject({
+      stockId: 'f22',
+      gross: 20,
+      fromAvailableStock: true,
+    })
+    expect(summarizeAlloyLines(lines, 100).balanced).toBe(true)
+
+    const stockOptions = [
+      { id: 'g1', name: 'Fine Gold', quantity: 200, kind: 'product' },
+      { id: 's1', name: 'Silver', quantity: 50, kind: 'product' },
+      { id: 'f22', name: '22K Alloyed Gold', quantity: 42.5, kind: 'product', purity: '0.916' },
+    ]
+    expect(validateAlloyMixPost({
+      karat: 22,
+      targetGross: 100,
+      lines,
+      finishedProductId: 'f22',
+      stockOptions,
+    }).ok).toBe(true)
+
+    const washLines = addAvailableFinishedStockToMixLines([], finished, { gross: 42.5 })
+    const washCheck = validateAlloyMixPost({
+      karat: 22,
+      targetGross: 42.5,
+      lines: washLines,
+      finishedProductId: 'f22',
+      stockOptions,
+    })
+    expect(washCheck.ok).toBe(true)
+    const payload = buildAlloyMixPayload({
+      karat: 22,
+      targetGross: 42.5,
+      finishedProductId: 'f22',
+      lines: washLines,
+      reuseMixCode: 'BMG-0009',
+    })
+    expect(payload.allowFinishedAsInput).toBe(true)
+    expect(payload.lines[0].fromAvailableStock).toBe(true)
   })
 })

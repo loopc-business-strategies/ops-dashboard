@@ -300,6 +300,11 @@ function createAlloyMixService({
     reuseMixCode = '',
     /** Department that caused this AML step (melting / rolling / update). */
     lossDepartment = '',
+    /**
+     * Allow consume of the finished SKU (Available stock add-on / wash).
+     * Net inventory is still receive target after consume.
+     */
+    allowFinishedAsInput = false,
   } = {}) {
     const tenantKey = String(tenant || '').trim().toLowerCase()
     if (!allowedTenants.includes(tenantKey)) {
@@ -376,7 +381,7 @@ function createAlloyMixService({
     }
 
     const finishedId = String(finishedProductId)
-    if (inputLines.some((line) => line.itemId === finishedId)) {
+    if (inputLines.some((line) => line.itemId === finishedId) && !allowFinishedAsInput) {
       throw httpError(400, 'Finished product cannot also be an input stock')
     }
 
