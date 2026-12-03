@@ -544,13 +544,34 @@ async function returnAlloyMixToVaultAfterMetalOut({
   } = require('../erpAccounting/alloyMixFloorBridge')
   const AlloyMixJob = require('../../models/AlloyMixJob')
   const ProductionStockLot = require('../../models/ProductionStockLot')
-  const job = await AlloyMixJob.findOne({
+  const dept = normalizeFloorDepartment(department) || String(department || '').trim().toLowerCase()
+  // Prefer the floor dept that booked Metal Out; fall back if keys drifted.
+  let job = await AlloyMixJob.findOne({
     mixCode: code,
     isDeleted: { $ne: true },
     status: 'in_department',
-    currentDepartment: normalizeFloorDepartment(department) || department,
+    ...(dept ? { currentDepartment: dept } : {}),
   })
-  if (!job) return null
+  if (!job) {
+    job = await AlloyMixJob.findOne({
+      mixCode: code,
+      isDeleted: { $ne: true },
+      status: 'in_department',
+    })
+  }
+  // Already back in vault (retry / double-approve) — keep Allocate card visible.
+  if (!job) {
+    const inVault = await AlloyMixJob.findOne({
+      mixCode: code,
+      isDeleted: { $ne: true },
+      status: 'in_vault',
+      currentDepartment: 'vault_room',
+    })
+    if (inVault) {
+      return serializeJob(inVault)
+    }
+    return null
+  }
 
   const QTY_EPS = 0.0005
   const gross = Number(outGross)

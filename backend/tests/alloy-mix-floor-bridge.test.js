@@ -752,4 +752,62 @@ describe('alloy mix floor bridge', () => {
     expect(amlLive.length).toBeGreaterThan(firstAmlCount)
     expect(liveAmlGrams).toBeCloseTo(0.8, 5)
   })
+
+  test('reconcile reopens closed job when Vault still has open Melting return visit', async () => {
+    const { user, fineGold, silver, finished, service } = await seedMixFixture()
+    const result = await service.postAlloyMix({
+      user,
+      tenant: 'mg',
+      karat: 18,
+      targetGross: 100,
+      finishedProductId: String(finished._id),
+      lines: [
+        { itemId: String(fineGold._id), gross: 75, role: 'gold', label: 'gold' },
+        { itemId: String(silver._id), gross: 25, role: 'silver', label: 'silver' },
+      ],
+      reuseMixCode: 'BMG-0008',
+    })
+    const mixCode = result.mixJob.mixCode
+    expect(mixCode).toBe('BMG-0008')
+
+    await allocateMixJob({ user, mixId: result.mixJob.id, toDepartment: 'melting' })
+    await receiveMixJob({
+      user,
+      mixId: result.mixJob.id,
+      decision: 'APPROVED',
+      actorDepartment: 'melting',
+    })
+    await allocateMixJob({
+      user,
+      mixId: result.mixJob.id,
+      toDepartment: 'vault_room',
+    })
+
+    const openVault = await OperationsProductionEntry.findOne({
+      source: 'gold_alloy',
+      departmentKey: 'vault_room',
+      alloyMixCode: mixCode,
+      metalOut: null,
+    }).lean()
+    expect(openVault).toBeTruthy()
+    expect(String(openVault.transferFromDepartment || '').toLowerCase()).toBe('melting')
+
+    // Simulate reverse/Update leaving Ops visit open while job is closed.
+    await AlloyMixJob.updateOne(
+      { mixCode },
+      { $set: { status: 'closed', isDeleted: true, closedAt: new Date() } },
+    )
+    expect(
+      await AlloyMixJob.countDocuments({
+        mixCode,
+        isDeleted: { $ne: true },
+        status: { $ne: 'closed' },
+      }),
+    ).toBe(0)
+
+    // listMixJobs auto-reconciles open Vault Melting/Rolling returns into Allocate.
+    const jobs = await listMixJobs({})
+    const vaultJobs = jobs.filter((j) => j.currentDepartment === 'vault_room' && j.status === 'in_vault')
+    expect(vaultJobs.some((j) => j.mixCode === mixCode)).toBe(true)
+  })
 })
