@@ -366,8 +366,9 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       ] = await Promise.all(corePromises)
       if (ac.signal.aborted) return
 
-      // MG rarely has PCC live-floor payloads; workbook prior-day + attendance still count as loaded.
-      if (!hasFloorLoadSignal({
+      // LoopC: fail fast on empty first wave. MG: defer until wave-2 late ops/attendance retry
+      // (cold-load contention often nulls workbook while PCC live-floor is empty by design).
+      const firstWaveSignal = hasFloorLoadSignal({
         summaryRes,
         boardRes,
         widgetsRes,
@@ -375,10 +376,10 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         opsEntriesAllRes,
         floorAttendanceRes: isMg ? floorAttendanceRes : null,
         isMg,
-      })) {
-        setError('Unable to load production floor data')
-      } else {
-        setError(null)
+      })
+      if (!isMg) {
+        if (!firstWaveSignal) setError('Unable to load production floor data')
+        else setError(null)
       }
 
       // When not MG, floorAttendanceRes is undefined (not pushed). When MG and fetch fails, null.
@@ -397,7 +398,26 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       if (!soft) setLoading(false)
 
       const needLateAttendance = isMg && !floorAttendanceRes
-      const [yesterdayReport, deptsRes, floorSessions, employeesRes, passesRes, processesRes, stockOverview, alertsRes, weightVarianceRes, movementsRes, timeAveragesRes, lossLimitsRes, departmentManagersRes, floorAttendanceLateRes] = await Promise.all([
+      const needLateOpsToday = usesWorkbook && opsEntriesRes == null
+      const needLateOpsAll = usesWorkbook && opsEntriesAllRes == null
+      const [
+        yesterdayReport,
+        deptsRes,
+        floorSessions,
+        employeesRes,
+        passesRes,
+        processesRes,
+        stockOverview,
+        alertsRes,
+        weightVarianceRes,
+        movementsRes,
+        timeAveragesRes,
+        lossLimitsRes,
+        departmentManagersRes,
+        floorAttendanceLateRes,
+        opsEntriesLateRes,
+        opsEntriesAllLateRes,
+      ] = await Promise.all([
         productionControlApi.reportDaily({ date: dayKey(addDays(new Date(), -1)) }, { signal: ac.signal }).catch(() => null),
         productionControlApi.listDepartments({ signal: ac.signal }).catch(() => null),
         productionControlApi.listFloorSessions({ status: 'OPEN' }, { signal: ac.signal }).catch(() => null),
@@ -412,17 +432,27 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         isMg ? mgFloorBatchEntriesApi.lossLimits().catch(() => null) : null,
         isMg ? mgFloorBatchEntriesApi.departmentManagers().catch(() => null) : null,
         needLateAttendance ? fetchOpenFloorAttendance(ac.signal) : null,
+        needLateOpsToday
+          ? productionControlApi.listOperationsEntries(
+            { date: today, limit: 500 },
+            { signal: ac.signal },
+          ).catch(() => null)
+          : null,
+        needLateOpsAll
+          ? (isMg ? fetchMgPriorOpsEntries(ac.signal) : fetchPriorOpsEntries(ac.signal))
+          : null,
       ])
       if (ac.signal.aborted) return
-      // Clear sticky first-wave error once stock / attendance / managers arrive.
-      if (stockOverview || floorAttendanceLateRes || departmentManagersRes || payloadRef.current?.opsEntries?.length) {
-        setError(null)
-      }
+
       publish({
         ...(timeAveragesRes?.averages ? { timeAverages: timeAveragesRes.averages } : {}),
         ...(lossLimitsRes?.limits ? { lossLimits: lossLimitsRes.limits } : {}),
         ...(departmentManagersRes?.managers ? { departmentManagers: departmentManagersRes.managers } : {}),
         ...(needLateAttendance ? attendancePayload(floorAttendanceLateRes) : {}),
+        ...(usesWorkbook ? opsEntriesPublishPatch(
+          needLateOpsToday ? opsEntriesLateRes : null,
+          needLateOpsAll ? opsEntriesAllLateRes : null,
+        ) : {}),
         yesterdayReport,
         deptsRes,
         floorSessions,
@@ -435,6 +465,32 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         movementsRes,
         metalMovements: movementsRes?.movements || [],
       })
+
+      // Final MG/LoopC floor signal after late retries + secondary APIs.
+      const payload = payloadRef.current || {}
+      const lateFloorSignal = hasFloorLoadSignal({
+        summaryRes: payload.summaryRes ?? summaryRes,
+        boardRes: payload.boardRes ?? boardRes,
+        widgetsRes: payload.widgetsRes ?? widgetsRes,
+        opsEntriesRes: payload.opsEntries != null ? { entries: payload.opsEntries } : (opsEntriesLateRes ?? opsEntriesRes),
+        opsEntriesAllRes: payload.opsEntriesAll != null ? { entries: payload.opsEntriesAll } : (opsEntriesAllLateRes ?? opsEntriesAllRes),
+        floorAttendanceRes: isMg
+          ? (payload.floorAttendanceOpen ?? floorAttendanceLateRes ?? floorAttendanceRes)
+          : null,
+        isMg,
+      })
+      const secondaryOk = Boolean(
+        stockOverview
+        || timeAveragesRes
+        || lossLimitsRes
+        || departmentManagersRes
+        || floorAttendanceLateRes
+        || payload.floorAttendanceOpen != null
+        || payload.opsEntries != null
+        || payload.opsEntriesAll != null,
+      )
+      if (lateFloorSignal || secondaryOk || firstWaveSignal) setError(null)
+      else setError('Unable to load production floor data')
 
       setStockLedgerLoading(true)
       const stockMoveRes = await productionControlApi
