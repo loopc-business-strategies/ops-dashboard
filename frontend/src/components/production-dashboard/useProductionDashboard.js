@@ -8,7 +8,10 @@ import { getTenantBranding } from '../../config/tenantBranding'
 import { buildDashboardModel, dayKey, addDays } from './buildDashboardModel'
 import { applyLoopcOpsEntriesToModel } from './applyLoopcOpsEntries'
 import { matchDashboardDeptKey } from './departmentConfig'
+import { hasFloorLoadSignal, opsEntriesPublishPatch } from './opsPayload'
 import { subscribeRealtimeEvents } from '../../utils/realtimeEventsBus'
+
+export { opsEntriesPublishPatch, hasFloorLoadSignal } from './opsPayload'
 
 function attendanceRowsFrom(attendanceRes) {
   if (!attendanceRes) return null
@@ -363,15 +366,23 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       ] = await Promise.all(corePromises)
       if (ac.signal.aborted) return
 
-      if (!isLoopc && !summaryRes && !boardRes && !widgetsRes && !opsEntriesRes) {
+      // MG rarely has PCC live-floor payloads; workbook prior-day + attendance still count as loaded.
+      if (!hasFloorLoadSignal({
+        summaryRes,
+        boardRes,
+        widgetsRes,
+        opsEntriesRes,
+        opsEntriesAllRes,
+        floorAttendanceRes: isMg ? floorAttendanceRes : null,
+        isMg,
+      })) {
         setError('Unable to load production floor data')
       } else {
         setError(null)
       }
 
-      const opsEntries = opsEntriesRes?.entries || opsEntriesRes?.items || []
-      const opsEntriesAll = opsEntriesAllRes?.entries || opsEntriesAllRes?.items || []
       // When not MG, floorAttendanceRes is undefined (not pushed). When MG and fetch fails, null.
+      // Do not publish empty ops arrays when a fetch failed — preserves soft-refresh / prior payload.
       publish({
         summaryRes,
         boardRes,
@@ -380,10 +391,7 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         flowRes,
         todayReport,
         meRes,
-        ...(usesWorkbook ? {
-          opsEntries: Array.isArray(opsEntries) ? opsEntries : [],
-          opsEntriesAll: Array.isArray(opsEntriesAll) ? opsEntriesAll : [],
-        } : {}),
+        ...(usesWorkbook ? opsEntriesPublishPatch(opsEntriesRes, opsEntriesAllRes) : {}),
         ...(isMg ? attendancePayload(floorAttendanceRes) : {}),
       })
       if (!soft) setLoading(false)
@@ -406,6 +414,10 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         needLateAttendance ? fetchOpenFloorAttendance(ac.signal) : null,
       ])
       if (ac.signal.aborted) return
+      // Clear sticky first-wave error once stock / attendance / managers arrive.
+      if (stockOverview || floorAttendanceLateRes || departmentManagersRes || payloadRef.current?.opsEntries?.length) {
+        setError(null)
+      }
       publish({
         ...(timeAveragesRes?.averages ? { timeAverages: timeAveragesRes.averages } : {}),
         ...(lossLimitsRes?.limits ? { lossLimits: lossLimitsRes.limits } : {}),
@@ -480,17 +492,13 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       const floorAttendanceRes = isMg
         ? (usesWorkbook ? rest[2] : rest[0])
         : null
-      const opsEntries = opsEntriesRes?.entries || opsEntriesRes?.items || []
-      const opsEntriesAll = opsEntriesAllRes?.entries || opsEntriesAllRes?.items || []
+      // Preserve previously loaded workbook/attendance when a poll request fails (null).
       publish({
-        summaryRes,
-        boardRes,
-        widgetsRes,
-        shiftRes,
-        ...(usesWorkbook ? {
-          opsEntries: Array.isArray(opsEntries) ? opsEntries : [],
-          opsEntriesAll: Array.isArray(opsEntriesAll) ? opsEntriesAll : [],
-        } : {}),
+        ...(summaryRes != null ? { summaryRes } : {}),
+        ...(boardRes != null ? { boardRes } : {}),
+        ...(widgetsRes != null ? { widgetsRes } : {}),
+        ...(shiftRes != null ? { shiftRes } : {}),
+        ...(usesWorkbook ? opsEntriesPublishPatch(opsEntriesRes, opsEntriesAllRes) : {}),
         ...(isMg ? attendancePayload(floorAttendanceRes) : {}),
       })
     } catch {
