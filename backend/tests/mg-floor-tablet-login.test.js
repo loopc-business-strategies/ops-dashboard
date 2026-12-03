@@ -8,8 +8,10 @@ const {
   disconnectMongooseIfConnected,
 } = require('./mongoMemoryTestServer')
 
+const crypto = require('crypto')
 const createApp = require('../app')
 const User = require('../models/User')
+const Employee = require('../models/Employee')
 const MgFloorAttendance = require('../models/MgFloorAttendance')
 
 let mongo
@@ -75,6 +77,7 @@ afterEach(async () => {
   if (!isMongooseConnected(mongoose)) return
   await Promise.all([
     (await User.getTenantModel('mg')).deleteMany({}),
+    (await Employee.getTenantModel('mg')).deleteMany({}),
     (await MgFloorAttendance.getTenantModel('mg')).deleteMany({}),
   ])
 }, 60000)
@@ -162,6 +165,25 @@ describe('tablet attendance', () => {
     expect(rows[0].status).toBe('CLOSED')
     expect(rows[0].closedBy).toBe('user')
     expect(rows[0].loginMethod).toBe('password')
+  })
+
+  test('attendance login can move an open session to a new floor department after Switch Department', async () => {
+    const op = await createTenantUser('mg', { floorDepartment: 'melting' })
+    const call = (body = {}) =>
+      floorClient(request(app).post('/api/mg-floor/attendance/login')).set(bearer(op)).send(body)
+
+    const first = await call({ loginMethod: 'password', floorDepartment: 'melting' })
+    expect(first.status).toBe(201)
+    expect(first.body.attendance.floorDepartment).toBe('melting')
+
+    const switched = await call({ loginMethod: 'password', floorDepartment: 'rolling' })
+    expect(switched.status).toBe(200)
+    expect(switched.body.reused).toBe(true)
+    expect(switched.body.attendance.floorDepartment).toBe('rolling')
+
+    const TenantUser = await User.getTenantModel('mg')
+    const refreshed = await TenantUser.findById(op._id).lean()
+    expect(refreshed.floorDepartment).toBe('rolling')
   })
 
   test('a login left open from a previous day is closed automatically on the next login', async () => {
@@ -282,5 +304,42 @@ describe('tablet attendance', () => {
       company: 'mg',
     })
     expect(afterRevoke.status).toBe(401)
+  })
+
+  test('HR employee QR auto-provisions a floorOnly shadow user and hides it from Admin Users', async () => {
+    const admin = await createTenantUser('mg', { role: 'super_admin', floorDepartment: '' })
+    const TenantEmployee = await Employee.getTenantModel('mg')
+    const rawToken = `mgemp_${crypto.randomBytes(24).toString('hex')}`
+    const qrTokenHash = crypto.createHash('sha256').update(rawToken).digest('hex')
+    await TenantEmployee.create({
+      name: 'MIRZAAKBAROV YUSUFOSIMIY',
+      idNumber: 'ID-QR-77',
+      employeeCode: 'EMP-QR-77',
+      status: 'ACTIVE',
+      qrTokenHash,
+      qrIssuedAt: new Date(),
+    })
+
+    const qrLogin = await floorClient(request(app).post('/api/auth/qr-login')).send({
+      qrToken: rawToken,
+      company: 'mg',
+      floorDepartment: 'melting',
+    })
+    expect(qrLogin.status).toBe(200)
+    expect(qrLogin.body.user.name).toBe('MIRZAAKBAROV YUSUFOSIMIY')
+
+    const TenantUser = await User.getTenantModel('mg')
+    const shadow = await TenantUser.findOne({ employeeCode: /^EMP-QR-77$/i })
+    expect(shadow).toBeTruthy()
+    expect(shadow.floorOnly).toBe(true)
+    expect(shadow.email).toMatch(/^floor\./i)
+
+    const listed = await request(app)
+      .get('/api/auth/users')
+      .set({ Host: HOST, 'x-tenant': 'mg', ...bearer(admin) })
+    expect(listed.status).toBe(200)
+    const names = (listed.body.users || []).map((u) => u.name)
+    expect(names).toContain(admin.name)
+    expect(names).not.toContain('MIRZAAKBAROV YUSUFOSIMIY')
   })
 })

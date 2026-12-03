@@ -156,6 +156,7 @@ const loginSchema = Joi.object({
   company: Joi.string().trim().valid(...getTenantKeys()).optional(),
   name: Joi.string().trim().min(2).max(80).required(),
   password: Joi.string().min(1).max(128).required(),
+  floorDepartment: Joi.string().trim().allow('').max(80).optional(),
 })
 
 const changePasswordSchema = Joi.object({
@@ -388,6 +389,11 @@ router.post('/login', validateBody(loginSchema), async (req, res) => {
     if (!user.isActive)
       return res.status(401).json({ success: false, message: 'Account deactivated. Contact your admin.' })
 
+    const targetDept = normalizeFloorDepartment(req.body?.floorDepartment || '')
+    if (targetDept && normalizeFloorDepartment(user.floorDepartment) !== targetDept) {
+      user.floorDepartment = targetDept
+    }
+
     user.lastLogin = new Date()
     await user.save({ validateBeforeSave: false })
 
@@ -395,7 +401,9 @@ router.post('/login', validateBody(loginSchema), async (req, res) => {
       resource: 'Auth',
       resourceId: user._id,
       action: 'login',
-      detail: `Signed in as ${user.name}`,
+      detail: targetDept
+        ? `Signed in as ${user.name} (floor department ${targetDept})`
+        : `Signed in as ${user.name}`,
       module: 'auth',
       ip: req.ip || req.headers?.['x-forwarded-for'] || '',
       userAgent: req.headers?.['user-agent'] || '',
@@ -413,6 +421,9 @@ router.post('/login', validateBody(loginSchema), async (req, res) => {
 // ==========================================
 const hashFloorQrToken = (raw) =>
   crypto.createHash('sha256').update(String(raw || '').trim()).digest('hex')
+
+/** Auto-provisioned MG Floor shadow accounts from HR employee QR (not Admin-created users). */
+const isAutoFloorShadowEmail = (email) => /^floor\.[^@]+@.+\.local$/i.test(String(email || ''))
 
 const qrLoginSchema = Joi.object({
   qrToken: Joi.string().trim().min(16).max(256).required(),
@@ -466,7 +477,15 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
           user.floorDepartment = targetDept
           await user.save({ validateBeforeSave: false })
         }
+        // Existing auto-provisioned floor shadow users: keep them off Admin → Users.
+        if (user && (user.floorOnly || isAutoFloorShadowEmail(user.email))) {
+          if (!user.floorOnly) {
+            user.floorOnly = true
+            await user.save({ validateBeforeSave: false })
+          }
+        }
         if (!user && targetDept) {
+          // Tablet auth still needs a User JWT, but mark floorOnly so Admin → Users stays clean.
           const cleanName = String(emp.name || emp.employeeCode || 'Employee').trim()
           const safeCode = String(emp.employeeCode || emp._id).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '')
           const uniqueEmail = `floor.${safeCode}.${crypto.randomBytes(3).toString('hex')}@${tenant}.local`
@@ -482,6 +501,7 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
             floorDepartment: targetDept,
             employeeCode: emp.employeeCode || '',
             isActive: true,
+            floorOnly: true,
           })
         }
         if (!user) {
@@ -499,6 +519,12 @@ router.post('/qr-login', validateBody(qrLoginSchema), async (req, res) => {
 
     if (!user.isActive) {
       return res.status(401).json({ success: false, message: 'Account deactivated. Contact your admin.' })
+    }
+
+    // Dedicated floor QR users: apply the tablet department chip when provided.
+    const qrDept = normalizeFloorDepartment(requestedDept || '')
+    if (qrDept && normalizeFloorDepartment(user.floorDepartment) !== qrDept) {
+      user.floorDepartment = qrDept
     }
 
     user.lastLogin = new Date()
@@ -887,7 +913,12 @@ router.post('/refresh', protect, async (req, res) => {
 router.get('/users', protect, restrictTo('super_admin'), async (req, res) => {
   try {
     const TenantUser = await User.getTenantModel(req.tenant)
-    const users = await TenantUser.find({ isDeleted: { $ne: true } }).select('-password').sort({ createdAt: -1 })
+    // Hide MG Floor shadow accounts (HR employee QR auto-provision) from Admin → Users
+    const users = await TenantUser.find({
+      isDeleted: { $ne: true },
+      floorOnly: { $ne: true },
+      email: { $not: /^floor\.[^@]+@.+\.local$/i },
+    }).select('-password').sort({ createdAt: -1 })
     res.json({ success: true, count: users.length, users })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })

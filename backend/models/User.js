@@ -166,6 +166,16 @@ const userSchema = new mongoose.Schema(
       default: true,
     },
 
+    /**
+     * Shadow account created only so an HR employee can sign into MG Floor via personal QR.
+     * Hidden from Admin → Users; not a real dashboard login account.
+     */
+    floorOnly: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
     isDeleted: {
       type: Boolean,
       default: false,
