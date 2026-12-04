@@ -911,6 +911,91 @@ function comparePayrollRows(a, b, key, dir) {
   return (employeeCodeNumericSuffix(a.employeeCode) - employeeCodeNumericSuffix(b.employeeCode)) * mult
 }
 
+function PermanentDeleteModal({
+  open,
+  preview,
+  loadingPreview,
+  confirming,
+  error,
+  onCancel,
+  onConfirm,
+  t,
+}) {
+  if (!open) return null
+  const emp = preview?.employee || {}
+  const ui = preview?.uiCounts || {}
+  return (
+    <div className="fixed inset-0 z-[960] flex items-center justify-center p-4">
+      <button
+        type="button"
+        className="absolute inset-0 bg-slate-950/45"
+        aria-label={t('close')}
+        onClick={onCancel}
+        disabled={confirming}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="hr-permanent-delete-title"
+        className="relative w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl"
+      >
+        <div className="border-b border-slate-200 px-5 py-4">
+          <h3 id="hr-permanent-delete-title" className="text-base font-semibold text-slate-900">
+            {t('permanentDeleteTitle')}
+          </h3>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            {t('permanentDeleteConfirmPrompt')}
+          </p>
+        </div>
+        <div className="space-y-3 px-5 py-4 text-sm text-slate-700">
+          {loadingPreview ? (
+            <p className="text-slate-500">{t('permanentDeleteLoadingPreview')}</p>
+          ) : (
+            <>
+              <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5">
+                <p><span className="font-medium text-slate-500">{t('name')}:</span> {emp.name || '—'}</p>
+                <p className="mt-1">
+                  <span className="font-medium text-slate-500">{t('employeeCode')}:</span>{' '}
+                  {emp.employeeCode || '—'}
+                </p>
+                <p className="mt-1 break-all">
+                  <span className="font-medium text-slate-500">ID:</span> {emp._id || '—'}
+                </p>
+              </div>
+              <ul className="space-y-1 text-sm">
+                <li>{interpolate(t('permanentDeleteAttendanceCount'), { count: ui.attendance ?? 0 })}</li>
+                <li>{interpolate(t('permanentDeletePayrollCount'), { count: ui.payroll ?? 0 })}</li>
+                <li>{interpolate(t('permanentDeleteOtherCount'), { count: ui.other ?? 0 })}</li>
+              </ul>
+            </>
+          )}
+          {error ? (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          ) : null}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          <button
+            type="button"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            onClick={onCancel}
+            disabled={confirming}
+          >
+            {t('cancel')}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+            onClick={onConfirm}
+            disabled={loadingPreview || confirming || !preview?.backupId}
+          >
+            {confirming ? t('permanentDeleteDeleting') : t('permanentDeleteConfirmButton')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ── Employee List sub-tab ────────────────────────
 function EmployeeList({ token, company }) {
   const { t, langCode } = useLanguage()
@@ -927,6 +1012,7 @@ function EmployeeList({ token, company }) {
   const [monthLoading, setMonthLoading] = useState(false)
   const [formMode, setFormMode] = useState(null)
   const [error, setError] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
   const [profileId, setProfileId] = useState(null)
   const [pdfBusy, setPdfBusy] = useState(false)
   const [excelBusy, setExcelBusy] = useState(false)
@@ -941,6 +1027,11 @@ function EmployeeList({ token, company }) {
   const [bulkQrBusy, setBulkQrBusy] = useState(false)
   const [qrScanOpen, setQrScanOpen] = useState(false)
   const [payslipRow, setPayslipRow] = useState(null)
+  const [deletePreview, setDeletePreview] = useState(null)
+  const [deletePreviewLoading, setDeletePreviewLoading] = useState(false)
+  const [deleteConfirming, setDeleteConfirming] = useState(false)
+  const [deleteModalError, setDeleteModalError] = useState('')
+  const [deleteTargetId, setDeleteTargetId] = useState(null)
   const structured = isStructuredPayrollEnabled(company)
 
   const handleGenerateEmployeeQr = async (emp) => {
@@ -1054,14 +1145,58 @@ function EmployeeList({ token, company }) {
     return () => { mounted = false }
   }, [payrollAsOf, loadPayrollEmployees])
 
-  const handleDelete = async (id, name) => {
-    if (!window.confirm(interpolate(t('confirmDeleteNamed'), { name }))) return
+  const resetDeleteModal = () => {
+    setDeleteTargetId(null)
+    setDeletePreview(null)
+    setDeleteModalError('')
+    setDeletePreviewLoading(false)
+    setDeleteConfirming(false)
+  }
+
+  const closeDeleteModal = () => {
+    if (deleteConfirming) return
+    resetDeleteModal()
+  }
+
+  const handleDelete = async (id) => {
+    setError('')
+    setSuccessMsg('')
+    setDeleteTargetId(id)
+    setDeletePreview(null)
+    setDeleteModalError('')
+    setDeletePreviewLoading(true)
     try {
-      await hrAPI.deleteEmployee(token, id)
-      setEmployees((prev) => prev.filter((e) => e._id !== id))
-      setPayrollEmployees((prev) => prev.filter((e) => e._id !== id))
-    } catch {
-      setError(t('failedDeleteEmployee'))
+      const preview = await hrAPI.previewPermanentDelete(token, id)
+      setDeletePreview(preview)
+    } catch (err) {
+      setDeleteModalError(err?.response?.data?.message || t('failedDeleteEmployee'))
+    } finally {
+      setDeletePreviewLoading(false)
+    }
+  }
+
+  const handleConfirmPermanentDelete = async () => {
+    if (!deleteTargetId || !deletePreview?.backupId) return
+    setDeleteConfirming(true)
+    setDeleteModalError('')
+    try {
+      await hrAPI.permanentDeleteEmployee(token, deleteTargetId, {
+        confirm: true,
+        backupId: deletePreview.backupId,
+      })
+      const removedId = String(deleteTargetId)
+      setEmployees((prev) => prev.filter((e) => String(e._id) !== removedId))
+      setPayrollEmployees((prev) => prev.filter((e) => String(e._id) !== removedId))
+      resetDeleteModal()
+      setSuccessMsg(t('permanentDeleteSuccess'))
+      await Promise.all([
+        loadEmployees(),
+        loadMonthStats(filterYear, filterMonth),
+        loadPayrollEmployees(payrollAsOf),
+      ])
+    } catch (err) {
+      setDeleteModalError(err?.response?.data?.message || t('failedDeleteEmployee'))
+      setDeleteConfirming(false)
     }
   }
 
@@ -1553,6 +1688,9 @@ function EmployeeList({ token, company }) {
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">{error}</div>
       )}
+      {successMsg && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800">{successMsg}</div>
+      )}
 
       {formMode && (
         <EmployeeForm
@@ -1922,7 +2060,7 @@ function EmployeeList({ token, company }) {
                           )}
                           <button
                             type="button"
-                            onClick={() => handleDelete(emp._id, emp.name)}
+                            onClick={() => handleDelete(emp._id)}
                             className={`${ACTION_BTN} border-red-100 bg-white text-red-600 hover:border-red-200 hover:bg-red-50`}
                             aria-label={interpolate(t('deleteEmployeeAria'), { name: emp.name })}
                             title={t('delete')}
@@ -1964,6 +2102,16 @@ function EmployeeList({ token, company }) {
           onClose={() => setPayslipRow(null)}
         />
       ) : null}
+      <PermanentDeleteModal
+        open={Boolean(deleteTargetId)}
+        preview={deletePreview}
+        loadingPreview={deletePreviewLoading}
+        confirming={deleteConfirming}
+        error={deleteModalError}
+        onCancel={closeDeleteModal}
+        onConfirm={handleConfirmPermanentDelete}
+        t={t}
+      />
     </div>
   )
 }

@@ -8,7 +8,9 @@
 //   GET    /api/hr/employees/:id   ← get one employee
 //   POST   /api/hr/employees       ← create new employee
 //   PUT    /api/hr/employees/:id   ← update employee
-//   DELETE /api/hr/employees/:id   ← soft-delete employee (recoverable)
+//   GET    /api/hr/employees/:id/permanent-delete-preview ← backup + impact counts
+//   POST   /api/hr/employees/:id/permanent-delete ← hard-delete employee + HR history
+//   DELETE /api/hr/employees/:id   ← soft-delete employee (recoverable; API compat)
 //   GET    /api/hr/employees/activity ← HR activity log (who added/edited/deleted)
 //   GET/PUT /api/hr/employees/:id/salary-assignment  (LoopC structured payroll)
 // ==========================================
@@ -44,6 +46,10 @@ const {
   allocateNextEmployeeCode,
   resolveEmployeeCodeForCreate,
 } = require('../utils/employeeCode')
+const {
+  previewPermanentDelete,
+  executePermanentDelete,
+} = require('../services/hr/employeePermanentDeleteService')
 const AuditLog = require('../models/AuditLog')
 const { parseOffsetPagination } = require('../utils/pagination')
 
@@ -602,7 +608,87 @@ router.put('/:id', protect, validateParams(employeeIdParam), validateBody(update
   }
 })
 
+const permanentDeleteBody = Joi.object({
+  confirm: Joi.boolean().valid(true).required(),
+  backupId: Joi.string().trim().min(8).max(120).required(),
+})
+
+async function assertCanPermanentlyDeleteEmployee(req, employeeLike) {
+  if (!canManageEmployees(req.user)) {
+    const err = new Error('Only super admin or HR department head can delete employees.')
+    err.status = 403
+    throw err
+  }
+  if (req.user.role !== 'super_admin' && normalize(employeeLike?.department) !== 'hr') {
+    const err = new Error('HR department head can only delete HR employees.')
+    err.status = 403
+    throw err
+  }
+}
+
+// Preview permanent delete — backup + counts (no writes to employee docs)
+router.get('/:id/permanent-delete-preview', protect, validateParams(employeeIdParam), async (req, res) => {
+  try {
+    const TenantEmployee = await Employee.getTenantModel(req.tenant)
+    const employee = await TenantEmployee.findById(req.params.id).lean()
+    if (!employee) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' })
+    }
+    await assertCanPermanentlyDeleteEmployee(req, employee)
+
+    const preview = await previewPermanentDelete(req.tenant, req.params.id)
+    res.json({ success: true, ...preview })
+  } catch (err) {
+    const status = err.status || 500
+    res.status(status).json({ success: false, message: err.message || 'Server error.' })
+  }
+})
+
+// Confirm permanent delete — requires backupId from preview
+router.post(
+  '/:id/permanent-delete',
+  protect,
+  validateParams(employeeIdParam),
+  validateBody(permanentDeleteBody),
+  async (req, res) => {
+    try {
+      const TenantEmployee = await Employee.getTenantModel(req.tenant)
+      const employee = await TenantEmployee.findById(req.params.id).lean()
+      if (!employee) {
+        return res.status(404).json({ success: false, message: 'Employee not found.' })
+      }
+      await assertCanPermanentlyDeleteEmployee(req, employee)
+
+      const result = await executePermanentDelete(req.tenant, req.params.id, {
+        backupId: req.body.backupId,
+      })
+
+      await logEmployeeActivity(req, {
+        action: 'permanent_delete',
+        employee,
+        detail: `Permanently deleted ${employee.name} (${employee.employeeCode || employee._id}) and HR history`,
+        changes: {
+          ...snapshotEmployeeFields(employee),
+          deletedCounts: result.deleted,
+          backupId: result.backupId,
+        },
+      })
+
+      res.json({
+        success: true,
+        message: 'Employee permanently deleted.',
+        permanentDeleted: true,
+        ...result,
+      })
+    } catch (err) {
+      const status = err.status || 500
+      res.status(status).json({ success: false, message: err.message || 'Server error.' })
+    }
+  },
+)
+
 // DELETE employee — soft-delete so records stay recoverable (reactivate / recreate-by-id)
+// HR UI uses permanent-delete endpoints above; this remains for API compatibility.
 router.delete('/:id', protect, validateParams(employeeIdParam), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)

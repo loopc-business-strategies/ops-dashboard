@@ -22,6 +22,10 @@ const getNextEmployeeCode = async (_token) => (await axios.get(`${BASE}/next-cod
 const createEmployee = async (_token, data) => (await axios.post(BASE, data)).data
 const updateEmployee = async (_token, id, data) => (await axios.put(`${BASE}/${id}`, data)).data
 const deleteEmployee = async (_token, id) => (await axios.delete(`${BASE}/${id}`)).data
+const previewPermanentDelete = async (_token, id) =>
+  (await axios.get(`${BASE}/${id}/permanent-delete-preview`)).data
+const permanentDeleteEmployee = async (_token, id, body) =>
+  (await axios.post(`${BASE}/${id}/permanent-delete`, body)).data
 const reactivateEmployee = async (_token, id) => (await axios.post(`${BASE}/${id}/reactivate`)).data
 const setRebateCollected = async (_token, id, data) =>
   (await axios.patch(`${BASE}/${id}/rebate-collected`, data)).data
@@ -51,6 +55,8 @@ const hrAPI = {
   createEmployee,
   updateEmployee,
   deleteEmployee,
+  previewPermanentDelete,
+  permanentDeleteEmployee,
   reactivateEmployee,
   setRebateCollected,
   setSalaryPaid,

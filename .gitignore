@@ -21,6 +21,7 @@ backend/.google-oauth-client.json
 # Runtime/generated artifacts
 backend/logs/
 backend/uploads/
+backend/uploads/hr-delete-backups/
 backend/reports/
 backend/scripts/backups/
 reports/
