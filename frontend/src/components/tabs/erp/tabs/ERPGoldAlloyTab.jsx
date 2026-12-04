@@ -1470,13 +1470,24 @@ export default function ERPGoldAlloyTab({
                             ? `On floor in ${floorJob.currentDepartment}${floorJob.mixCode ? ` (${floorJob.mixCode})` : ''}. Allocate to Vault Room first.`
                             : ''
                         )
+                      const floorRemainG = Number(floorJob?.targetGross)
+                      const postedTargetG = Number(row.targetGross)
+                      const remainNote = (
+                        floorJobLive
+                        && Number.isFinite(floorRemainG)
+                        && floorRemainG > 0
+                        && Number.isFinite(postedTargetG)
+                        && floorRemainG + 0.0005 < postedTargetG
+                      )
+                        ? `remain ${floorRemainG.toLocaleString('en-US', { maximumFractionDigits: 4 })} g`
+                        : null
                       const linkNote = row.isGroupHead
                         ? (isReversedOnly
                           ? 'Reversed · inventory restored'
                           : (floorJobLive && isHistory
                             ? (floorStatus === 'in_vault'
-                              ? 'Floor remain in vault'
-                              : `Active on floor${floorJob.currentDepartment ? ` · ${floorJob.currentDepartment}` : ''}`)
+                              ? (remainNote ? `Floor remain in vault · ${remainNote}` : 'Floor remain in vault')
+                              : `Active on floor${floorJob.currentDepartment ? ` · ${floorJob.currentDepartment}` : ''}${remainNote ? ` · ${remainNote}` : ''}`)
                             : (isHistory ? 'Latest history' : (isUpdated ? 'Current updated' : 'Current posted'))))
                         : (isUpdated ? 'Prior update · linked' : 'Original post · linked')
                       // Newest first: prior = next older; original = oldest in the linked group.

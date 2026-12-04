@@ -522,8 +522,20 @@ function cellDisplay(row, key, lossLimitPct = null) {
                 </span>
               )
             }
-            if (/Remain after jewelry/i.test(note)) {
-              const short = note.match(/Remain after jewelry[^·]*/i)?.[0]?.trim() || 'Remain after jewelry'
+            // Jewelry note: never label jewelry grams as "remain" (remain = this visit IN).
+            if (/Finished jewelry|Remain after jewelry|jewelry/i.test(note)) {
+              const jewelryMatch = note.match(/Finished jewelry:[^(]*\(([\d.]+)\s*g/i)
+                || note.match(/jewelry\s+([\d.]+)\s*g/i)
+              const jewelryG = jewelryMatch ? Number(jewelryMatch[1]) : null
+              const remainG = Number(row.metalIn)
+              const remainLabel = Number.isFinite(remainG) && remainG > 0
+                ? `Remain ${remainG.toLocaleString('en-US', { maximumFractionDigits: 4 })} g`
+                : null
+              const jewelryLabel = Number.isFinite(jewelryG) && jewelryG > 0
+                ? `Jewelry ${jewelryG.toLocaleString('en-US', { maximumFractionDigits: 4 })} g`
+                : null
+              const short = [jewelryLabel, remainLabel].filter(Boolean).join(' · ')
+                || 'After jewelry'
               return (
                 <span style={addMetalNoteStyle} title={note}>
                   {short}

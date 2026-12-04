@@ -146,6 +146,7 @@ describe('ERPGoldAlloyTab custody + purge', () => {
         status: 'in_vault',
         currentDepartment: 'vault_room',
         canUpdateMix: true,
+        targetGross: 36.24,
         metalLossGross: 0.22,
       }],
     })
@@ -164,7 +165,7 @@ describe('ERPGoldAlloyTab custody + purge', () => {
     )
 
     expect(await screen.findByText('In vault')).toBeTruthy()
-    expect(screen.getByText(/Floor remain in vault/i)).toBeTruthy()
+    expect(screen.getByText(/Floor remain in vault · remain 36\.24 g/i)).toBeTruthy()
     expect(screen.getByText(/metal loss -0\.22 g total/i)).toBeTruthy()
     expect(screen.queryByText('Reversed')).toBeNull()
   })
