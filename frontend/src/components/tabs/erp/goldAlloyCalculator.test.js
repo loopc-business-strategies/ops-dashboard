@@ -235,8 +235,8 @@ describe('goldAlloyCalculator', () => {
       { id: 't1', name: 'Gold Main Stock', kind: 'stock-type', quantity: 0 },
       { id: 'f1', name: '22K Alloyed Gold', kind: 'product', quantity: 0 },
     ]
-    expect(buildAlloyInputStockOptions(options).map((r) => r.id)).toEqual(['p1'])
-    expect(buildAlloyInputStockOptions(options, { excludeIds: ['p1'] }).map((r) => r.id)).toEqual([])
+    expect(buildAlloyInputStockOptions(options).map((r) => r.id)).toEqual(['p1', 'f1'])
+    expect(buildAlloyInputStockOptions(options, { excludeIds: ['p1'] }).map((r) => r.id)).toEqual(['f1'])
   })
 
   test('stock product dropdown matches line metal only', () => {
@@ -246,10 +246,16 @@ describe('goldAlloyCalculator', () => {
       { id: 'ag', name: 'Fine Silver', mainStock: 'silver', kind: 'product', quantity: 14 },
       { id: 'cu', name: 'Fine Copper', mainStock: 'copper', kind: 'product', quantity: 16 },
       { id: 'alloy', name: '18K Alloyed Gold', mainStock: 'alloy', kind: 'product', quantity: 5 },
+      { id: 'bal', name: 'Balance 22K Alloy', mainStock: 'gold', kind: 'product', quantity: 1188.77 },
+      { id: 'alloonly', name: '14K alloy', mainStock: 'alloy', kind: 'product', quantity: 1000 },
     ]
     expect(matchesAlloyLineMetal(options[0], 'gold')).toBe(true)
     expect(matchesAlloyLineMetal(options[2], 'gold')).toBe(false)
-    expect(buildAlloyInputStockOptionsForLine(options, 'gold').map((r) => r.id)).toEqual(['au22', 'au24'])
+    expect(matchesAlloyLineMetal(options[5], 'gold')).toBe(true)
+    expect(matchesAlloyLineMetal(options[6], 'gold')).toBe(false)
+    expect(buildAlloyInputStockOptionsForLine(options, 'gold').map((r) => r.id)).toEqual([
+      'au22', 'au24', 'alloy', 'bal',
+    ])
     expect(buildAlloyInputStockOptionsForLine(options, 'silver').map((r) => r.id)).toEqual(['ag'])
     expect(buildAlloyInputStockOptionsForLine(options, 'copper').map((r) => r.id)).toEqual(['cu'])
   })

@@ -335,24 +335,25 @@ export function buildAlloyStockOptions(inventoryProducts = []) {
     })
 }
 
-/** Catalog products only for mix input Select inventory (excludes stock types + finished alloy). */
+/** Catalog products only for mix input Select inventory (excludes stock types). */
 export function buildAlloyInputStockOptions(stockOptions = [], { excludeIds = [] } = {}) {
   const excluded = new Set((Array.isArray(excludeIds) ? excludeIds : []).map(String).filter(Boolean))
   return (Array.isArray(stockOptions) ? stockOptions : []).filter((row) => (
     row.kind === 'product'
     && !excluded.has(String(row.id))
-    && !/alloy|alloyed/i.test(`${row.name} ${row.mainStock}`)
   ))
 }
 
-/** True when catalog product matches the mix line metal (gold → gold only, etc.). */
+/** True when catalog product matches the mix line metal (gold → gold / Balance alloy, etc.). */
 export function matchesAlloyLineMetal(option = {}, lineKey = '') {
   const key = String(lineKey || '').toLowerCase().trim()
   const text = `${option?.mainStock || ''} ${option?.name || ''}`.toLowerCase()
   if (!key || !text.trim()) return false
-  if (/alloy|alloyed/.test(text)) return false
   if (key === 'gold') {
-    return /gold/.test(text) && !/silver|copper|cadmium|platinum/.test(text)
+    // Include Balance 22K Alloy / alloyed gold under gold category; still exclude other metals.
+    if (/silver|copper|cadmium|platinum/.test(text) && !/gold/.test(text)) return false
+    return /gold/.test(text)
+      || (/alloy|alloyed/.test(text) && (option?.mainStock || '').toLowerCase() === 'gold')
   }
   if (key === 'silver') return /silver/.test(text)
   if (key === 'copper') return /copper/.test(text)
