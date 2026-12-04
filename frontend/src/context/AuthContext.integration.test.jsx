@@ -133,7 +133,7 @@ describe('AuthProvider session integration', () => {
 
     axios.get.mockResolvedValueOnce({
       data: {
-        user: { id: 'u1', name: 'Casey', role: 'super_admin', company: 'loopc' },
+        user: { id: 'u1', name: 'Casey', role: 'super_admin', company: 'mg' },
         sessionPolicy: { idleTimeoutMinutes: 30, idleWarningMinutes: 5 },
       },
     })
@@ -148,7 +148,6 @@ describe('AuthProvider session integration', () => {
 
     await waitFor(() => expect(screen.getByTestId('auth').textContent).toBe('true'))
 
-    localStorage.setItem('tenantCompany', 'mg')
     const handler = axios.__getResponseErrorHandler()
     await expect(handler({
       response: { status: 401 },
@@ -156,7 +155,7 @@ describe('AuthProvider session integration', () => {
     })).rejects.toBeTruthy()
 
     await waitFor(() => expect(screen.getByTestId('auth').textContent).toBe('false'))
-    expect(localStorage.getItem('tenantCompany')).toBeNull()
-    expect(window.location.replace).toHaveBeenCalledWith('/login')
+    expect(localStorage.getItem('tenantCompany')).toBe('mg')
+    expect(window.location.replace).toHaveBeenCalledWith('/login?company=mg')
   })
 })

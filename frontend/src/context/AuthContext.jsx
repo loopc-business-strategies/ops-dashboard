@@ -68,14 +68,18 @@ export function AuthProvider({ children }) {
 
         if (status === 401 && !isAuthExempt) {
           clearStoredActivity()
-          localStorage.removeItem('tenantCompany')
+          const lastTenant = String(company || resolvedTenant || '').trim().toLowerCase()
+          if (lastTenant) localStorage.setItem('tenantCompany', lastTenant)
           clearTenantClientCaches({ includeDashLayouts: true })
           setUser(null)
           setToken(null)
           setSessionPolicy(DEFAULT_SESSION_POLICY)
           setCompany(resolvedTenant)
           if (window.location.pathname !== '/login') {
-            window.location.replace('/login')
+            const params = new URLSearchParams()
+            if (lastTenant) params.set('company', lastTenant)
+            const qs = params.toString()
+            window.location.replace(qs ? `/login?${qs}` : '/login')
           }
         }
 
@@ -88,7 +92,7 @@ export function AuthProvider({ children }) {
         axios.interceptors.response.eject(interceptorId)
       }
     }
-  }, [resolvedTenant])
+  }, [company, resolvedTenant])
 
   // On app load: restore session from server cookie
   useEffect(() => {
@@ -182,14 +186,16 @@ export function AuthProvider({ children }) {
       // Clear client state even if server session is already invalid.
     }
     clearStoredActivity()
-    localStorage.removeItem('tenantCompany')
+    // Keep last portal tenant so idle/shared-host login does not fall back to loopc.
+    const lastTenant = String(company || resolvedTenant || '').trim().toLowerCase()
+    if (lastTenant) localStorage.setItem('tenantCompany', lastTenant)
     clearTenantClientCaches({ includeDashLayouts: true })
     setToken(null)
     setUser(null)
     setSessionPolicy(DEFAULT_SESSION_POLICY)
     delete axios.defaults.headers.common['x-tenant']
     delete axios.defaults.headers.common['x-company']
-  }, [])
+  }, [company, resolvedTenant])
 
   const value = useMemo(() => ({
     user,

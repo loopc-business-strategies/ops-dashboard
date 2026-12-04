@@ -361,13 +361,22 @@ router.post('/login', validateBody(loginSchema), async (req, res) => {
     if (!name || !password)
       return res.status(400).json({ success: false, message: 'Username and password are required.' })
 
-    // Find user by name (case-insensitive, schema-validated above)
+    // Find user by name (case-insensitive, schema-validated above).
+    // Prefer non-floorOnly accounts so QR shadow users with the same display name
+    // cannot steal password login via unordered findOne.
     const safeName = escapeRegex(name.trim())
     const TenantUser = await User.getTenantModel(tenant)
-    const user = await TenantUser.findOne({
+    const nameFilter = {
       name: { $regex: new RegExp(`^${safeName}$`, 'i') },
       isDeleted: { $ne: true },
+    }
+    let user = await TenantUser.findOne({
+      ...nameFilter,
+      floorOnly: { $ne: true },
     }).select('+password')
+    if (!user) {
+      user = await TenantUser.findOne(nameFilter).select('+password')
+    }
 
     if (!user || !(await user.comparePassword(password))) {
       if (!user) {

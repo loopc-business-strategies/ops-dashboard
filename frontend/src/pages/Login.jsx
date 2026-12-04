@@ -65,7 +65,15 @@ function Login() {
     if (!company || !name.trim() || !password) return setError(t('loginErrEmpty'))
     setLoading(true)
     setError('')
+    setIdleNotice('')
     try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.has('reason')) {
+        params.delete('reason')
+        const nextSearch = params.toString()
+        const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash || ''}`
+        window.history.replaceState({}, '', nextUrl)
+      }
       await login(name.trim(), password, company)
       const dashboardPath = window.location.search.includes('company=') || window.location.search.includes('tenant=')
         ? `/dashboard${window.location.search}`

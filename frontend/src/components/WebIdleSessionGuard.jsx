@@ -4,7 +4,7 @@ import { useLanguage } from '../context/LanguageContext'
 import { clearStoredActivity, useWebIdleLogout } from '../hooks/useWebIdleLogout'
 
 export default function WebIdleSessionGuard() {
-  const { logout, sessionPolicy } = useAuth()
+  const { logout, sessionPolicy, company } = useAuth()
   const { t } = useLanguage()
   const [showWarning, setShowWarning] = useState(false)
 
@@ -28,13 +28,16 @@ export default function WebIdleSessionGuard() {
   const handleIdleLogout = useCallback(async () => {
     setShowWarning(false)
     clearStoredActivity()
+    const tenantKey = String(company || localStorage.getItem('tenantCompany') || '').trim().toLowerCase()
     try {
       await logout()
     } catch {
       // Still redirect when server logout fails.
     }
-    window.location.replace('/login?reason=idle')
-  }, [logout])
+    const params = new URLSearchParams({ reason: 'idle' })
+    if (tenantKey) params.set('company', tenantKey)
+    window.location.replace(`/login?${params.toString()}`)
+  }, [logout, company])
 
   const { recordActivity } = useWebIdleLogout({
     enabled,
