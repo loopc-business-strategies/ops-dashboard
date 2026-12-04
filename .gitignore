@@ -22,6 +22,7 @@ backend/.google-oauth-client.json
 backend/logs/
 backend/uploads/
 backend/reports/
+backend/scripts/backups/
 reports/
 backend/build-meta.json
 mobile/android/.gradle/
