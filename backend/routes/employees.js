@@ -21,7 +21,6 @@ const QRCode   = require('qrcode')
 const Employee = require('../models/Employee')
 const EmployeeRemark = require('../models/EmployeeRemark')
 const EmployeeSalaryAssignment = require('../models/EmployeeSalaryAssignment')
-const PayslipShare = require('../models/PayslipShare')
 const { protect } = require('../middleware/auth')
 const { Joi, validateBody, validateParams } = require('../middleware/validate')
 const { auditLog } = require('../middleware/audit')
@@ -53,33 +52,6 @@ const {
 } = require('../services/hr/employeePermanentDeleteService')
 const AuditLog = require('../models/AuditLog')
 const { parseOffsetPagination } = require('../utils/pagination')
-const { persistUploadedFile, discardUploadedTempFile } = require('../services/uploadFileStore')
-const { createDiskUpload, resolveUploadDir } = require('../services/erpAccounting/uploadMiddleware')
-const { getTenantsForApi } = require('../config/tenantRegistry')
-
-const PAYSLIP_SHARE_FOLDER = 'payslip-shares'
-const PAYSLIP_SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000
-
-const payslipShareUpload = createDiskUpload({
-  dir: resolveUploadDir('PAYSLIP_SHARE_UPLOAD_DIR', PAYSLIP_SHARE_FOLDER),
-  prefix: 'payslip',
-  maxBytes: 5 * 1024 * 1024,
-  allowedMimeTypes: ['application/pdf'],
-  typeError: 'Only PDF files are allowed for payslip shares',
-})
-
-function buildPayslipShareUrl(req, tenant, token) {
-  const portalHost = getTenantsForApi().find((row) => row.key === tenant)?.portalHost
-  if (portalHost) {
-    return `https://${portalHost}/api/public/payslip-shares/${token}?company=${encodeURIComponent(tenant)}`
-  }
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim()
-  const proto = forwardedProto || req.protocol || 'https'
-  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim()
-  const host = forwardedHost || req.get('host')
-  const base = `${proto}://${host}`.replace(/\/$/, '')
-  return `${base}/api/public/payslip-shares/${token}?company=${encodeURIComponent(tenant)}`
-}
 
 const router = express.Router()
 
@@ -411,76 +383,6 @@ router.get('/next-code', protect, async (req, res) => {
     res.json({ success: true, employeeCode })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
-  }
-})
-
-// Create a time-limited public payslip PDF share link (Telegram / WhatsApp)
-router.post('/payslip-shares', protect, payslipShareUpload.single('pdf'), async (req, res) => {
-  try {
-    if (buildEmployeeReadFilter(req.user) === null) {
-      discardUploadedTempFile(req.file)
-      return res.status(403).json({ success: false, message: 'Access denied.' })
-    }
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'PDF file is required.' })
-    }
-
-    const year = Number(req.body?.year)
-    const month = Number(req.body?.month)
-    if (!Number.isInteger(year) || year < 2000 || year > 2100) {
-      discardUploadedTempFile(req.file)
-      return res.status(400).json({ success: false, message: 'Valid year is required.' })
-    }
-    if (!Number.isInteger(month) || month < 1 || month > 12) {
-      discardUploadedTempFile(req.file)
-      return res.status(400).json({ success: false, message: 'Valid month is required.' })
-    }
-
-    const employeeName = String(req.body?.employeeName || '').trim().slice(0, 160)
-    const employeeCode = String(req.body?.employeeCode || '').trim().slice(0, 80)
-    const employeeIdRaw = String(req.body?.employeeId || '').trim()
-    const employeeId = /^[a-fA-F0-9]{24}$/.test(employeeIdRaw) ? employeeIdRaw : null
-    const originalName = String(req.body?.fileName || req.file.originalname || 'payslip.pdf')
-      .trim()
-      .slice(0, 160) || 'payslip.pdf'
-
-    await persistUploadedFile({
-      folder: PAYSLIP_SHARE_FOLDER,
-      file: req.file,
-      metadata: {
-        kind: 'payslip-share',
-        year,
-        month,
-        employeeCode,
-      },
-    })
-
-    const token = crypto.randomBytes(24).toString('hex')
-    const expiresAt = new Date(Date.now() + PAYSLIP_SHARE_TTL_MS)
-    const TenantShare = await PayslipShare.getTenantModel(req.tenant)
-    await TenantShare.create({
-      token,
-      folder: PAYSLIP_SHARE_FOLDER,
-      fileName: req.file.filename,
-      originalName,
-      employeeId,
-      employeeName,
-      employeeCode,
-      year,
-      month,
-      expiresAt,
-      createdBy: req.user._id,
-    })
-
-    const shareUrl = buildPayslipShareUrl(req, req.tenant, token)
-    res.status(201).json({
-      success: true,
-      data: { token, shareUrl, expiresAt },
-    })
-  } catch (err) {
-    discardUploadedTempFile(req.file)
-    console.error('Create payslip share error:', err)
-    res.status(500).json({ success: false, message: err.message || 'Server error.' })
   }
 })
 

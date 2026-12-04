@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useLanguage } from '../../../context/LanguageContext'
 import { getTenantBranding } from '../../../config/tenantBranding'
-import hrAPI from '../../../api/hr'
 import {
-  buildEmployeePayslipPdfBlob,
   buildPayslipShareText,
   downloadEmployeePayslip,
   monthYearLabel,
@@ -148,50 +146,21 @@ export default function EmployeePayslipModal({
     }
   }
 
+  const shareMessage = () => buildPayslipShareText({ row, period, labels })
+
   const shareViaWebOrLink = async (channel) => {
-    // Open immediately in the click turn so the later redirect is not blocked.
-    const win = window.open('about:blank', '_blank')
-    if (win) {
-      try { win.opener = null } catch { /* ignore */ }
+    const text = shareMessage()
+    const encoded = encodeURIComponent(text)
+    const href = channel === 'telegram'
+      ? `https://t.me/share/url?url=${encodeURIComponent(`${window.location.origin}/`)}&text=${encoded}`
+      : `https://wa.me/?text=${encoded}`
+    // Open in the same user-gesture turn so browsers do not block the share tab.
+    const opened = window.open(href, '_blank', 'noopener,noreferrer')
+    if (!opened) {
+      setShareError('Pop-up blocked — allow pop-ups to share')
+      return
     }
-
-    try {
-      const { blob, fileName } = await buildEmployeePayslipPdfBlob(pdfOpts)
-      const shareRes = await hrAPI.createPayslipShare({
-        blob,
-        fileName,
-        year,
-        month,
-        employeeId: row?.emp?._id || row?.id || row?._id || row?.employeeId || '',
-        employeeName: data.name,
-        employeeCode: data.employeeCode,
-      })
-      const shareUrl = String(shareRes?.data?.shareUrl || '').trim()
-      if (!shareUrl) throw new Error('Share link missing')
-
-      const text = buildPayslipShareText({ row, period, labels, shareUrl })
-      const href = channel === 'telegram'
-        ? `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(text)}`
-        : `https://wa.me/?text=${encodeURIComponent(text)}`
-
-      if (win) {
-        win.location = href
-      } else {
-        const opened = window.open(href, '_blank', 'noopener,noreferrer')
-        if (!opened) {
-          setShareError('Pop-up blocked — allow pop-ups to share')
-          return
-        }
-      }
-    } catch (err) {
-      if (win && !win.closed) {
-        try { win.close() } catch { /* ignore */ }
-      }
-      try {
-        await downloadEmployeePayslip(pdfOpts)
-      } catch { /* ignore */ }
-      setShareError(err?.response?.data?.message || 'Could not create payslip link. PDF downloaded instead.')
-    }
+    await downloadEmployeePayslip(pdfOpts)
   }
 
   if (!row) return null

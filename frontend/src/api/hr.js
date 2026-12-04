@@ -48,26 +48,6 @@ const getEmployeeActivity = async (_token, opts = {}) => {
   return (await axios.get(`${BASE}/activity`, { params })).data
 }
 
-const createPayslipShare = async ({
-  blob,
-  fileName,
-  year,
-  month,
-  employeeId,
-  employeeName,
-  employeeCode,
-} = {}) => {
-  const form = new FormData()
-  form.append('pdf', blob, fileName || 'payslip.pdf')
-  form.append('year', String(year))
-  form.append('month', String(month))
-  if (fileName) form.append('fileName', fileName)
-  if (employeeId) form.append('employeeId', String(employeeId))
-  if (employeeName) form.append('employeeName', String(employeeName))
-  if (employeeCode) form.append('employeeCode', String(employeeCode))
-  return (await axios.post(`${BASE}/payslip-shares`, form)).data
-}
-
 const hrAPI = {
   getEmployees,
   getEmployee,
@@ -88,6 +68,5 @@ const hrAPI = {
   revokeEmployeeQr,
   bulkGenerateEmployeeQr,
   getEmployeeActivity,
-  createPayslipShare,
 }
 export default hrAPI
