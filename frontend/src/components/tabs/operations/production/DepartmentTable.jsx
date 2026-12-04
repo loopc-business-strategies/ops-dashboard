@@ -495,6 +495,18 @@ function cellDisplay(row, key, lossLimitPct = null) {
               {mixOrigin ? fromText : `from ${fromText}`}
             </span>
           ) : null}
+          {!fromText ? (() => {
+            // Sticky vault remain heals may clear transferFrom so old reconcile
+            // does not reinflate IN; recover "from Rolling" from the breakdown note.
+            const note = String(row.breakdown || '')
+            const fromInNote = note.match(/\bfrom\s+(Rolling|Melting|Assembly|Welding|QC|Bangle Area|Stamping|Pendent)\b/i)
+            if (!fromInNote) return null
+            return (
+              <span style={fromDeptBadge}>
+                {`from ${fromInNote[1]}`}
+              </span>
+            )
+          })() : null}
           {toText ? (
             <span style={toDeptBadge}>
               {`to ${toText}`}
@@ -503,12 +515,22 @@ function cellDisplay(row, key, lossLimitPct = null) {
           {(() => {
             const note = String(row.breakdown || '').trim()
             if (!note || note === '—') return null
-            if (!/^Add metal:/i.test(note)) return null
-            return (
-              <span style={addMetalNoteStyle} title={note}>
-                {note}
-              </span>
-            )
+            if (/^Add metal:/i.test(note)) {
+              return (
+                <span style={addMetalNoteStyle} title={note}>
+                  {note}
+                </span>
+              )
+            }
+            if (/Remain after jewelry/i.test(note)) {
+              const short = note.match(/Remain after jewelry[^·]*/i)?.[0]?.trim() || 'Remain after jewelry'
+              return (
+                <span style={addMetalNoteStyle} title={note}>
+                  {short}
+                </span>
+              )
+            }
+            return null
           })()}
         </span>
       )

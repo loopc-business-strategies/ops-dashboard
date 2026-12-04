@@ -136,6 +136,71 @@ describe('ERPGoldAlloyTab custody + purge', () => {
     expect(batch.value).toBe('BMG-0002')
   })
 
+  test('live floor job with archived ledger shows In vault + metal loss, not Reversed', async () => {
+    getStockLedger.mockResolvedValue(ledgerFixture({ isHistory: true }))
+    listAlloyMixJobs.mockResolvedValue({
+      jobs: [{
+        id: 'job-8',
+        mixCode: 'BMG-0008',
+        reasonBase: REASON_BASE,
+        status: 'in_vault',
+        currentDepartment: 'vault_room',
+        canUpdateMix: true,
+        metalLossGross: 0.22,
+      }],
+    })
+
+    render(
+      <ERPGoldAlloyTab
+        activeTab="gold-alloy"
+        token="t"
+        tenantKey="mg"
+        inventoryProducts={[]}
+        mappings={[]}
+        loadInventory={vi.fn()}
+        showNotification={vi.fn()}
+        setError={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByText('In vault')).toBeTruthy()
+    expect(screen.getByText(/Floor remain in vault/i)).toBeTruthy()
+    expect(screen.getByText(/metal loss -0\.22 g total/i)).toBeTruthy()
+    expect(screen.queryByText('Reversed')).toBeNull()
+  })
+
+  test('closed reverse-only history shows Reversed', async () => {
+    getStockLedger.mockResolvedValue(ledgerFixture({ isHistory: true }))
+    listAlloyMixJobs.mockResolvedValue({
+      jobs: [{
+        id: 'job-9',
+        mixCode: 'BMG-0009__REV__1',
+        reasonBase: REASON_BASE,
+        status: 'closed',
+        isDeleted: true,
+        currentDepartment: 'vault_room',
+        canUpdateMix: false,
+        metalLossGross: 0,
+      }],
+    })
+
+    render(
+      <ERPGoldAlloyTab
+        activeTab="gold-alloy"
+        token="t"
+        tenantKey="mg"
+        inventoryProducts={[]}
+        mappings={[]}
+        loadInventory={vi.fn()}
+        showNotification={vi.fn()}
+        setError={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByText('Reversed')).toBeTruthy()
+    expect(screen.getByText(/Reversed · inventory restored/i)).toBeTruthy()
+  })
+
   test('history purge toast includes deletedCount', async () => {
     const showNotification = vi.fn()
     getStockLedger.mockResolvedValue(ledgerFixture({ isHistory: true }))

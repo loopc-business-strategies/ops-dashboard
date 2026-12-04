@@ -154,10 +154,15 @@ export default function ERPGoldAlloyTab({
       const job = jobsByReason[String(row?.reason || '').trim()] || null
       const merged = mergePostedMixWithFloorJob(row, job)
       if (!job) return merged
+      const jobLoss = Number(job.metalLossGross)
       return {
         ...merged,
         mixCode: merged.mixCode || job.mixCode || '',
         batchNumber: merged.batchNumber || job.batchNumber || job.mixCode || '',
+        // Floor/Updated Mix loss when ledger has no Posted→Updated pair yet (e.g. BMG-0008).
+        metalLossGross: Number.isFinite(jobLoss) && jobLoss > 0
+          ? jobLoss
+          : (merged.metalLossGross ?? null),
       }
     })
   )
@@ -1441,9 +1446,22 @@ export default function ERPGoldAlloyTab({
                       const busy = mixActionId === row.id
                       const isUpdated = String(row.status || '').toLowerCase() === 'updated'
                       const isHistory = Boolean(row.isHistory)
-                      const statusLabel = isUpdated ? 'Updated' : 'Posted'
                       const canAct = postingEnabled
                       const floorJob = mixJobsByReason[String(row.reason || '').trim()] || null
+                      const floorJobLive = Boolean(
+                        floorJob
+                        && !floorJob.isDeleted
+                        && String(floorJob.status || '').toLowerCase() !== 'closed',
+                      )
+                      // Ledger-only reverse (e.g. BMG-0009__REV__). Live floor jobs that were
+                      // reverse-for-update then reopened (BMG-0008) stay active — not "Reversed".
+                      const isReversedOnly = isHistory && !group.hasActive && !floorJobLive
+                      const floorStatus = String(floorJob?.status || '').toLowerCase()
+                      const statusLabel = isReversedOnly
+                        ? 'Reversed'
+                        : (floorJobLive && isHistory
+                          ? (floorStatus === 'in_vault' ? 'In vault' : 'On floor')
+                          : (isUpdated ? 'Updated' : 'Posted'))
                       const updateBlockedByFloor = Boolean(floorJob && !floorJob.canUpdateMix && !isHistory)
                       const floorBlockTitle = floorJob?.hasOpenFloorDescendants
                         ? `Split portion still on floor (${floorJob.mixCode}). Allocate child mix(es) back to Vault Room first.`
@@ -1453,7 +1471,13 @@ export default function ERPGoldAlloyTab({
                             : ''
                         )
                       const linkNote = row.isGroupHead
-                        ? (isHistory ? 'Latest history' : (isUpdated ? 'Current updated' : 'Current posted'))
+                        ? (isReversedOnly
+                          ? 'Reversed · inventory restored'
+                          : (floorJobLive && isHistory
+                            ? (floorStatus === 'in_vault'
+                              ? 'Floor remain in vault'
+                              : `Active on floor${floorJob.currentDepartment ? ` · ${floorJob.currentDepartment}` : ''}`)
+                            : (isHistory ? 'Latest history' : (isUpdated ? 'Current updated' : 'Current posted'))))
                         : (isUpdated ? 'Prior update · linked' : 'Original post · linked')
                       // Newest first: prior = next older; original = oldest in the linked group.
                       const priorRow = group.rows[rowIndex + 1] || null
@@ -1465,10 +1489,11 @@ export default function ERPGoldAlloyTab({
                       // e.g. Melting −0.694 then Rolling −0.1 → current shows −0.794.
                       const finishedLoss = showMetalLoss
                         ? computeAlloyMetalLoss(row.targetGross, originalRow.targetGross)
-                        : 0
+                        : (Number(row.metalLossGross) > 0 ? -Math.abs(Number(row.metalLossGross)) : 0)
                       const stepLoss = showMetalLoss && priorRow
                         ? computeAlloyMetalLoss(row.targetGross, priorRow.targetGross)
                         : 0
+                      const showJobMetalLoss = !showMetalLoss && Number(row.metalLossGross) > 0
                       const inputLossByKey = new Map()
                       if (showMetalLoss && originalRow) {
                         ;(row.consumed || []).forEach((item) => {
@@ -1573,15 +1598,27 @@ export default function ERPGoldAlloyTab({
                               fontSize: '0.72rem',
                               fontWeight: 800,
                               letterSpacing: '0.01em',
-                              background: isHistory
-                                ? '#F1F5F9'
-                                : (isUpdated ? '#FEF3C7' : '#ECFDF5'),
-                              color: isHistory
-                                ? '#64748B'
-                                : (isUpdated ? '#B45309' : '#047857'),
-                              border: isHistory
-                                ? '1px solid #E2E8F0'
-                                : (isUpdated ? '1px solid #FCD34D' : '1px solid #A7F3D0'),
+                              background: isReversedOnly
+                                ? '#FEF2F2'
+                                : (floorJobLive && isHistory
+                                  ? '#EFF6FF'
+                                  : (isHistory
+                                    ? '#F1F5F9'
+                                    : (isUpdated ? '#FEF3C7' : '#ECFDF5'))),
+                              color: isReversedOnly
+                                ? '#B91C1C'
+                                : (floorJobLive && isHistory
+                                  ? '#1D4ED8'
+                                  : (isHistory
+                                    ? '#64748B'
+                                    : (isUpdated ? '#B45309' : '#047857'))),
+                              border: isReversedOnly
+                                ? '1px solid #FECACA'
+                                : (floorJobLive && isHistory
+                                  ? '1px solid #BFDBFE'
+                                  : (isHistory
+                                    ? '1px solid #E2E8F0'
+                                    : (isUpdated ? '1px solid #FCD34D' : '1px solid #A7F3D0'))),
                             }}
                             >
                               {statusLabel}
@@ -1589,10 +1626,10 @@ export default function ERPGoldAlloyTab({
                             <div style={{ fontSize: '0.68rem', color: '#94A3B8', marginTop: 3, fontWeight: 600 }}>
                               {linkNote}
                             </div>
-                            {showMetalLoss && finishedLoss < 0 ? (
+                            {(showMetalLoss || showJobMetalLoss) && finishedLoss < 0 ? (
                               <div style={{ fontSize: '0.68rem', color: '#B91C1C', marginTop: 3, fontWeight: 800 }}>
-                                Update · metal loss {formatAlloyMetalLoss(finishedLoss)} g total
-                                {Math.abs(stepLoss - finishedLoss) >= 0.0005 ? (
+                                {showMetalLoss ? 'Update · ' : ''}metal loss {formatAlloyMetalLoss(finishedLoss)} g total
+                                {showMetalLoss && Math.abs(stepLoss - finishedLoss) >= 0.0005 ? (
                                   <span style={{ fontWeight: 600, color: '#94A3B8' }}>
                                     {` · this step ${formatAlloyMetalLoss(stepLoss)} g`}
                                   </span>
@@ -1629,12 +1666,14 @@ export default function ERPGoldAlloyTab({
                             textAlign: 'right',
                             fontWeight: 800,
                             fontSize: '0.82rem',
-                            color: showMetalLoss && finishedLoss < 0
+                            color: (showMetalLoss || showJobMetalLoss) && finishedLoss < 0
                               ? '#B91C1C'
                               : (showMetalLoss && finishedLoss > 0 ? '#047857' : '#94A3B8'),
                           }}
                           >
-                            {showMetalLoss ? `${formatAlloyMetalLoss(finishedLoss)} g` : '—'}
+                            {(showMetalLoss || showJobMetalLoss)
+                              ? `${formatAlloyMetalLoss(finishedLoss)} g`
+                              : '—'}
                             {showMetalLoss ? (
                               <div style={{ fontSize: '0.66rem', color: '#94A3B8', fontWeight: 600, marginTop: 2 }}>
                                 total from original
@@ -1644,6 +1683,11 @@ export default function ERPGoldAlloyTab({
                                     {`this step ${formatAlloyMetalLoss(stepLoss)} g`}
                                   </>
                                 ) : null}
+                              </div>
+                            ) : null}
+                            {showJobMetalLoss ? (
+                              <div style={{ fontSize: '0.66rem', color: '#94A3B8', fontWeight: 600, marginTop: 2 }}>
+                                floor Metal Out
                               </div>
                             ) : null}
                           </td>

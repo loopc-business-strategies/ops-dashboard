@@ -35,6 +35,48 @@ function sumInputComponentGross(components = []) {
 }
 
 /**
+ * Return-to-vault after Metal Out may already set job.targetGross = OUT so Vault IN
+ * matches floor (avoids a partial split). Post Mix inputComponents still hold the
+ * pre-loss remain — use that as prior so auto Updated Mix + AML still fires.
+ */
+function resolvePriorTargetForMetalOutAutoUpdate(job, nextTarget) {
+  const stored = toQty(job?.targetGross)
+  const recipe = sumInputComponentGross(job?.inputComponents)
+  const next = toQty(nextTarget)
+  const recoveredFromInputs = recipe > stored + QTY_EPS
+    && next + QTY_EPS >= stored
+    && recipe > next + QTY_EPS
+
+  if (!recoveredFromInputs) {
+    return {
+      priorTarget: stored,
+      priorFineGold: job?.fineGold,
+      recoveredFromInputs: false,
+    }
+  }
+
+  const purityPct = job?.purity != null ? Number(job.purity) : null
+  let priorFineGold = job?.fineGold
+  // targetGross already equals OUT; FG from floor OUT is on the shrunk weight — scale up.
+  if (priorFineGold != null && Number.isFinite(Number(priorFineGold)) && stored > QTY_EPS
+    && Math.abs(stored - next) <= QTY_EPS) {
+    priorFineGold = toQty(Number(priorFineGold) * (recipe / stored))
+  } else if (
+    (priorFineGold == null || !Number.isFinite(Number(priorFineGold)))
+    && purityPct != null
+    && recipe > QTY_EPS
+  ) {
+    priorFineGold = toQty((recipe * purityPct) / 100)
+  }
+
+  return {
+    priorTarget: recipe,
+    priorFineGold,
+    recoveredFromInputs: true,
+  }
+}
+
+/**
  * After + Add metal extras bump targetGross above Post Mix inputs, Metal Out < target
  * must not scale remains against the bumped gross (that dumps the extras gap onto the
  * last metal and can make copper "gain"). Scale against the recipe input sum instead.
@@ -1857,14 +1899,25 @@ async function syncOpenVaultVisitToFloorOutWeight({
   const visit = await withSession(OperationsProductionEntry.findById(visitId), session)
   if (!visit || visit.metalOut != null) return false
   const prev = toQty(visit.metalIn)
+  // Never inflate Vault IN (e.g. after partial finished-jewelry already shrunk it).
+  // Only heal stale high IN down toward Floor Metal OUT.
+  if (prev > QTY_EPS && gross > prev + QTY_EPS) return false
   const prevFg = visit.fineGold != null ? toQty(visit.fineGold) : null
-  const nextFg = fineGold != null && Number.isFinite(Number(fineGold)) ? toQty(fineGold) : prevFg
+  const nextPurity = purity != null && Number.isFinite(Number(purity))
+    ? Number(purity)
+    : (visit.purity != null && Number.isFinite(Number(visit.purity)) ? Number(visit.purity) : null)
+  let nextFg = fineGold != null && Number.isFinite(Number(fineGold)) ? toQty(fineGold) : null
+  if (nextFg == null && nextPurity != null) {
+    nextFg = toQty((gross * nextPurity) / 100)
+  } else if (nextFg == null) {
+    nextFg = prevFg
+  }
   const changed = Math.abs(prev - gross) > QTY_EPS
     || (nextFg != null && (prevFg == null || Math.abs(prevFg - nextFg) > 0.00005))
   if (!changed) return false
   visit.metalIn = gross
   if (nextFg != null) visit.fineGold = nextFg
-  if (purity != null && Number.isFinite(Number(purity))) visit.purity = Number(purity)
+  if (nextPurity != null) visit.purity = nextPurity
   visit.metalLoss = null
   await visit.save(writeOpts(session))
   return true
@@ -1933,13 +1986,21 @@ async function reconcileVaultCustodyJobsFromOpenOps(session = null) {
         && String(job.mixCode || '').toUpperCase() === code
       if (alreadyVault) {
         let touched = false
-        if (inn > QTY_EPS && Math.abs(toQty(job.targetGross) - inn) > QTY_EPS) {
+        const priorTarget = toQty(job.targetGross)
+        // Same rule as Ops visit: only shrink target toward Floor OUT, never inflate
+        // after partial finished-jewelry already reduced remaining gross.
+        if (inn > QTY_EPS && priorTarget > inn + QTY_EPS) {
           job.targetGross = inn
           touched = true
         }
-        if (weighed.fineGold != null
-          && (job.fineGold == null || Math.abs(toQty(job.fineGold) - weighed.fineGold) > 0.00005)) {
-          job.fineGold = weighed.fineGold
+        const syncFg = weighed.fineGold != null
+          ? toQty(weighed.fineGold)
+          : (weighed.purity != null && inn > QTY_EPS
+            ? toQty((inn * Number(weighed.purity)) / 100)
+            : null)
+        if (syncFg != null && priorTarget > inn + QTY_EPS
+          && (job.fineGold == null || Math.abs(toQty(job.fineGold) - syncFg) > 0.00005)) {
+          job.fineGold = syncFg
           touched = true
         }
         if (touched) {
@@ -2344,16 +2405,19 @@ async function autoUpdateAlloyMixAfterMetalOut({
   })
   if (!job || !job.finishedProductId || !job.reasonBase) return null
 
-  const priorTarget = toQty(job.targetGross)
+  const recipeSum = sumInputComponentGross(job.inputComponents)
+  const {
+    priorTarget,
+    priorFineGold,
+  } = resolvePriorTargetForMetalOutAutoUpdate(job, nextTarget)
   if (!(priorTarget > QTY_EPS)) return null
 
-  const recipeSum = sumInputComponentGross(job.inputComponents)
   const purityPct = job.purity != null ? Number(job.purity) : null
   const plan = planMetalOutMixShrink({
     priorTarget,
     nextTarget,
     inputGrossSum: recipeSum,
-    priorFineGold: job.fineGold,
+    priorFineGold,
     purityPct,
   })
   if (plan.action === 'none') return null
@@ -3290,6 +3354,7 @@ module.exports = {
   MIX_CODE_PREFIX,
   resolveAllocateFineGold,
   planMetalOutMixShrink,
+  resolvePriorTargetForMetalOutAutoUpdate,
   buildUpdatedMixRemainLines,
   createJobFromPostedMix,
   closeJobForReverse,

@@ -817,6 +817,34 @@ describe('alloy mix floor bridge', () => {
       status: 'in_vault',
     }).lean()
     expect(Number(liveJob.targetGross)).toBeCloseTo(99.78, 5)
+
+    // Return path already shrunk targetGross to OUT; auto Updated Mix must still
+    // recover prior from inputComponents and book AML (BMG-0008-style gap).
+    const updated = await autoUpdateAlloyMixAfterMetalOut({
+      user,
+      batchLabel: mixCode,
+      outGross: 99.78,
+      tenant: 'mg',
+      lossDepartment: 'rolling',
+    })
+    expect(updated?.success).toBe(true)
+    expect(Number(updated.metalLossGross)).toBeCloseTo(0.22, 5)
+    expect(updated.reason).toMatch(/updated/i)
+
+    const amlRolling = await Transaction.find({
+      isDeleted: { $ne: true },
+      type: 'metal_payment',
+      'voucherMeta.vocNo': { $regex: /^AML-BMG-5600-ROLLING-/i },
+    }).lean()
+    expect(amlRolling.length).toBeGreaterThan(0)
+
+    const afterUpdate = await AlloyMixJob.findOne({
+      mixCode,
+      isDeleted: { $ne: true },
+      status: 'in_vault',
+    }).lean()
+    expect(Number(afterUpdate.targetGross)).toBeCloseTo(99.78, 5)
+    expect(Number(afterUpdate.metalLossGross)).toBeCloseTo(0.22, 5)
   })
 
   test('reconcile syncs stale Vault IN down to Rolling Metal OUT', async () => {
