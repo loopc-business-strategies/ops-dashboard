@@ -176,10 +176,11 @@ function deriveStatementUnfixedMetalBalances(entries) {
     const mc = resolveStatementMetalCode(entry)
     if (mc === 'XAG') acc.silver += w
     else if (mc === 'COPPER') acc.copper += w
+    else if (mc === 'CADMIUM') acc.cadmium += w
     else if (mc === 'OTHER' || mc === 'XPT' || mc === 'XPD') acc.other += w
     else if (mc && mc !== '-') acc.gold += w
     return acc
-  }, { gold: 0, silver: 0, copper: 0, other: 0 })
+  }, { gold: 0, silver: 0, copper: 0, cadmium: 0, other: 0 })
 }
 
 /**
@@ -420,10 +421,11 @@ export function useAccountEnquiryStatement({
     const mc = resolveStatementMetalCode(entry)
     if (mc === 'XAG') acc.silver += w
     else if (mc === 'COPPER') acc.copper += w
+    else if (mc === 'CADMIUM') acc.cadmium += w
     else if (mc === 'OTHER' || mc === 'XPT' || mc === 'XPD') acc.other += w
     else if (mc && mc !== '-') acc.gold += w
     return acc
-  }, { gold: 0, silver: 0, copper: 0, other: 0 })
+  }, { gold: 0, silver: 0, copper: 0, cadmium: 0, other: 0 })
 
   const resolvePreferredStatementMetalCode = (
     entries = [],
@@ -545,6 +547,7 @@ export function useAccountEnquiryStatement({
   const apiGoldBal = accountEnquiryData ? Number(accountEnquiryData.metals?.goldBalance || 0) : 0
   const apiSilverBal = accountEnquiryData ? Number(accountEnquiryData.metals?.silverBalance || 0) : 0
   const apiCopperBal = accountEnquiryData ? Number(accountEnquiryData.metals?.copperBalance || 0) : 0
+  const apiCadmiumBal = accountEnquiryData ? Number(accountEnquiryData.metals?.cadmiumBalance || 0) : 0
   const apiOtherBal = accountEnquiryData ? Number(accountEnquiryData.metals?.otherBalance || 0) : 0
   // 0 is a valid closed position (e.g. alloy loss offset by a fixing deal). Do not
   // fall back to statement-unfixed grams when the enquiry API already returned metals.
@@ -554,6 +557,11 @@ export function useAccountEnquiryStatement({
   const copperBalance = hasApiMetalBalances
     ? apiCopperBal
     : Number(statementUnfixedMetalBalances.copper || 0)
+  const cadmiumBalance = hasApiMetalBalances
+    && accountEnquiryData?.metals
+    && Object.prototype.hasOwnProperty.call(accountEnquiryData.metals, 'cadmiumBalance')
+    ? apiCadmiumBal
+    : Number(statementUnfixedMetalBalances.cadmium || 0)
   const otherMetalBalance = hasApiMetalBalances
     ? apiOtherBal
     : Number(statementUnfixedMetalBalances.other || 0)
@@ -633,6 +641,13 @@ export function useAccountEnquiryStatement({
         return copperBalance
       }
       return resolveStatementMetalBalance({}, 'COPPER', statementEntries)
+    }
+    if (code === 'CADMIUM') {
+      if (hasApiMetalBalances && accountEnquiryData?.metals
+        && Object.prototype.hasOwnProperty.call(accountEnquiryData.metals, 'cadmiumBalance')) {
+        return cadmiumBalance
+      }
+      return resolveStatementMetalBalance({}, 'CADMIUM', statementEntries)
     }
     if (code === 'OTHER') {
       if (hasApiMetalBalances && accountEnquiryData?.metals

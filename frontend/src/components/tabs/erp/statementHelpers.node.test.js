@@ -241,18 +241,21 @@ describe('statement helpers', () => {
     expect(rows.filter((row) => matchesStatementMetal(row, 'Other')).map((row) => row.id)).toEqual(['other'])
   })
 
-  test('uses account balances for gold/silver/copper and entry movements for other metals', () => {
+  test('uses account balances for gold/silver/copper/cadmium and entry movements for other metals', () => {
     const entries = [
       { metalCode: 'XAU', metalSignedWeight: 1 },
       { metalCode: 'XAG', metalSignedWeight: 2 },
       { metalCode: 'COPPER', metalSignedWeight: 3 },
+      { metalCode: 'CADMIUM', metalSignedWeight: 0.001 },
       { metalSignedWeight: -0.5 },
     ]
 
     expect(resolveStatementMetalBalance({ goldBalance: 12, silverBalance: 8 }, 'XAU', entries)).toBe(12)
     expect(resolveStatementMetalBalance({ goldBalance: 12, silverBalance: 8 }, 'XAG', entries)).toBe(8)
     expect(resolveStatementMetalBalance({ copperBalance: 4 }, 'COPPER', entries)).toBe(4)
+    expect(resolveStatementMetalBalance({ cadmiumBalance: 0.001 }, 'CADMIUM', entries)).toBe(0.001)
     expect(resolveStatementMetalBalance({}, 'COPPER', entries)).toBe(3)
+    expect(resolveStatementMetalBalance({}, 'CADMIUM', entries)).toBe(0.001)
     expect(resolveStatementMetalBalance({}, 'OTHER', entries)).toBe(-0.5)
   })
 

@@ -356,6 +356,7 @@ router.get('/accounts/enquiry', protect, async (req, res) => {
     let goldBalance = 0
     let silverBalance = 0
     let copperBalance = 0
+    let cadmiumBalance = 0
     let otherBalance = 0
 
     const [customerMetalTxs, vendorMetalTxs] = await Promise.all([
@@ -551,7 +552,11 @@ router.get('/accounts/enquiry', protect, async (req, res) => {
           } else if (isCopper) {
             copperBalance += signedWeight
             copperValuationBalance -= signedWeight
-          } else if (isCadmium || metalCode === 'OTHER' || metalCode === 'XPT' || metalCode === 'XPD') {
+          } else if (isCadmium) {
+            // Cadmium is its own Position row — do not dump into Other/Gold.
+            cadmiumBalance += signedWeight
+            otherValuationBalance -= signedWeight
+          } else if (metalCode === 'OTHER' || metalCode === 'XPT' || metalCode === 'XPD') {
             otherBalance += signedWeight
             otherValuationBalance -= signedWeight
           } else {
@@ -1238,6 +1243,16 @@ router.get('/accounts/enquiry', protect, async (req, res) => {
         unit: 'gram',
       },
       {
+        key: 'cadmium',
+        type: 'Cadmium Equivalent',
+        limitValue: 0,
+        balance: Number(cadmiumBalance || 0),
+        price: 0,
+        currentValue: 0,
+        valueCurrency: rates.priceCurrency,
+        unit: 'gram',
+      },
+      {
         key: 'other',
         type: 'Other Equivalent',
         limitValue: 0,
@@ -1285,6 +1300,7 @@ router.get('/accounts/enquiry', protect, async (req, res) => {
         goldBalance,
         silverBalance,
         copperBalance,
+        cadmiumBalance,
         otherBalance,
         goldValuationBalance,
         silverValuationBalance,

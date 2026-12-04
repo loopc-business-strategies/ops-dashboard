@@ -42,7 +42,7 @@ export function resolveStatementMetalCode(entry = {}) {
   if (/\bxcu\b|\bcopper\b/.test(text)) return 'COPPER'
   if (/\bcadmium\b|\bxcd\b/.test(text)) return 'CADMIUM'
   if (explicit === 'XCU') return 'COPPER'
-  if (explicit === 'XCD' || explicit === 'CD') return 'CADMIUM'
+  if (explicit === 'CADMIUM' || explicit === 'XCD' || explicit === 'CD') return 'CADMIUM'
   if (explicit) return explicit
 
   if (/\bxau\b|\bgold\b/.test(text)) return 'XAU'
@@ -77,6 +77,12 @@ export function resolveStatementMetalBalance(metals = {}, selectedMetalCode, ent
     const apiCopper = Number(metals?.copperBalance)
     if (Number.isFinite(apiCopper) && metals && Object.prototype.hasOwnProperty.call(metals, 'copperBalance')) {
       return apiCopper
+    }
+  }
+  if (metalCode === 'CADMIUM') {
+    const apiCadmium = Number(metals?.cadmiumBalance)
+    if (Number.isFinite(apiCadmium) && metals && Object.prototype.hasOwnProperty.call(metals, 'cadmiumBalance')) {
+      return apiCadmium
     }
   }
 
