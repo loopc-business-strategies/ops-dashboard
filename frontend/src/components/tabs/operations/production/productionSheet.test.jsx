@@ -277,6 +277,22 @@ describe('Production workbook purity and MG Floor rows', () => {
     expect(within(screen.getByTestId('department-total-row')).getByText(/1 open over 12h/)).toBeTruthy()
   })
 
+  test('open vault remain after jewelry is not flagged Metal Out missing', () => {
+    const started = new Date(Date.now() - 18 * 60 * 60000).toISOString()
+    const remain = mapEntryToRow({
+      ...floorEntry,
+      metalIn: 36.24,
+      metalOut: null,
+      metalLoss: 0.22,
+      batchStartedAt: started,
+      batchOverAt: null,
+      breakdown: 'Jewelry 527.74 g · Remain 36.24 g',
+      fromDepartment: 'Rolling',
+    })
+    render(<DepartmentTable rows={[remain]} />)
+    expect(screen.queryByText(/Metal Out missing\?/)).toBeNull()
+  })
+
   test('Loss % shows red above the department loss limit', () => {
     render(<DepartmentTable rows={[mapEntryToRow(floorEntry)]} lossLimitPct={0.5} />)
     const row = screen.getByText('MG Floor').closest('tr')

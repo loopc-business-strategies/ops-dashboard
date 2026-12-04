@@ -171,7 +171,18 @@ export function lossFigures(row) {
 /** A batch still open after this long most likely lost its Metal Out. */
 export const OVERDUE_BATCH_MINUTES = 12 * 60
 
+/** Open vault remain after partial jewelry — intentionally no Metal Out. */
+export function isOpenVaultRemainAfterJewelry(row) {
+  const openRemain = row?.metalOut == null || row?.metalOut === ''
+  if (!openRemain) return false
+  const note = String(row?.breakdown || '')
+  return /Finished jewelry/i.test(note)
+    || /Jewelry\s+[\d.]+\s*g/i.test(note)
+    || /Remain(?:\s+after\s+jewelry)?\s+[\d.]+/i.test(note)
+}
+
 export function isOverdueBatch(row) {
+  if (isOpenVaultRemainAfterJewelry(row)) return false
   return Boolean(row?.batchStartedRaw) && !row?.batchOverRaw
     && row?.timeBatch != null && row.timeBatch > OVERDUE_BATCH_MINUTES
 }
