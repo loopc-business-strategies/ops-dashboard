@@ -33,6 +33,7 @@ import {
   inferKaratFromFinishedAlloyOption,
   listAvailableFinishedAlloyStock,
   suggestAvailableStockAddGross,
+  displayAlloyMixBatchNo,
   normalizeAlloyMixBatchNo,
   suggestNextAlloyMixBatchNo,
   computeCalculatedGrossFromGoldWeight,
@@ -554,6 +555,9 @@ describe('goldAlloyCalculator', () => {
     expect(normalizeAlloyMixBatchNo('bmg-12')).toBe('BMG-0012')
     expect(normalizeAlloyMixBatchNo('BMG-0001')).toBe('BMG-0001')
     expect(normalizeAlloyMixBatchNo('')).toBe('')
+    expect(displayAlloyMixBatchNo('BMG-0002__REV__ASSEMBLY')).toBe('BMG-0002')
+    expect(displayAlloyMixBatchNo('BMG-0009__REV__1')).toBe('BMG-0009')
+    expect(displayAlloyMixBatchNo('BMG-0008')).toBe('BMG-0008')
     expect(suggestNextAlloyMixBatchNo([])).toBe('BMG-0001')
     expect(suggestNextAlloyMixBatchNo(['BMG-0001', 'BMG-0001__REV__9'])).toBe('BMG-0002')
     expect(suggestNextAlloyMixBatchNo(['BMG-0003'])).toBe('BMG-0004')

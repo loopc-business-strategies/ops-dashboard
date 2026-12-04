@@ -24,6 +24,14 @@ export function normalizeAlloyMixBatchNo(raw = '') {
   return `${ALLOY_MIX_CODE_PREFIX}${String(n).padStart(4, '0')}`
 }
 
+/** UI Batch column: BMG-0002__REV__… → BMG-0002. */
+export function displayAlloyMixBatchNo(raw = '') {
+  const text = String(raw || '').trim()
+  if (!text) return ''
+  const stripped = text.replace(/__REV__.*$/i, '')
+  return normalizeAlloyMixBatchNo(stripped) || stripped.toUpperCase()
+}
+
 export function isValidAlloyMixBatchNo(raw = '') {
   return Boolean(normalizeAlloyMixBatchNo(raw))
 }

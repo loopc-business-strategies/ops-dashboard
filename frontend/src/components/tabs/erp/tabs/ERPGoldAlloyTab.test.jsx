@@ -200,6 +200,8 @@ describe('ERPGoldAlloyTab custody + purge', () => {
 
     expect(await screen.findByText('Reversed')).toBeTruthy()
     expect(screen.getByText(/Reversed · inventory restored/i)).toBeTruthy()
+    expect(screen.getByText('BMG-0009')).toBeTruthy()
+    expect(screen.queryByText(/BMG-0009__REV__/i)).toBeNull()
   })
 
   test('history purge toast includes deletedCount', async () => {

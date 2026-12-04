@@ -26,6 +26,7 @@ import {
   listAvailableAlloyLineTemplates,
   listAvailableFinishedAlloyStock,
   listFinishedAlloyOptionsForKarat,
+  displayAlloyMixBatchNo,
   normalizeAlloyMixBatchNo,
   normalizeAlloyPurity,
   patchInventoryCategoryPurity,
@@ -133,14 +134,26 @@ export default function ERPGoldAlloyTab({
   const applyMixJobs = (jobs = []) => {
     const map = {}
     const codes = []
+    const isClosedJob = (job) => (
+      String(job?.status || '').toLowerCase() === 'closed' || Boolean(job?.isDeleted)
+    )
+    const isRevCode = (job) => /__REV__/i.test(String(job?.mixCode || ''))
     for (const job of jobs || []) {
       const code = String(job.mixCode || '').trim().toUpperCase()
       if (code) codes.push(code)
       const key = String(job.reasonBase || '').trim()
       if (!key) continue
       const existing = map[key]
-      // Prefer the live job when a closed/deleted twin shares the same reason.
-      if (!existing || (existing.status === 'closed' && job.status !== 'closed')) {
+      if (!existing) {
+        map[key] = job
+        continue
+      }
+      // Prefer live over closed/deleted, then prefer BMG-#### over __REV__ archives.
+      if (isClosedJob(existing) && !isClosedJob(job)) {
+        map[key] = job
+        continue
+      }
+      if (isClosedJob(existing) === isClosedJob(job) && isRevCode(existing) && !isRevCode(job)) {
         map[key] = job
       }
     }
@@ -1282,24 +1295,21 @@ export default function ERPGoldAlloyTab({
               Posted mixes
             </p>
             <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: '#64748B' }}>
-              Posted and Updated versions of the same finished product are grouped and linked. View / Edit / Update / Delete on every row.
+              Posted and Updated versions of the same batch (BMG-…) are grouped and linked. Linked history starts expanded — use Hide list / Show list. View / Edit / Update / Delete on every row.
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
             {postedMixGroups.some((g) => g.rows.length > 1) ? (() => {
               const linkedGroups = postedMixGroups.filter((g) => g.rows.length > 1)
-              const allExpanded = linkedGroups.every((g) => Boolean(expandedMixGroups[g.id]))
+              // Default expanded (missing key = open) so linked history shows like before.
+              const allExpanded = linkedGroups.every((g) => expandedMixGroups[g.id] !== false)
               return (
                 <button
                   type="button"
                   onClick={() => {
-                    if (allExpanded) {
-                      setExpandedMixGroups({})
-                    } else {
-                      const next = {}
-                      linkedGroups.forEach((g) => { next[g.id] = true })
-                      setExpandedMixGroups(next)
-                    }
+                    const next = {}
+                    linkedGroups.forEach((g) => { next[g.id] = !allExpanded })
+                    setExpandedMixGroups(next)
                   }}
                   style={{
                     padding: '0.28rem 0.65rem',
@@ -1368,12 +1378,12 @@ export default function ERPGoldAlloyTab({
               ) : null}
               {postedMixGroups.map((group) => {
                 const groupTitle = [
-                  group.batchCode || null,
+                  displayAlloyMixBatchNo(group.batchCode) || group.batchCode || null,
                   group.karat ? `${group.karat}K` : null,
                   group.finishedName || 'Alloy mix',
                 ].filter(Boolean).join(' · ')
                 const versionCount = group.rows.length
-                const isGroupExpanded = Boolean(expandedMixGroups[group.id])
+                const isGroupExpanded = expandedMixGroups[group.id] !== false
                 const hiddenCount = Math.max(0, versionCount - 1)
                 const visibleRows = versionCount > 1 && !isGroupExpanded
                   ? group.rows.slice(0, 1)
@@ -1411,7 +1421,7 @@ export default function ERPGoldAlloyTab({
                               aria-expanded={isGroupExpanded}
                               onClick={() => setExpandedMixGroups((prev) => ({
                                 ...prev,
-                                [group.id]: !prev[group.id],
+                                [group.id]: !(prev[group.id] !== false),
                               }))}
                               style={{
                                 display: 'inline-flex',
@@ -1595,11 +1605,23 @@ export default function ERPGoldAlloyTab({
                             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                             whiteSpace: 'nowrap',
                           }}
-                          title={floorJob?.mixCode
-                            ? `Batch ${floorJob.mixCode} — same id on MG Floor and Operations Production`
-                            : 'Batch assigned when the mix job bridges to Floor / Ops'}
+                          title={(() => {
+                            const raw = floorJob?.mixCode || floorJob?.batchNumber
+                              || row.mixCode || row.batchNumber || group.batchCode || ''
+                            const shown = displayAlloyMixBatchNo(raw)
+                            return shown
+                              ? `Batch ${shown} — same id on MG Floor and Operations Production`
+                              : 'Batch assigned when the mix job bridges to Floor / Ops'
+                          })()}
                           >
-                            {floorJob?.mixCode || floorJob?.batchNumber || '—'}
+                            {displayAlloyMixBatchNo(
+                              floorJob?.mixCode
+                              || floorJob?.batchNumber
+                              || row.mixCode
+                              || row.batchNumber
+                              || group.batchCode
+                              || '',
+                            ) || '—'}
                           </td>
                           <td style={{ padding: '0.6rem 0.75rem' }}>
                             <span style={{
