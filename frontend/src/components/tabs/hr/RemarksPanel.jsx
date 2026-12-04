@@ -43,7 +43,7 @@ export default function RemarksPanel({ token }) {
       setLoadingEmployees(true)
       setError('')
       try {
-        const data = await hrAPI.getEmployeeDirectory(token)
+        const data = await hrAPI.getEmployees(token)
         if (!mounted) return
         const list = data.employees || []
         setEmployees(list)

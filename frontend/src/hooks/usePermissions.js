@@ -37,9 +37,6 @@ export function usePermissions() {
     // Admin APIs are super-admin only, so do not expose the Admin tab to other roles.
     canViewAdmin: role === 'super_admin',
 
-    // HR Employee List tab + full roster APIs — Admin (super_admin) only
-    canAccessEmployeeList: role === 'super_admin',
-
     // Can edit a specific department
     canEditDepartment: (dept) => {
       if (role === 'super_admin')     return true
