@@ -522,10 +522,14 @@ function cellDisplay(row, key, lossLimitPct = null) {
                 </span>
               )
             }
-            // Jewelry note: never label jewelry grams as "remain" (remain = this visit IN).
-            if (/Finished jewelry|Remain after jewelry|jewelry/i.test(note)) {
+            // Open vault remain after partial jewelry only — never show on closed FG exits.
+            const openRemain = row.metalOut == null || row.metalOut === ''
+            if (
+              openRemain
+              && (/Finished jewelry/i.test(note) || /Remain(?:\s+after\s+jewelry)?\s+[\d.]+/i.test(note))
+            ) {
               const jewelryMatch = note.match(/Finished jewelry:[^(]*\(([\d.]+)\s*g/i)
-                || note.match(/jewelry\s+([\d.]+)\s*g/i)
+                || note.match(/Jewelry\s+([\d.]+)\s*g/i)
               const jewelryG = jewelryMatch ? Number(jewelryMatch[1]) : null
               const remainG = Number(row.metalIn)
               const remainLabel = Number.isFinite(remainG) && remainG > 0
