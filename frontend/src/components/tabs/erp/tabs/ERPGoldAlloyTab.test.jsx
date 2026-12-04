@@ -205,25 +205,54 @@ describe('ERPGoldAlloyTab custody + purge', () => {
   })
 
   test('completed closed mix shows Closed, not Reversed', async () => {
-    getStockLedger.mockResolvedValue(ledgerFixture({ isHistory: true }))
+    const bmgReason = 'Gold alloy mix (22K 564.2 g)'
+    getStockLedger.mockResolvedValue({
+      movements: [
+        {
+          itemId: 'bal1',
+          itemName: 'Balance 22K Alloy',
+          change: 563.98,
+          quantityAfter: 1188.7686,
+          reason: `${bmgReason} — receive Balance 22K Alloy`,
+          actorName: 'Nan',
+          createdAt: '2026-12-03T13:14:00.000Z',
+          isDeleted: true,
+          deletedAt: '2026-12-03T13:14:00.000Z',
+          mixCode: 'BMG-0008',
+          batchNumber: 'BMG-0008',
+        },
+        {
+          itemId: 'au1',
+          itemName: 'Gold 24K Bar',
+          change: -400,
+          reason: `${bmgReason} — consume gold`,
+          createdAt: '2026-12-03T13:13:00.000Z',
+          isDeleted: true,
+          deletedAt: '2026-12-03T13:14:00.000Z',
+          mixCode: 'BMG-0008',
+        },
+      ],
+    })
     listAlloyMixJobs.mockResolvedValue({
       jobs: [{
         id: 'job-8',
         mixCode: 'BMG-0008',
-        reasonBase: REASON_BASE,
+        reasonBase: bmgReason,
         status: 'closed',
         isDeleted: false,
         currentDepartment: 'finished_goods',
         canUpdateMix: false,
         targetGross: 0,
         metalLossGross: 0.22,
+        karat: 22,
+        finishedProductName: 'Balance 22K Alloy',
         history: [{
           action: 'transfer_finished',
           note: 'Vault remain closed to Balance 22K Alloy (36.24 g)',
         }],
         linkedMixVersions: [
-          { status: 'posted', targetGross: 564.2, metalLossGross: 0, cumulativeLoss: 0 },
-          { status: 'updated', targetGross: 563.98, metalLossGross: 0.22, cumulativeLoss: 0.22 },
+          { status: 'posted', targetGross: 564.2, metalLossGross: 0, cumulativeLoss: 0, at: '2026-12-03T13:13:00.000Z' },
+          { status: 'updated', targetGross: 563.98, metalLossGross: 0.22, cumulativeLoss: 0.22, at: '2026-12-03T13:14:00.000Z' },
         ],
       }],
     })
@@ -244,6 +273,14 @@ describe('ERPGoldAlloyTab custody + purge', () => {
     expect(await screen.findByText('Closed')).toBeTruthy()
     expect(screen.getByText(/Vault remain closed to Balance 22K Alloy/i)).toBeTruthy()
     expect(screen.queryByText('Reversed')).toBeNull()
+    // One real −0.22 loss — Updated/Closed row only (not also "floor Metal Out" on Posted).
+    const lossNotes = screen.getAllByText((content, el) => (
+      el?.tagName === 'DIV'
+      && /metal loss/i.test(content)
+      && /0\.22/.test(content)
+    ))
+    expect(lossNotes).toHaveLength(1)
+    expect(screen.queryByText(/floor Metal Out/i)).toBeNull()
   })
 
   test('history purge toast includes deletedCount', async () => {

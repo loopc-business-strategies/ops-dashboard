@@ -177,7 +177,8 @@ export default function ERPGoldAlloyTab({
           || job.batchNumber
           || job.mixCode
           || '',
-        // Floor/Updated Mix loss when ledger has no Posted→Updated pair yet (e.g. BMG-0008).
+        // Floor/Updated Mix loss when ledger has no Posted→Updated pair yet.
+        // Linked original rows hide this again in the table via isOriginalInLinkedGroup.
         metalLossGross: Number.isFinite(jobLoss) && jobLoss > 0
           ? jobLoss
           : (merged.metalLossGross ?? null),
@@ -1539,7 +1540,11 @@ export default function ERPGoldAlloyTab({
                       const stepLoss = showMetalLoss && priorRow
                         ? computeAlloyMetalLoss(row.targetGross, priorRow.targetGross)
                         : 0
-                      const showJobMetalLoss = !showMetalLoss && Number(row.metalLossGross) > 0
+                      // One loss once: weight-delta rows use showMetalLoss. Floor job loss
+                      // is only a fallback on the group head when there is no Updated delta.
+                      const showJobMetalLoss = Boolean(row.isGroupHead)
+                        && !showMetalLoss
+                        && Number(row.metalLossGross) > 0
                       const inputLossByKey = new Map()
                       if (showMetalLoss && originalRow) {
                         ;(row.consumed || []).forEach((item) => {
