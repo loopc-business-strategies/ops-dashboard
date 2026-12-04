@@ -42,8 +42,18 @@ function resolveVoucherLinePcsDelta(transactionType, line = {}) {
   return sign * pcs
 }
 
-async function catalogOnHandFromMovements(StockMovement, itemId) {
+async function catalogOnHandFromMovements(StockMovement, itemId, { session } = {}) {
   if (!StockMovement || !itemId) return 0
+  // In-transaction reads must use the session — aggregate outside the session
+  // misses uncommitted consume rows (wash Balance OUT then IN double-counted).
+  if (session) {
+    const rows = await StockMovement.find({ isDeleted: { $ne: true }, itemId })
+      .session(session)
+      .select('change')
+      .lean()
+    const sum = (rows || []).reduce((acc, row) => acc + Number(row.change || 0), 0)
+    return catalogQuantityFromMovements(sum)
+  }
   const rows = await StockMovement.aggregate([
     { $match: { isDeleted: { $ne: true }, itemId } },
     { $group: { _id: null, qty: { $sum: '$change' } } },

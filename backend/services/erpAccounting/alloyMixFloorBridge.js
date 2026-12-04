@@ -1152,6 +1152,77 @@ async function touchLotDepartment({
  * Optional `weight` < job.targetGross splits a child Mix Job to the destination
  * and leaves the remainder in place.
  */
+/**
+ * When a posted mix leaves Vault → floor, finished inventory must leave stock (WIP).
+ * When it returns Vault, put that weight back. Without this, Balance / alloyed gold
+ * stays at Post Mix qty while the bar is already running in Assembly.
+ */
+async function applyMixFinishedCustodyStockMove({
+  session,
+  user,
+  job,
+  from,
+  dest,
+  moveWeight,
+} = {}) {
+  const weight = toQty(moveWeight)
+  if (!job?.finishedProductId || !(weight > QTY_EPS)) return null
+  const leavingVault = from === VAULT && dest !== VAULT
+  const returningVault = from !== VAULT && dest === VAULT
+  if (!leavingVault && !returningVault) return null
+
+  const InventoryItem = require('../../models/InventoryItem')
+  const StockMovement = require('../../models/StockMovement')
+  const { catalogOnHandFromMovements } = require('../../utils/catalogOnHandQuantity')
+
+  const item = await withSession(
+    InventoryItem.findOne({ _id: job.finishedProductId, isDeleted: { $ne: true } }),
+    session,
+  )
+  if (!item) return null
+
+  const reason = leavingVault
+    ? `Alloy mix on floor · ${job.mixCode} → ${dest} (${weight} g)`
+    : `Alloy mix returned to vault · ${job.mixCode} from ${from} (${weight} g)`
+
+  const existing = await withSession(
+    StockMovement.findOne({
+      isDeleted: { $ne: true },
+      itemId: item._id,
+      reason,
+    }),
+    session,
+  )
+  if (existing) return existing
+
+  const beforeQty = await catalogOnHandFromMovements(StockMovement, item._id, { session })
+  if (leavingVault && beforeQty + QTY_EPS < weight) {
+    throw httpError(
+      400,
+      `Insufficient ${item.name} on hand (${toQty(beforeQty)} g) to send ${weight} g to ${dest}`,
+    )
+  }
+  const change = leavingVault ? -weight : weight
+  const afterQty = toQty(Math.max(0, beforeQty + change))
+  item.quantity = afterQty
+  item.updatedBy = user?._id || item.updatedBy
+  await item.save(writeOpts(session))
+  await StockMovement.create(
+    [{
+      itemId: item._id,
+      itemName: item.name,
+      change,
+      quantityBefore: beforeQty,
+      quantityAfter: afterQty,
+      reason,
+      actorId: user?._id || null,
+      actorName: user?.name || '',
+    }],
+    writeOpts(session),
+  )
+  return true
+}
+
 async function allocateMixJob({
   user,
   mixId,
@@ -1370,6 +1441,14 @@ async function allocateMixJob({
         })
         job.updatedById = user._id
         job.updatedByName = user.name || ''
+        await applyMixFinishedCustodyStockMove({
+          session,
+          user,
+          job,
+          from,
+          dest,
+          moveWeight,
+        })
         await job.save(writeOpts(session))
 
         return job
@@ -1602,6 +1681,14 @@ async function allocateMixJob({
   job.pendingFromDepartment = offerReceive ? from : ''
   job.updatedById = user._id
   job.updatedByName = user.name || ''
+  await applyMixFinishedCustodyStockMove({
+    session,
+    user,
+    job,
+    from,
+    dest,
+    moveWeight,
+  })
   await job.save(writeOpts(session))
 
   if (!offerReceive) {
@@ -1693,6 +1780,15 @@ async function receiveMixJob({
     job.pendingFromDepartment = ''
     job.updatedById = user._id
     job.updatedByName = user.name || ''
+    // Allocate already took finished inventory out of vault — put it back on reject.
+    await applyMixFinishedCustodyStockMove({
+      session,
+      user,
+      job,
+      from: dest,
+      dest: from,
+      moveWeight: weight,
+    })
     await job.save(writeOpts(session))
     await touchLotDepartment({
       session,
@@ -2892,7 +2988,7 @@ async function addMetalToVaultMix({
   if (!productName) throw httpError(400, 'Stock product has no name')
   if (/^alloy$/i.test(productName)) throw httpError(400, 'Cannot add finished Alloy as vault metal')
 
-  const onHand = await catalogOnHandFromMovements(StockMovement, item._id)
+  const onHand = await catalogOnHandFromMovements(StockMovement, item._id, { session })
   if (onHand + 1e-9 < addGross) {
     throw httpError(
       400,

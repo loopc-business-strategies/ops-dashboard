@@ -442,7 +442,7 @@ function createAlloyMixService({
           throw httpError(400, `Input must be a catalog product: ${item.name}`)
         }
 
-        const onHand = await catalogOnHandFromMovements(StockMovement, item._id)
+        const onHand = await catalogOnHandFromMovements(StockMovement, item._id, { session })
         // Keep stored qty aligned before vault/qty checks.
         item.quantity = onHand
         const need = toQty(line.gross)
@@ -569,7 +569,7 @@ function createAlloyMixService({
         }], writeOpts(session))
       }
 
-      const beforeOut = await catalogOnHandFromMovements(StockMovement, finished._id)
+      const beforeOut = await catalogOnHandFromMovements(StockMovement, finished._id, { session })
       finished.quantity = beforeOut
       const outQty = toQty(target)
       const nextOut = toQty(beforeOut + outQty)
