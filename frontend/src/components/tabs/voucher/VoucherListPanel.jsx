@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { btn, computeVoucherGrandTotal, fmt, formatVoucherWorkflowStatusLabel, inputStyle, isMetalStockVoucherType, isSaveSubmitOnlyVoucherType, sortVouchersByDocNo, S } from './voucherTabShared'
+import { btn, computeVoucherGrandTotal, fmt, formatVoucherWorkflowStatusLabel, inputStyle, isAlloyMetalLossVoucher, isMetalStockVoucherType, isSaveSubmitOnlyVoucherType, sortVouchersByDocNo, sumVoucherMetalGrossGrams, S } from './voucherTabShared'
 import ErpMonthYearFilter from '../erp/ErpMonthYearFilter'
 import { useVirtualTableRows } from '../../../hooks/useVirtualTableRows'
 import { canFixVoucher, resolveVoucherFixingBadge, resolveVoucherIndicativeTotalNote, summarizeVoucherFixing } from './voucherFixingHelpers'
@@ -352,6 +352,8 @@ export default function VoucherListPanel({
                 const grandCurrency = isMetalStockVoucherType(voucherType) && !isSimpleMetalVoucher
                   ? (baseCurrencyCode || 'USD')
                   : (voucher.currency || baseCurrencyCode || 'USD')
+                const amlMetalLoss = isAlloyMetalLossVoucher(voucher)
+                const metalGrams = amlMetalLoss ? sumVoucherMetalGrossGrams(voucher) : 0
                 const displayStatus = formatVoucherWorkflowStatusLabel(voucher.status, voucher.type || voucherType)
                 const statusStyle = STATUS_COLORS[displayStatus] || STATUS_COLORS[voucher.status] || { bg: '#F3F4F6', color: '#374151' }
                 const saveSubmitOnly = isSaveSubmitOnlyVoucherType(voucher.type || voucherType)
@@ -387,6 +389,14 @@ export default function VoucherListPanel({
                       <td title={indicativeNote.title} style={{ padding: '0.55rem 0.75rem', textAlign: 'right', color: S.muted, fontStyle: 'italic', whiteSpace: 'nowrap' }}>
                         {fmt(grand, grandCurrency)}
                         <div style={{ fontSize: '0.7rem', fontWeight: '700', fontStyle: 'normal', color: '#92400E' }}>{indicativeNote.label}</div>
+                      </td>
+                    ) : amlMetalLoss ? (
+                      <td
+                        title="Alloy Metal Loss books grams only — USD cash stays 0 until you post manually"
+                        style={{ padding: '0.55rem 0.75rem', fontWeight: '700', textAlign: 'right', whiteSpace: 'nowrap' }}
+                      >
+                        {metalGrams > 0 ? `${metalGrams.toLocaleString('en-US', { maximumFractionDigits: 4 })} g` : '—'}
+                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: S.muted }}>{fmt(grand, grandCurrency)} USD</div>
                       </td>
                     ) : (
                       <td style={{ padding: '0.55rem 0.75rem', fontWeight: '700', textAlign: 'right' }}>{fmt(grand, grandCurrency)}</td>

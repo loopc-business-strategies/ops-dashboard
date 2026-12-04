@@ -52,6 +52,8 @@ export {
   nextVocNo,
   displayVoucherDocNo,
   computeVoucherGrandTotal,
+  isAlloyMetalLossVoucher,
+  sumVoucherMetalGrossGrams,
   numberToWords,
 } from '../erp/voucherUtils'
 export const S = {

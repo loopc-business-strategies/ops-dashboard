@@ -514,6 +514,18 @@ export function computeVoucherGrandTotal(voucher, voucherType) {
   }, 0)
 }
 
+/** Alloy Metal Loss AML-* metal_payment rows book grams only (USD amount stays 0). */
+export function isAlloyMetalLossVoucher(voucher) {
+  return /^AML-/i.test(String(voucher?.voucherMeta?.vocNo || ''))
+}
+
+/** Sum grossWeight on voucher line items (Metal Loss list / Open detail). */
+export function sumVoucherMetalGrossGrams(voucher) {
+  const lines = Array.isArray(voucher?.voucherMeta?.lineItems) ? voucher.voucherMeta.lineItems : []
+  const total = lines.reduce((sum, line) => sum + (Number(line?.grossWeight || line?.pureWeight || 0) || 0), 0)
+  return Math.round(total * 10000) / 10000
+}
+
 export function numberToWords(amount, options = {}) {
   return sharedAmountToWords(amount, options)
 }
