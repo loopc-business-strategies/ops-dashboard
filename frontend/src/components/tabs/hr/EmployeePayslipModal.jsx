@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useLanguage } from '../../../context/LanguageContext'
 import { getTenantBranding } from '../../../config/tenantBranding'
 import {
-  buildEmployeePayslipPdfBlob,
   buildPayslipShareText,
   downloadEmployeePayslip,
   monthYearLabel,
@@ -81,6 +80,7 @@ export default function EmployeePayslipModal({
 }) {
   const { t, langCode } = useLanguage()
   const [busy, setBusy] = useState('')
+  const [shareError, setShareError] = useState('')
   const branding = useMemo(() => getTenantBranding(company), [company])
   const period = useMemo(() => monthYearLabel(year, month, langCode), [year, month, langCode])
   const data = useMemo(() => resolvePayslipData(row), [row])
@@ -136,6 +136,7 @@ export default function EmployeePayslipModal({
   const run = async (key, fn) => {
     if (busy) return
     setBusy(key)
+    setShareError('')
     try {
       await fn()
     } catch {
@@ -149,18 +150,17 @@ export default function EmployeePayslipModal({
 
   const shareViaWebOrLink = async (channel) => {
     const text = shareMessage()
-    const { blob, fileName } = await buildEmployeePayslipPdfBlob(pdfOpts)
-    const file = new File([blob], fileName, { type: 'application/pdf' })
-    if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ title: labels.payslipTitle, text, files: [file] })
+    const encoded = encodeURIComponent(text)
+    const href = channel === 'telegram'
+      ? `https://t.me/share/url?url=${encodeURIComponent(`${window.location.origin}/`)}&text=${encoded}`
+      : `https://wa.me/?text=${encoded}`
+    // Open in the same user-gesture turn so browsers do not block the share tab.
+    const opened = window.open(href, '_blank', 'noopener,noreferrer')
+    if (!opened) {
+      setShareError('Pop-up blocked — allow pop-ups to share')
       return
     }
     await downloadEmployeePayslip(pdfOpts)
-    const encoded = encodeURIComponent(text)
-    const href = channel === 'telegram'
-      ? `https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encoded}`
-      : `https://wa.me/?text=${encoded}`
-    window.open(href, '_blank', 'noopener,noreferrer')
   }
 
   if (!row) return null
@@ -230,47 +230,54 @@ export default function EmployeePayslipModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-center gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
-          <button
-            type="button"
-            disabled={Boolean(busy)}
-            onClick={() => run('download', () => downloadEmployeePayslip(pdfOpts))}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-60"
-            title={t('downloadPayslip')}
-            aria-label={t('downloadPayslip')}
-          >
-            {busy === 'download' ? '…' : <IconPdf />}
-          </button>
-          <button
-            type="button"
-            disabled={Boolean(busy)}
-            onClick={() => run('print', () => printEmployeePayslip(pdfOpts))}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
-            title={t('printPayslip')}
-            aria-label={t('printPayslip')}
-          >
-            {busy === 'print' ? '…' : <IconPrint />}
-          </button>
-          <button
-            type="button"
-            disabled={Boolean(busy)}
-            onClick={() => run('whatsapp', () => shareViaWebOrLink('whatsapp'))}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 disabled:opacity-60"
-            title={t('shareWhatsApp')}
-            aria-label={t('shareWhatsApp')}
-          >
-            {busy === 'whatsapp' ? '…' : <IconWhatsApp />}
-          </button>
-          <button
-            type="button"
-            disabled={Boolean(busy)}
-            onClick={() => run('telegram', () => shareViaWebOrLink('telegram'))}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-[#2AABEE] hover:bg-sky-100 disabled:opacity-60"
-            title={t('shareTelegram')}
-            aria-label={t('shareTelegram')}
-          >
-            {busy === 'telegram' ? '…' : <IconTelegram />}
-          </button>
+        <div className="border-t border-slate-200 bg-slate-50 px-4 py-3">
+          {shareError ? (
+            <p className="mb-2 text-center text-xs font-medium text-amber-700" role="alert">
+              {shareError}
+            </p>
+          ) : null}
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => run('download', () => downloadEmployeePayslip(pdfOpts))}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-60"
+              title={t('downloadPayslip')}
+              aria-label={t('downloadPayslip')}
+            >
+              {busy === 'download' ? '…' : <IconPdf />}
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => run('print', () => printEmployeePayslip(pdfOpts))}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+              title={t('printPayslip')}
+              aria-label={t('printPayslip')}
+            >
+              {busy === 'print' ? '…' : <IconPrint />}
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => run('whatsapp', () => shareViaWebOrLink('whatsapp'))}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 disabled:opacity-60"
+              title={t('shareWhatsApp')}
+              aria-label={t('shareWhatsApp')}
+            >
+              {busy === 'whatsapp' ? '…' : <IconWhatsApp />}
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => run('telegram', () => shareViaWebOrLink('telegram'))}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-[#2AABEE] hover:bg-sky-100 disabled:opacity-60"
+              title={t('shareTelegram')}
+              aria-label={t('shareTelegram')}
+            >
+              {busy === 'telegram' ? '…' : <IconTelegram />}
+            </button>
+          </div>
         </div>
       </div>
     </div>
