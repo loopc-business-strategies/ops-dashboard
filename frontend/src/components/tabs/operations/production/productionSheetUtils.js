@@ -676,8 +676,11 @@ export function mapEntryToRow(entry) {
     alloyMixCode,
     transferFromDepartment,
     transferToDepartment,
-    employee: String(entry?.employeeName || '').trim() || '—',
-    departmentManager: String(entry?.departmentManagerName || '').trim() || '—',
+    employee: String(entry?.employeeName || entry?.createdByName || '').trim() || '—',
+    // Jewelry / auto vault rows often omit departmentManagerName — fall back to creator.
+    departmentManager: String(
+      entry?.departmentManagerName || entry?.createdByName || entry?.employeeName || '',
+    ).trim() || '—',
     batch: batchLabel,
     title: '—',
     metalIn: inn,
