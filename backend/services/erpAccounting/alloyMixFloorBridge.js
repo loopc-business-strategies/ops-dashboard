@@ -3167,13 +3167,20 @@ async function transferVaultMixToFinishedJewelry({
   // 2. Deduct from source alloy/WIP InventoryItem (if linked and different from target)
   let sourceItem = null
   let transferValue = 0
-  if (job.finishedProductId && String(job.finishedProductId) !== String(targetItem._id)) {
+  const sameProductReturn = Boolean(
+    job.finishedProductId && String(job.finishedProductId) === String(targetItem._id),
+  )
+  if (job.finishedProductId && !sameProductReturn) {
     sourceItem = await withSession(
       InventoryItem.findOne({ _id: job.finishedProductId, isDeleted: { $ne: true } }),
       session,
     )
   }
-  const reasonBase = `Finished jewelry transfer · ${job.mixCode} → ${targetItem.name}${cleanNote ? ` · ${cleanNote}` : ''}`
+  // Same-product vault remain (e.g. BMG-0008 → Balance 22K Alloy): weight is already on
+  // that inventory item from Post Mix; only close the vault job — do not +IN again.
+  const reasonBase = sameProductReturn
+    ? `Vault remain closed · ${job.mixCode} → ${targetItem.name} (${transferGross} g)${cleanNote ? ` · ${cleanNote}` : ''}`
+    : `Finished jewelry transfer · ${job.mixCode} → ${targetItem.name}${cleanNote ? ` · ${cleanNote}` : ''}`
   if (sourceItem) {
     const srcBefore = toQty(sourceItem.quantity || 0)
     const srcAfter = Math.max(0, toQty(srcBefore - transferGross))
@@ -3202,36 +3209,58 @@ async function transferVaultMixToFinishedJewelry({
     )
   }
 
-  // 3. Add to target Finished Jewelry InventoryItem
+  // 3. Add to target InventoryItem (skip when returning remain onto the same mix product)
   const tgtBefore = toQty(targetItem.quantity || 0)
-  const tgtAfter = toQty(tgtBefore + transferGross)
-  targetItem.quantity = tgtAfter
-  targetItem.pcs = Math.max(0, Number(targetItem.pcs || 0) + transferPcs)
-  targetItem.lastRestockedAt = now
-  if (transferValue > 0 && tgtAfter > 0) {
-    const prevVal = Number(targetItem.unitCost || 0) * tgtBefore
-    targetItem.unitCost = Number(((prevVal + transferValue) / tgtAfter).toFixed(4))
+  const tgtAfter = sameProductReturn ? tgtBefore : toQty(tgtBefore + transferGross)
+  if (!sameProductReturn) {
+    targetItem.quantity = tgtAfter
+    targetItem.pcs = Math.max(0, Number(targetItem.pcs || 0) + transferPcs)
+    targetItem.lastRestockedAt = now
+    if (transferValue > 0 && tgtAfter > 0) {
+      const prevVal = Number(targetItem.unitCost || 0) * tgtBefore
+      targetItem.unitCost = Number(((prevVal + transferValue) / tgtAfter).toFixed(4))
+    }
+    targetItem.updatedBy = actorId
+    await targetItem.save(writeOpts(session))
+    await StockMovement.create(
+      [
+        {
+          itemId: targetItem._id,
+          itemName: targetItem.name,
+          change: transferGross,
+          pcsChange: transferPcs,
+          quantityBefore: tgtBefore,
+          quantityAfter: tgtAfter,
+          valueDelta: transferValue,
+          carriesValue: transferValue > 0,
+          reason: reasonBase,
+          actorId,
+          actorName,
+        },
+      ],
+      writeOpts(session),
+    )
+  } else {
+    // Audit-only zero move so History shows the vault remain was closed onto Balance.
+    await StockMovement.create(
+      [
+        {
+          itemId: targetItem._id,
+          itemName: targetItem.name,
+          change: 0,
+          pcsChange: 0,
+          quantityBefore: tgtBefore,
+          quantityAfter: tgtBefore,
+          valueDelta: 0,
+          carriesValue: false,
+          reason: reasonBase,
+          actorId,
+          actorName,
+        },
+      ],
+      writeOpts(session),
+    )
   }
-  targetItem.updatedBy = actorId
-  await targetItem.save(writeOpts(session))
-  await StockMovement.create(
-    [
-      {
-        itemId: targetItem._id,
-        itemName: targetItem.name,
-        change: transferGross,
-        pcsChange: transferPcs,
-        quantityBefore: tgtBefore,
-        quantityAfter: tgtAfter,
-        valueDelta: transferValue,
-        carriesValue: transferValue > 0,
-        reason: reasonBase,
-        actorId,
-        actorName,
-      },
-    ],
-    writeOpts(session),
-  )
 
   // 4. Auto-book posted Metal Transfer voucher (amount 0, no Ledger JV)
   const code = String(job.mixCode || '').toUpperCase()
@@ -3319,7 +3348,9 @@ async function transferVaultMixToFinishedJewelry({
     }).sort({ createdAt: -1 }),
     session,
   )
-  const noteLine = `Finished jewelry: ${targetItem.name} (${transferGross} g${transferPcs ? `, ${transferPcs} pcs` : ''})`
+  const noteLine = sameProductReturn
+    ? `Vault remain closed to ${targetItem.name} (${transferGross} g)`
+    : `Finished jewelry: ${targetItem.name} (${transferGross} g${transferPcs ? `, ${transferPcs} pcs` : ''})`
   if (openVaultRow) {
     const prevBreakdown = String(openVaultRow.breakdown || '').trim()
     openVaultRow.breakdown = prevBreakdown ? `${prevBreakdown} · ${noteLine}` : noteLine

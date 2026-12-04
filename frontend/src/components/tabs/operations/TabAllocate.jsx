@@ -300,10 +300,13 @@ export default function TabAllocate({ showToast, tenantKey = 'mg' }) {
           .then((data) => setInventoryProducts(Array.isArray(data?.products) ? data.products : []))
           .catch(() => {})
       }
-      const prodName = res?.product?.name || payload.newProduct?.name || 'Finished Jewelry'
+      const prodName = res?.product?.name || payload.newProduct?.name || 'Inventory'
+      const sameProduct = String(finishedJob.finishedProductId || '') === String(payload.productId || '')
       showToast?.(
-        'Transferred to Finished Jewelry',
-        `${mixCode} → ${prodName} (+${gross} g${pcsNum ? `, ${pcsNum} pcs` : ''})`,
+        sameProduct ? 'Vault remain closed' : 'Transferred to inventory',
+        sameProduct
+          ? `${mixCode} → ${prodName} (${gross} g remain closed; stock already on Balance)`
+          : `${mixCode} → ${prodName} (+${gross} g${pcsNum ? `, ${pcsNum} pcs` : ''})`,
       )
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || 'Transfer to Finished Jewelry failed'
@@ -1129,7 +1132,7 @@ export default function TabAllocate({ showToast, tenantKey = 'mg' }) {
 
             {finishedMode === 'existing' ? (
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700, color: C.t3, marginBottom: 10 }}>
-                Finished Jewelry Product
+                Inventory product (Jewelry / Balance alloy / …)
                 <select
                   value={finishedProductId}
                   disabled={Boolean(busyId)}
@@ -1141,12 +1144,27 @@ export default function TabAllocate({ showToast, tenantKey = 'mg' }) {
                 >
                   <option value="">Select product…</option>
                   {inventoryProducts
-                    .filter((p) => !p.isDeleted && String(p._id || p.id) !== String(finishedJob.finishedProductId || ''))
-                    .map((p) => (
-                      <option key={p._id || p.id} value={p._id || p.id}>
-                        {p.name}{p.sku ? ` (${p.sku})` : ''}{p.type === 'finished_good' ? ' · Finished' : ''}
-                      </option>
-                    ))}
+                    .filter((p) => !p.isDeleted)
+                    .slice()
+                    .sort((a, b) => {
+                      // Prefer the mix finished product (e.g. Balance 22K Alloy remain return) first.
+                      const mixId = String(finishedJob.finishedProductId || '')
+                      const aId = String(a._id || a.id || '')
+                      const bId = String(b._id || b.id || '')
+                      if (mixId && aId === mixId) return -1
+                      if (mixId && bId === mixId) return 1
+                      return String(a.name || '').localeCompare(String(b.name || ''))
+                    })
+                    .map((p) => {
+                      const isMixProduct = String(p._id || p.id) === String(finishedJob.finishedProductId || '')
+                      return (
+                        <option key={p._id || p.id} value={p._id || p.id}>
+                          {p.name}{p.sku ? ` (${p.sku})` : ''}
+                          {isMixProduct ? ' · vault remain / same mix product' : ''}
+                          {p.type === 'finished_good' ? ' · Finished' : ''}
+                        </option>
+                      )
+                    })}
                 </select>
               </label>
             ) : (
