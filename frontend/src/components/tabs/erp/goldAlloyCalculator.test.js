@@ -30,6 +30,7 @@ import {
   buildAlloyMixReasonBase,
   buildAlloyMixPayload,
   addAvailableFinishedStockToMixLines,
+  buildAvailableStockWashMix,
   inferKaratFromFinishedAlloyOption,
   listAvailableFinishedAlloyStock,
   suggestAvailableStockAddGross,
@@ -931,6 +932,47 @@ describe('goldAlloyCalculator', () => {
     expect(available).toHaveLength(1)
     expect(available[0]).toMatchObject({ id: 'f22', onHand: 42.5, karat: 22 })
     expect(listAvailableFinishedAlloyStock(options, { karat: 18 })).toHaveLength(0)
+  })
+
+  test('Available stock wash can include Balance + extra metal (cadmium)', () => {
+    const balance = {
+      id: 'bal22',
+      name: 'Balance 22K Alloy',
+      purity: '0.916667',
+      quantity: 1188.7686,
+      onHand: 1188.7686,
+      karat: 22,
+    }
+    const stockOptions = [
+      { id: 'bal22', name: 'Balance 22K Alloy', quantity: 1188.7686, kind: 'product', purity: '0.916667' },
+      { id: 'cd', name: 'Cadmium', quantity: 50, kind: 'product', purity: '1' },
+    ]
+    const wash = buildAvailableStockWashMix({
+      option: balance,
+      balanceGross: 100,
+      extras: [{ key: 'wash-cd', stockId: 'cd', gross: 2.5, purity: '1' }],
+      stockOptions,
+    })
+    expect(wash.targetGross).toBe(102.5)
+    expect(wash.lines).toHaveLength(2)
+    expect(wash.lines[0]).toMatchObject({
+      stockId: 'bal22',
+      gross: 100,
+      purity: '0.916667',
+      fromAvailableStock: true,
+    })
+    expect(wash.lines[1]).toMatchObject({
+      stockId: 'cd',
+      gross: 2.5,
+      fromAvailableWashExtra: true,
+    })
+    expect(validateAlloyMixPost({
+      karat: 22,
+      targetGross: wash.targetGross,
+      lines: wash.lines,
+      finishedProductId: 'bal22',
+      stockOptions,
+    }).ok).toBe(true)
   })
 
   test('Available stock add-on balances shortfall and wash post allows finished as input', () => {

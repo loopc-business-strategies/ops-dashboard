@@ -4,10 +4,14 @@ import {
   GOLD_ALLOY_KARAT_RECIPES,
   addAlloyLineByKey,
   addAvailableFinishedStockToMixLines,
+  appendAvailableWashExtrasToMixLines,
   ALLOY_METAL_LOSS_MAPPING_TYPE,
   buildAlloyMixPayload,
+  buildAlloyInputStockOptions,
   buildAlloyInputStockOptionsForLine,
   buildAlloyStockOptions,
+  buildAvailableStockWashMix,
+  createAvailableWashExtraRow,
   alloyPercentToPurityFraction,
   buildAlloyLinesForFinishedGrossUpdate,
   buildAlloyLinesFromPostedMix,
@@ -121,6 +125,8 @@ export default function ERPGoldAlloyTab({
   const [newMixTab, setNewMixTab] = useState('mix')
   /** Optional override grams when adding/posting from Available stock (keyed by product id). */
   const [availableStockGrossById, setAvailableStockGrossById] = useState({})
+  /** Optional metals (cadmium…) to include with Balance when posting from Available stock. */
+  const [availableWashExtras, setAvailableWashExtras] = useState([])
   /** Open Floor/Ops mix jobs keyed by ERP reasonBase (Update Mix only in vault). */
   const [mixJobsByReason, setMixJobsByReason] = useState({})
   /** All mix codes (incl. archived) — used to suggest next Batch No. */
@@ -268,6 +274,17 @@ export default function ERPGoldAlloyTab({
     [stockOptions, karat],
   )
 
+  /** Cadmium / silver / copper… for Available stock wash (not finished Balance rows). */
+  const availableWashMetalOptions = useMemo(() => {
+    const excludeIds = availableFinishedStock.map((row) => row.id)
+    return buildAlloyInputStockOptions(stockOptions, { excludeIds }).filter((row) => {
+      const text = `${row.mainStock || ''} ${row.name || ''}`.toLowerCase()
+      if (/balance/.test(text) && /alloy/.test(text)) return false
+      if (/\d+\s*k/.test(text) && /alloyed?\s*gold/.test(text)) return false
+      return true
+    })
+  }, [stockOptions, availableFinishedStock])
+
   // Keep selected finished product aligned with karat (14K → 14K alloy inventory, etc.).
   useEffect(() => {
     if (!karat) return
@@ -366,6 +383,7 @@ export default function ERPGoldAlloyTab({
     setBatchNo('')
     setNewMixTab('mix')
     setAvailableStockGrossById({})
+    setAvailableWashExtras([])
   }
 
   const resolveAvailableGross = (option) => {
@@ -382,7 +400,7 @@ export default function ERPGoldAlloyTab({
     })
   }
 
-  /** Add finished-alloy balance into the New mix stock table (known gross + purity). */
+  /** Add finished-alloy balance (+ optional metals) into the New mix stock table. */
   const addAvailableStockToMix = (option) => {
     if (formLocked) return
     const qty = resolveAvailableGross(option)
@@ -390,14 +408,25 @@ export default function ERPGoldAlloyTab({
       if (typeof setError === 'function') setError('Enter a gross weight within on-hand for this available stock')
       return
     }
+    const wash = buildAvailableStockWashMix({
+      option,
+      balanceGross: qty,
+      extras: availableWashExtras,
+      stockOptions,
+    })
     const summaryBefore = summarizeAlloyLines(lines, targetGross)
     const target = Number(targetGross)
     const shortfall = Number.isFinite(target) && target > 0
       ? roundAlloyGrams(target - Number(summaryBefore.totalGross || 0))
       : 0
-    setLines((prev) => addAvailableFinishedStockToMixLines(prev, option, { gross: qty }))
+    setLines((prev) => {
+      let next = addAvailableFinishedStockToMixLines(prev, option, { gross: qty })
+      next = appendAvailableWashExtrasToMixLines(next, availableWashExtras, stockOptions)
+      return next
+    })
     if (!(shortfall > 0.00005)) {
-      const nextTarget = roundAlloyGrams((Number.isFinite(target) && target > 0 ? target : 0) + qty)
+      const addGross = wash.targetGross
+      const nextTarget = roundAlloyGrams((Number.isFinite(target) && target > 0 ? target : 0) + addGross)
       setTargetGross(String(nextTarget))
     }
     const karatFromStock = option.karat || inferKaratFromFinishedAlloyOption(option)
@@ -410,18 +439,22 @@ export default function ERPGoldAlloyTab({
       }
     }
     if (!finishedProductId) setFinishedProductId(String(option.id))
+    setAvailableWashExtras([])
     setNewMixTab('mix')
     if (typeof showNotification === 'function') {
+      const extraN = wash.lines.filter((l) => l.fromAvailableWashExtra).length
       showNotification(
-        `Added ${formatAlloyGramsDisplay(qty)} g ${option.name || 'available stock'} to mix`,
+        extraN
+          ? `Added ${formatAlloyGramsDisplay(qty)} g ${option.name || 'available stock'} + ${extraN} metal(s) to mix`
+          : `Added ${formatAlloyGramsDisplay(qty)} g ${option.name || 'available stock'} to mix`,
         'success',
       )
     }
   }
 
   /**
-   * Post this finished-alloy balance alone as a BMG mix batch.
-   * System already knows purity/gross — fills the New mix form and posts.
+   * Post finished-alloy balance as a BMG mix batch (optional metals e.g. cadmium).
+   * Balance purity is system-known; extras use their own gross / purity.
    */
   const postAvailableStockAsMix = async (option) => {
     if (formLocked || posting || !postingEnabled) return
@@ -436,29 +469,35 @@ export default function ERPGoldAlloyTab({
       return
     }
     const recipe = resolveKaratRecipe(karatFromStock)
-    const nextLines = addAvailableFinishedStockToMixLines([], option, { gross: qty })
+    const wash = buildAvailableStockWashMix({
+      option,
+      balanceGross: qty,
+      extras: availableWashExtras,
+      stockOptions,
+    })
+    const nextLines = wash.lines
+    const nextTarget = wash.targetGross
     setKarat(karatFromStock)
     setGoldRatio(recipe ? recipe.goldRatio : '')
     setAlloyRatio(recipe ? recipe.alloyRatio : '')
     setGoldInput('')
-    setTargetGross(String(qty))
+    setTargetGross(String(nextTarget))
     setFinishedProductId(String(option.id))
     setLines(nextLines)
     setEditingPosted(null)
     setMixFormMode('new')
     if (!batchNo) setBatchNo(suggestNextAlloyMixBatchNo(mixJobCodes))
     setNewMixTab('mix')
-    // Let state flush, then post with an explicit draft (avoid stale closure).
     const payload = buildAlloyMixPayload({
       karat: karatFromStock,
-      targetGross: qty,
+      targetGross: nextTarget,
       finishedProductId: option.id,
       lines: nextLines,
       reuseMixCode: batchNo || suggestNextAlloyMixBatchNo(mixJobCodes),
     })
     const check = validateAlloyMixPost({
       karat: karatFromStock,
-      targetGross: qty,
+      targetGross: nextTarget,
       lines: nextLines,
       finishedProductId: option.id,
       stockOptions,
@@ -477,7 +516,7 @@ export default function ERPGoldAlloyTab({
       resetNewMix()
       if (typeof showNotification === 'function') {
         showNotification(
-          `✅ Available stock posted as mix: ${result?.finishedProduct?.name || option.name} +${result?.targetGross || qty} g`,
+          `✅ Available stock posted as mix: ${result?.finishedProduct?.name || option.name} +${result?.targetGross || nextTarget} g`,
           'success',
         )
       }
@@ -2102,9 +2141,11 @@ export default function ERPGoldAlloyTab({
             {mixFormMode === 'new' && !editingPosted && newMixTab === 'available' ? (
               <div role="tabpanel" aria-labelledby="alloy-mix-tab-available">
                 <p style={{ margin: '0 0 0.75rem', fontSize: '0.82rem', color: '#475569', lineHeight: 1.45 }}>
-                  Finished alloy on hand (e.g. <strong>22K Alloyed Gold</strong>).
-                  <strong> Add to mix</strong> balances the Mix tab with known gross / purity.
-                  <strong> Post as mix batch</strong> posts this balance alone as a BMG wash (system already knows purity and gross).
+                  Finished alloy on hand (e.g. <strong>Balance 22K Alloy</strong>).
+                  Enter <strong>Use (g)</strong> — purity is already known (not editable).
+                  Optionally add metal below (e.g. cadmium + gross + purity), then
+                  <strong> Post as mix batch</strong> (Balance + metals) or
+                  <strong> Add to mix</strong> to review on the Mix tab first.
                 </p>
                 {!availableFinishedStock.length ? (
                   <div style={{
@@ -2239,6 +2280,144 @@ export default function ERPGoldAlloyTab({
                     </table>
                   </div>
                 )}
+
+                <div style={{
+                  marginTop: '0.85rem',
+                  padding: '0.75rem 0.8rem',
+                  borderRadius: '0.55rem',
+                  border: '1px solid #FED7AA',
+                  background: '#FFF7ED',
+                }}
+                >
+                  <div style={{ fontWeight: 800, color: '#9A3412', fontSize: '0.84rem', marginBottom: 4 }}>
+                    Also add metal (optional)
+                  </div>
+                  <p style={{ margin: '0 0 0.65rem', fontSize: '0.76rem', color: '#9A3412', lineHeight: 1.4 }}>
+                    Example: take some Balance 22K Alloy (Use g above) + cadmium gross / purity, then Post as mix batch.
+                    Balance purity stays locked; only metal purity is entered here.
+                  </p>
+                  {availableWashExtras.length ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.55rem' }}>
+                      {availableWashExtras.map((extra) => {
+                        const metalOpt = availableWashMetalOptions.find((row) => String(row.id) === String(extra.stockId))
+                          || stockOptions.find((row) => String(row.id) === String(extra.stockId))
+                        return (
+                          <div
+                            key={extra.key}
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'minmax(140px, 1.4fr) minmax(90px, 0.7fr) minmax(90px, 0.7fr) auto',
+                              gap: '0.4rem',
+                              alignItems: 'end',
+                            }}
+                          >
+                            <div>
+                              <label style={labelStyle} htmlFor={`wash-metal-${extra.key}`}>Metal</label>
+                              <select
+                                id={`wash-metal-${extra.key}`}
+                                aria-label="Metal product for wash"
+                                value={extra.stockId}
+                                disabled={formLocked}
+                                onChange={(e) => {
+                                  const stockId = e.target.value
+                                  const opt = availableWashMetalOptions.find((row) => String(row.id) === stockId)
+                                    || stockOptions.find((row) => String(row.id) === stockId)
+                                  setAvailableWashExtras((prev) => prev.map((row) => (
+                                    row.key === extra.key
+                                      ? {
+                                        ...row,
+                                        stockId,
+                                        purity: opt?.purity != null && opt.purity !== ''
+                                          ? String(opt.purity)
+                                          : row.purity,
+                                      }
+                                      : row
+                                  )))
+                                }}
+                                style={fieldStyle}
+                              >
+                                <option value="">Select metal</option>
+                                {availableWashMetalOptions.map((opt) => (
+                                  <option key={opt.id} value={opt.id}>
+                                    {opt.name}
+                                    {opt.quantity != null
+                                      ? ` · ${formatAlloyGramsDisplay(opt.quantity)} g`
+                                      : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label style={labelStyle} htmlFor={`wash-gross-${extra.key}`}>Gross (g)</label>
+                              <input
+                                id={`wash-gross-${extra.key}`}
+                                aria-label="Metal gross grams"
+                                type="number"
+                                step="0.0001"
+                                min="0"
+                                max={metalOpt?.quantity}
+                                value={extra.gross}
+                                disabled={formLocked}
+                                onChange={(e) => setAvailableWashExtras((prev) => prev.map((row) => (
+                                  row.key === extra.key ? { ...row, gross: e.target.value } : row
+                                )))}
+                                style={{ ...fieldStyle, textAlign: 'right', fontWeight: 700 }}
+                                placeholder="0"
+                              />
+                            </div>
+                            <div>
+                              <label style={labelStyle} htmlFor={`wash-purity-${extra.key}`}>Purity</label>
+                              <input
+                                id={`wash-purity-${extra.key}`}
+                                aria-label="Metal purity"
+                                type="number"
+                                step="0.0001"
+                                min="0"
+                                max="1"
+                                value={extra.purity}
+                                disabled={formLocked}
+                                onChange={(e) => setAvailableWashExtras((prev) => prev.map((row) => (
+                                  row.key === extra.key ? { ...row, purity: e.target.value } : row
+                                )))}
+                                style={{ ...fieldStyle, textAlign: 'right' }}
+                                placeholder="1"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Remove metal"
+                              disabled={formLocked}
+                              onClick={() => setAvailableWashExtras((prev) => prev.filter((row) => row.key !== extra.key))}
+                              style={{ ...secondaryBtnStyle, padding: '0.45rem 0.55rem', marginBottom: 1 }}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={formLocked || !availableWashMetalOptions.length}
+                    onClick={() => setAvailableWashExtras((prev) => [...prev, createAvailableWashExtraRow()])}
+                    style={{
+                      ...secondaryBtnStyle,
+                      borderColor: '#FDBA74',
+                      color: '#C2410C',
+                      background: '#FFFFFF',
+                      fontWeight: 800,
+                    }}
+                  >
+                    + Add metal
+                  </button>
+                  {!availableWashMetalOptions.length ? (
+                    <div style={{ marginTop: 6, fontSize: '0.72rem', color: '#9A3412' }}>
+                      No metal products in inventory yet (create cadmium / silver / copper in catalog).
+                    </div>
+                  ) : null}
+                </div>
+
                 <div style={{
                   display: 'flex',
                   gap: '0.55rem',

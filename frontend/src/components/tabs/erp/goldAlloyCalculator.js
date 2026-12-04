@@ -569,6 +569,76 @@ export function addAvailableFinishedStockToMixLines(lines = [], option = {}, { g
   return list
 }
 
+/** Blank optional metal row for Available stock → Post as mix batch (e.g. cadmium). */
+export function createAvailableWashExtraRow() {
+  return {
+    key: `wash-extra-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    stockId: '',
+    gross: '',
+    purity: '',
+  }
+}
+
+/**
+ * Append optional metals (cadmium, etc.) onto a Balance / available-stock wash mix.
+ * Balance purity stays on the available-stock line; extras keep their own gross / purity.
+ */
+export function appendAvailableWashExtrasToMixLines(lines = [], extras = [], stockOptions = []) {
+  let list = Array.isArray(lines) ? [...lines] : []
+  const options = Array.isArray(stockOptions) ? stockOptions : []
+  for (const extra of (Array.isArray(extras) ? extras : [])) {
+    const stockId = String(extra?.stockId || '').trim()
+    const gross = roundAlloyGrams(Number(extra?.gross) || 0)
+    if (!stockId || !(gross > 0)) continue
+    const option = options.find((row) => String(row.id) === stockId)
+    const purityRaw = extra?.purity !== undefined && extra?.purity !== ''
+      ? extra.purity
+      : (option?.purity || '1')
+    const purity = purityRaw || '1'
+    const key = String(extra?.key || `wash-extra-${stockId}`)
+    const nextLine = {
+      key,
+      label: option?.name || 'metal',
+      role: 'extra',
+      stockId,
+      stockLabel: option?.name || '',
+      gross,
+      purity,
+      pure: computeAlloyPure(gross, purity),
+      fromAvailableWashExtra: true,
+    }
+    const idx = list.findIndex((line) => line.key === key || (
+      line.fromAvailableWashExtra && String(line.stockId) === stockId
+    ))
+    if (idx >= 0) list[idx] = { ...list[idx], ...nextLine }
+    else list.push(nextLine)
+  }
+  return list
+}
+
+/**
+ * Build Balance (known purity) + optional metals for Available stock wash / Add to mix.
+ * Target gross = Balance use + metal grosses (balanced by construction).
+ */
+export function buildAvailableStockWashMix({
+  option = {},
+  balanceGross,
+  extras = [],
+  stockOptions = [],
+} = {}) {
+  const qty = roundAlloyGrams(
+    balanceGross != null && balanceGross !== ''
+      ? Number(balanceGross)
+      : Number(option.onHand || option.quantity || 0),
+  )
+  let lines = addAvailableFinishedStockToMixLines([], option, { gross: qty })
+  lines = appendAvailableWashExtrasToMixLines(lines, extras, stockOptions)
+  const targetGross = roundAlloyGrams(
+    lines.reduce((sum, line) => sum + (Number(line.gross) || 0), 0),
+  )
+  return { lines, targetGross, balanceGross: qty }
+}
+
 /**
  * Suggest how many grams of available finished stock to add:
  * remaining shortfall to target when short, otherwise full on-hand.
