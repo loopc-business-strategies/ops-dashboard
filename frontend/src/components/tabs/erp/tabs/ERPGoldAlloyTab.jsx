@@ -16,6 +16,7 @@ import {
   buildPostedAlloyMixListFromMovements,
   mergePostedMixWithFloorJob,
   groupPostedAlloyMixes,
+  injectLinkedMixVersionsFromFloor,
   computeAlloyMetalLoss,
   computeAlloyMixShare,
   computeAlloyPure,
@@ -162,23 +163,29 @@ export default function ERPGoldAlloyTab({
     return map
   }
 
-  const enrichPostedWithFloorJobs = (rows = [], jobsByReason = {}) => (
-    (Array.isArray(rows) ? rows : []).map((row) => {
+  const enrichPostedWithFloorJobs = (rows = [], jobsByReason = {}) => {
+    const enriched = (Array.isArray(rows) ? rows : []).map((row) => {
       const job = jobsByReason[String(row?.reason || '').trim()] || null
       const merged = mergePostedMixWithFloorJob(row, job)
       if (!job) return merged
       const jobLoss = Number(job.metalLossGross)
       return {
         ...merged,
-        mixCode: merged.mixCode || job.mixCode || '',
-        batchNumber: merged.batchNumber || job.batchNumber || job.mixCode || '',
+        mixCode: displayAlloyMixBatchNo(merged.mixCode || job.mixCode || '') || merged.mixCode || job.mixCode || '',
+        batchNumber: displayAlloyMixBatchNo(merged.batchNumber || job.batchNumber || job.mixCode || '')
+          || merged.batchNumber
+          || job.batchNumber
+          || job.mixCode
+          || '',
         // Floor/Updated Mix loss when ledger has no Posted→Updated pair yet (e.g. BMG-0008).
         metalLossGross: Number.isFinite(jobLoss) && jobLoss > 0
           ? jobLoss
           : (merged.metalLossGross ?? null),
       }
     })
-  )
+    // Restore Show/Hide linked Posted → Updated Mix rows after Metal Out path.
+    return injectLinkedMixVersionsFromFloor(enriched, jobsByReason)
+  }
 
   const reloadPostedMixes = async () => {
     if (!token) return

@@ -34,6 +34,7 @@ import {
   listAvailableFinishedAlloyStock,
   suggestAvailableStockAddGross,
   displayAlloyMixBatchNo,
+  injectLinkedMixVersionsFromFloor,
   normalizeAlloyMixBatchNo,
   suggestNextAlloyMixBatchNo,
   computeCalculatedGrossFromGoldWeight,
@@ -559,8 +560,47 @@ describe('goldAlloyCalculator', () => {
     expect(displayAlloyMixBatchNo('BMG-0009__REV__1')).toBe('BMG-0009')
     expect(displayAlloyMixBatchNo('BMG-0008')).toBe('BMG-0008')
     expect(suggestNextAlloyMixBatchNo([])).toBe('BMG-0001')
+
     expect(suggestNextAlloyMixBatchNo(['BMG-0001', 'BMG-0001__REV__9'])).toBe('BMG-0002')
     expect(suggestNextAlloyMixBatchNo(['BMG-0003'])).toBe('BMG-0004')
+  })
+
+  test('injectLinkedMixVersionsFromFloor restores Posted → Updated linked rows', () => {
+    const posted = [{
+      id: 'active-1',
+      reason: 'Gold alloy mix (22K 1089.93 g · updated)',
+      at: '2026-12-03T13:08:00.000Z',
+      karat: 22,
+      targetGross: 1089.93,
+      finishedName: '22k alloyed gold',
+      finishedProductId: 'fin',
+      consumed: [{ itemId: 'au', name: 'Gold Bar', gross: 999.4654 }],
+      status: 'updated',
+      isHistory: false,
+      mixCode: 'BMG-0005',
+      batchNumber: 'BMG-0005',
+      actorName: 'ADMIN',
+    }]
+    const jobsByReason = {
+      'Gold alloy mix (22K 1089.93 g · updated)': {
+        mixCode: 'BMG-0005',
+        rootMixCode: 'BMG-0005',
+        reasonBase: 'Gold alloy mix (22K 1089.93 g · updated)',
+        karat: 22,
+        finishedProductName: '22k alloyed gold',
+        linkedMixVersions: [
+          { status: 'posted', targetGross: 1090.513, metalLossGross: 0, cumulativeLoss: 0, department: 'melting', at: '2026-12-03T11:00:00.000Z' },
+          { status: 'updated', targetGross: 1090.25, metalLossGross: 0.263, cumulativeLoss: 0.263, department: 'melting', at: '2026-12-03T11:10:00.000Z' },
+          { status: 'updated', targetGross: 1089.93, metalLossGross: 0.32, cumulativeLoss: 0.583, department: 'rolling', at: '2026-12-03T13:08:00.000Z' },
+        ],
+      },
+    }
+    const expanded = injectLinkedMixVersionsFromFloor(posted, jobsByReason)
+    expect(expanded).toHaveLength(3)
+    const grouped = groupPostedAlloyMixes(expanded)
+    expect(grouped).toHaveLength(1)
+    expect(grouped[0].rows.map((r) => r.targetGross)).toEqual([1089.93, 1090.25, 1090.513])
+    expect(grouped[0].rows.filter((r) => r.isHistory)).toHaveLength(2)
   })
 
   test('buildAlloyMixPayload includes reuseMixCode for chosen batch', () => {

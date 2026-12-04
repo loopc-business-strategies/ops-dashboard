@@ -12,6 +12,7 @@ const {
   serializeJob,
   autoUpdateAlloyMixAfterMetalOut,
   addMetalToVaultMix,
+  buildLinkedMixVersionsFromOpsRows,
 } = require('../services/erpAccounting/alloyMixFloorBridge')
 const InventoryItem = require('../models/InventoryItem')
 const StockMovement = require('../models/StockMovement')
@@ -155,6 +156,20 @@ async function seedMixFixture() {
 }
 
 describe('alloy mix floor bridge', () => {
+  test('buildLinkedMixVersionsFromOpsRows rebuilds Posted → Updated chain', () => {
+    const versions = buildLinkedMixVersionsFromOpsRows([
+      { departmentKey: 'melting', metalIn: 1090.513, metalOut: 1090.513, metalLoss: 0, date: '2026-12-03', createdAt: '2026-12-03T11:00:00.000Z' },
+      { departmentKey: 'melting', metalIn: 1090.513, metalOut: 1090.25, metalLoss: 0.263, date: '2026-12-03', createdAt: '2026-12-03T11:10:00.000Z' },
+      { departmentKey: 'rolling', metalIn: 1090.25, metalOut: 1089.93, metalLoss: 0.32, date: '2026-12-03', createdAt: '2026-12-03T13:00:00.000Z' },
+      { departmentKey: 'finished_goods', metalIn: 1089.93, metalOut: 1089.93, metalLoss: 0, date: '2026-12-03', createdAt: '2026-12-03T13:10:00.000Z' },
+    ])
+    expect(versions.map((v) => [v.status, v.targetGross, v.cumulativeLoss])).toEqual([
+      ['posted', 1090.513, 0],
+      ['updated', 1090.25, 0.263],
+      ['updated', 1089.93, 0.583],
+    ])
+  })
+
   test('post mix creates Mix Job in vault + lot + Ops vault IN', async () => {
     const { user, fineGold, silver, finished, service } = await seedMixFixture()
     const result = await service.postAlloyMix({

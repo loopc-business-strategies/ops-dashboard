@@ -2326,6 +2326,100 @@ async function syncOpenVaultOpsWeightFromJob(job, session = null) {
   return true
 }
 
+/**
+ * Rebuild Posted → Updated Mix version chain from Ops Metal Out losses
+ * (ledger soft-delete history may have been purged).
+ */
+function buildLinkedMixVersionsFromOpsRows(opsRows = []) {
+  const rows = (Array.isArray(opsRows) ? opsRows : [])
+    .filter((r) => {
+      const dept = String(r.departmentKey || '').toLowerCase()
+      if (dept === 'finished_goods') return false
+      return true
+    })
+    .sort((a, b) => String(a.date || a.createdAt || '').localeCompare(String(b.date || b.createdAt || '')))
+
+  const versions = []
+  const seenOut = new Set()
+  let cumulative = 0
+
+  const firstIn = rows.find((r) => toQty(r.metalIn) > QTY_EPS)
+  if (firstIn) {
+    const tg = toQty(firstIn.metalIn)
+    versions.push({
+      status: 'posted',
+      targetGross: tg,
+      metalLossGross: 0,
+      cumulativeLoss: 0,
+      department: String(firstIn.departmentKey || ''),
+      at: firstIn.createdAt || firstIn.date || null,
+    })
+    seenOut.add(`in:${tg}`)
+  }
+
+  for (const r of rows) {
+    const loss = toQty(r.metalLoss)
+    if (!(loss > QTY_EPS)) continue
+    const out = r.metalOut != null ? toQty(r.metalOut) : null
+    if (!(out > QTY_EPS)) continue
+    const key = `out:${out}:${loss}`
+    if (seenOut.has(key)) continue
+    seenOut.add(key)
+    cumulative = toQty(cumulative + loss)
+    const last = versions[versions.length - 1]
+    if (last && Math.abs(Number(last.targetGross) - out) <= 0.0005) {
+      last.status = 'updated'
+      last.metalLossGross = loss
+      last.cumulativeLoss = cumulative
+      last.department = String(r.departmentKey || last.department || '')
+      last.at = r.createdAt || r.date || last.at
+      continue
+    }
+    versions.push({
+      status: 'updated',
+      targetGross: out,
+      metalLossGross: loss,
+      cumulativeLoss: cumulative,
+      department: String(r.departmentKey || ''),
+      at: r.createdAt || r.date || null,
+    })
+  }
+  return versions
+}
+
+async function loadLinkedMixVersionsByMixCode(mixCodes = [], session = null) {
+  const codes = [...new Set(
+    (mixCodes || [])
+      .map((c) => String(c || '').trim().toUpperCase().replace(/__REV__.*$/i, ''))
+      .filter(Boolean),
+  )]
+  const byMix = new Map()
+  if (!codes.length) return byMix
+
+  const opsRows = await withSession(
+    OperationsProductionEntry.find({
+      $or: [
+        { alloyMixCode: { $in: codes } },
+        { batchNumber: { $in: codes } },
+      ],
+    }).select('alloyMixCode batchNumber departmentKey metalIn metalOut metalLoss date createdAt').lean(),
+    session,
+  ).catch(() => [])
+
+  const grouped = new Map()
+  for (const row of opsRows || []) {
+    const raw = String(row.alloyMixCode || row.batchNumber || '').trim().toUpperCase()
+    const mix = raw.replace(/__REV__.*$/i, '')
+    if (!codes.includes(mix)) continue
+    if (!grouped.has(mix)) grouped.set(mix, [])
+    grouped.get(mix).push(row)
+  }
+  for (const [mix, rows] of grouped.entries()) {
+    byMix.set(mix, buildLinkedMixVersionsFromOpsRows(rows))
+  }
+  return byMix
+}
+
 async function serializeJobs(jobs, session = null) {
   const list = Array.isArray(jobs) ? jobs : []
   if (!list.length) return []
@@ -2340,7 +2434,20 @@ async function serializeJobs(jobs, session = null) {
   const rootCodes = await Promise.all(
     list.map((job) => (job?.parentJobId ? rootMixCodeOf(job, session) : Promise.resolve(job?.mixCode || ''))),
   )
-  return list.map((job, i) => serializeJob(job, { childrenByParent, rootMixCode: rootCodes[i] }))
+  const versionMap = await loadLinkedMixVersionsByMixCode(
+    rootCodes.map((c, i) => c || list[i]?.mixCode || ''),
+    session,
+  )
+  return list.map((job, i) => {
+    const serialized = serializeJob(job, { childrenByParent, rootMixCode: rootCodes[i] })
+    if (!serialized) return null
+    const mixKey = String(serialized.rootMixCode || serialized.mixCode || '')
+      .trim()
+      .toUpperCase()
+      .replace(/__REV__.*$/i, '')
+    serialized.linkedMixVersions = versionMap.get(mixKey) || []
+    return serialized
+  }).filter(Boolean)
 }
 
 async function serializeAllocateResult(result, session = null) {
@@ -3373,6 +3480,8 @@ module.exports = {
   scaleInputComponents,
   normalizeInputComponentsToTarget,
   autoUpdateAlloyMixAfterMetalOut,
+  buildLinkedMixVersionsFromOpsRows,
+  loadLinkedMixVersionsByMixCode,
   reconcileVaultCustodyJobsFromOpenOps,
   jobInVaultCustody,
   hasOpenFloorDescendant,

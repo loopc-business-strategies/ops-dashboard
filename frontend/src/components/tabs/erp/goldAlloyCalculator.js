@@ -1053,6 +1053,76 @@ export function buildPostedAlloyMixListFromMovements(movements = []) {
 }
 
 /**
+ * When ledger soft-delete history was purged, reinject Posted → Updated Mix
+ * versions from floor Ops Metal Out chain (job.linkedMixVersions).
+ */
+export function injectLinkedMixVersionsFromFloor(postedRows = [], jobsByReason = {}) {
+  const rows = Array.isArray(postedRows) ? [...postedRows] : []
+  const jobs = Object.values(jobsByReason || {}).filter(Boolean)
+  if (!jobs.length) return rows
+
+  const extras = []
+  const existingKeys = new Set(
+    rows.map((row) => {
+      const mix = displayAlloyMixBatchNo(row.mixCode || row.batchNumber || '')
+      const tg = roundAlloyGrams(row.targetGross)
+      return `${mix || String(row.reason || '').trim()}::${tg}`
+    }),
+  )
+
+  for (const job of jobs) {
+    const versions = Array.isArray(job.linkedMixVersions) ? job.linkedMixVersions : []
+    if (versions.length < 2) continue
+    const mix = displayAlloyMixBatchNo(job.rootMixCode || job.mixCode || job.batchNumber || '')
+    if (!mix) continue
+    const reason = String(job.reasonBase || '').trim()
+    const anchors = rows.filter((row) => {
+      const rowMix = displayAlloyMixBatchNo(row.mixCode || row.batchNumber || '')
+      if (rowMix && rowMix === mix) return true
+      return reason && String(row.reason || '').trim() === reason
+    })
+    const anchor = anchors.find((row) => !row.isHistory) || anchors[0]
+    if (!anchor) continue
+
+    versions.forEach((version, index) => {
+      const tg = roundAlloyGrams(version?.targetGross)
+      if (!(tg > 0)) return
+      const key = `${mix}::${tg}`
+      if (existingKeys.has(key)) return
+      existingKeys.add(key)
+      const stepLoss = Number(version.metalLossGross)
+      const cumulative = Number(version.cumulativeLoss)
+      const lossForRow = Number.isFinite(cumulative) && cumulative > 0
+        ? cumulative
+        : (Number.isFinite(stepLoss) && stepLoss > 0 ? stepLoss : null)
+      extras.push({
+        id: `floor-link-${mix}-${index}-${tg}`,
+        reason: reason || anchor.reason,
+        at: version.at || anchor.at,
+        karat: job.karat != null ? job.karat : anchor.karat,
+        targetGross: tg,
+        metalLossGross: lossForRow,
+        finishedName: anchor.finishedName || job.finishedProductName || '',
+        finishedProductId: anchor.finishedProductId || job.finishedProductId || '',
+        finishedQtyAfter: null,
+        consumed: Array.isArray(anchor.consumed) ? anchor.consumed.map((line) => ({ ...line })) : [],
+        status: version.status || (index === 0 ? 'posted' : 'updated'),
+        isHistory: true,
+        deletedAt: version.at || null,
+        actorName: anchor.actorName || '',
+        mixCode: mix,
+        batchNumber: mix,
+        linkedFromFloor: true,
+        floorDepartment: version.department || '',
+      })
+    })
+  }
+
+  if (!extras.length) return rows
+  return [...rows, ...extras].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
+}
+
+/**
  * Group posted/updated/prior mixes that share the same finished product (+ karat)
  * so Posted → Updated lineage shows as one linked block (newest first within group).
  */
