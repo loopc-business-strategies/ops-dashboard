@@ -13,6 +13,15 @@ const getEmployees = async (_token, opts = {}) => {
   if (opts.limit) params.limit = opts.limit
   return (await axios.get(BASE, { params })).data
 }
+/** Slim roster for Attendance / Remarks (no salary fields). */
+const getEmployeeDirectory = async (_token, opts = {}) => {
+  const params = {}
+  if (opts.asOf) params.asOf = opts.asOf
+  if (opts.activeOnly) params.activeOnly = '1'
+  if (opts.page) params.page = opts.page
+  if (opts.limit) params.limit = opts.limit
+  return (await axios.get(`${BASE}/directory`, { params })).data
+}
 const getEmployee = async (_token, id, opts = {}) => {
   const params = {}
   if (opts.includeArchived) params.includeArchived = '1'
@@ -70,6 +79,7 @@ const createPayslipShare = async ({
 
 const hrAPI = {
   getEmployees,
+  getEmployeeDirectory,
   getEmployee,
   getNextEmployeeCode,
   createEmployee,

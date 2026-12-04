@@ -1,5 +1,6 @@
 const {
   canManageEmployees,
+  canAccessEmployeeList,
   buildEmployeeReadFilter,
   canCreateTask,
   canViewTask,
@@ -34,6 +35,13 @@ describe('moduleAccessPolicy', () => {
     expect(canManageEmployees(user({ role: 'department_user', department: 'hr' }))).toBe(true)
     expect(canManageEmployees(user({ role: 'department_head', department: 'finance' }))).toBe(false)
     expect(canManageEmployees(user({ role: 'department_user', department: 'finance' }))).toBe(false)
+  })
+
+  test('Employee List access is Admin (super_admin) only', () => {
+    expect(canAccessEmployeeList(user({ role: 'super_admin' }))).toBe(true)
+    expect(canAccessEmployeeList(user({ role: 'department_head', department: 'hr' }))).toBe(false)
+    expect(canAccessEmployeeList(user({ role: 'department_user', department: 'hr' }))).toBe(false)
+    expect(canAccessEmployeeList(user({ role: 'management' }))).toBe(false)
   })
 
   test('modulePermissions override legacy HR access', () => {

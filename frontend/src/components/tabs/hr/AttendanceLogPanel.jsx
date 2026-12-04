@@ -274,7 +274,7 @@ export default function AttendanceLogPanel({ token }) {
     try {
       const [empRes, recRes] = await Promise.all([
         // Active-only as-of roster: never re-surface archived/test employees in the mark UI.
-        hrAPI.getEmployees(token, { asOf: date, activeOnly: true }),
+        hrAPI.getEmployeeDirectory(token, { asOf: date, activeOnly: true }),
         attendanceAPI.getRecords(token, { date }),
       ])
       if (!isMounted()) return

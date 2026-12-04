@@ -64,6 +64,11 @@ function canManageEmployees(user) {
   ))
 }
 
+/** HR Employee List tab + full roster APIs — Admin (super_admin) only. */
+function canAccessEmployeeList(user) {
+  return isSuperAdmin(user)
+}
+
 function buildEmployeeReadFilter(user) {
   if (!user) return null
   // Super/management and HR staff (dept hr + head/user, or explicit HR write) see company-wide roster + salaries.
@@ -427,6 +432,7 @@ module.exports = {
   resolveModuleAccess,
   resolveModuleWrite,
   canManageEmployees,
+  canAccessEmployeeList,
   buildEmployeeReadFilter,
   isReadOnlyRole,
   canCreateTask,

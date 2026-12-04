@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext'
 import hrAPI from '../../api/hr'
 import attendanceAPI from '../../api/attendance'
 import { useLanguage } from '../../context/LanguageContext'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useDashboardModuleSubTab } from '../../hooks/useDashboardModuleSubTab'
 import { ErpSubTabButton, ModuleTabColumn } from '../layout/ModuleTabChrome'
 import { isStructuredPayrollEnabled } from '../../config/tenantBranding'
@@ -2148,15 +2149,31 @@ function CurrentUpdates() {
   )
 }
 
+function EmployeeListAccessDenied({ t }) {
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-8 text-center shadow-sm">
+      <p className="text-base font-semibold text-amber-900">{t('accessDenied') || 'Access Denied'}</p>
+      <p className="mt-2 text-sm text-amber-800">
+        {t('employeeListAdminOnly') || 'Employee List is available to Admin users only.'}
+      </p>
+    </div>
+  )
+}
+
 export default function HRTab({ embedded = false } = {}) {
   const { token, company } = useAuth()
   const { t } = useLanguage()
-  const HR_SUB_TABS = getHRSubTabs(t)
+  const { canAccessEmployeeList } = usePermissions()
+  const HR_SUB_TABS = useMemo(
+    () => getHRSubTabs(t).filter((tab) => tab.id !== 'employee_list' || canAccessEmployeeList),
+    [t, canAccessEmployeeList],
+  )
   const allowedSubIds = useMemo(() => HR_SUB_TABS.map((tab) => tab.id), [HR_SUB_TABS])
+  const defaultSub = canAccessEmployeeList ? 'employee_list' : 'attendance_log'
   const { subTab, buildSubHref, handleSubTabClick } = useDashboardModuleSubTab(
     'hr',
     allowedSubIds,
-    'employee_list',
+    defaultSub,
     company,
     { embedded },
   )
@@ -2164,7 +2181,10 @@ export default function HRTab({ embedded = false } = {}) {
   const renderSubTab = () => {
     switch (subTab) {
       case 'attendance_log': return <AttendanceLogPanel token={token} />
-      case 'employee_list': return <EmployeeList token={token} company={company} />
+      case 'employee_list':
+        return canAccessEmployeeList
+          ? <EmployeeList token={token} company={company} />
+          : <EmployeeListAccessDenied t={t} />
       case 'activity_log': return <HrActivityLogPanel token={token} />
       case 'remarks': return <RemarksPanel token={token} />
       case 'labour_law': return <LabourLaw />

@@ -87,13 +87,13 @@ describe('HR employees routes', () => {
   })
 
   test('GET supports pagination metadata', async () => {
-    const hrUser = await createUser({ role: 'department_user', department: 'hr' })
+    const admin = await createUser({ role: 'super_admin' })
     await createEmployee({ department: 'hr' })
     await createEmployee({ department: 'hr' })
 
     const res = await request(app)
       .get('/api/hr/employees?page=1&limit=1')
-      .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
 
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
@@ -126,23 +126,35 @@ describe('HR employees routes', () => {
     expect(res.status).toBe(403)
   })
 
-  test('hr department user sees company-wide employees including salaries', async () => {
+  test('hr department user cannot access full Employee List API', async () => {
+    const hrUser = await createUser({ role: 'department_user', department: 'hr' })
+    await createEmployee({ department: 'hr', name: 'HR Staff', salaryAgreed: 1000 })
+
+    const res = await request(app)
+      .get('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
+
+    expect(res.status).toBe(403)
+  })
+
+  test('hr department user can load employee directory without salaries', async () => {
     const hrUser = await createUser({ role: 'department_user', department: 'hr' })
     await createEmployee({ department: 'hr', name: 'HR Staff', salaryAgreed: 1000 })
     await createEmployee({ department: 'finance', name: 'Finance Staff', employeeCode: 'EMP-FIN', salaryAgreed: 2000 })
 
     const res = await request(app)
-      .get('/api/hr/employees')
+      .get('/api/hr/employees/directory')
       .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
 
     expect(res.status).toBe(200)
     expect(res.body.employees.some((row) => row.name === 'HR Staff')).toBe(true)
     expect(res.body.employees.some((row) => row.name === 'Finance Staff')).toBe(true)
     const finance = res.body.employees.find((row) => row.name === 'Finance Staff')
-    expect(finance.salaryAgreed).toBe(2000)
+    expect(finance.salaryAgreed).toBeUndefined()
+    expect(finance.employeeCode).toBe('EMP-FIN')
   })
 
-  test('hr department user can update hr employees', async () => {
+  test('hr department user cannot update employees', async () => {
     const hrUser = await createUser({ role: 'department_user', department: 'hr' })
     const employee = await createEmployee({ department: 'hr', name: 'HR Before' })
 
@@ -151,11 +163,10 @@ describe('HR employees routes', () => {
       .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
       .send({ name: 'HR After' })
 
-    expect(res.status).toBe(200)
-    expect(res.body.employee.name).toBe('HR After')
+    expect(res.status).toBe(403)
   })
 
-  test('hr head can update and delete hr employees', async () => {
+  test('hr head cannot update or delete employees (Admin only)', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const employee = await createEmployee({ department: 'hr', name: 'Before Update' })
 
@@ -164,19 +175,37 @@ describe('HR employees routes', () => {
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
       .send({ name: 'After Update' })
 
+    expect(updateRes.status).toBe(403)
+
+    const deleteRes = await request(app)
+      .delete(`/api/hr/employees/${employee._id.toString()}`)
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+
+    expect(deleteRes.status).toBe(403)
+  })
+
+  test('super admin can update and delete employees', async () => {
+    const admin = await createUser({ role: 'super_admin' })
+    const employee = await createEmployee({ department: 'hr', name: 'Before Update' })
+
+    const updateRes = await request(app)
+      .put(`/api/hr/employees/${employee._id.toString()}`)
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ name: 'After Update' })
+
     expect(updateRes.status).toBe(200)
     expect(updateRes.body.employee.name).toBe('After Update')
 
     const deleteRes = await request(app)
       .delete(`/api/hr/employees/${employee._id.toString()}`)
-      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
 
     expect(deleteRes.status).toBe(200)
     expect(deleteRes.body.success).toBe(true)
   })
 
   test('create and list round-trip spreadsheet HR fields', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const payload = {
       name: 'Spreadsheet Staff',
       idNumber: '8501015009087',
@@ -213,7 +242,7 @@ describe('HR employees routes', () => {
   })
 
   test('hr staff can set salary status paid/unpaid for a payroll month', async () => {
-    const hrUser = await createUser({ role: 'department_user', department: 'hr' })
+    const hrUser = await createUser({ role: 'super_admin' })
     const employee = await createEmployee({
       department: 'finance',
       name: 'Salary Paid Target',
@@ -254,7 +283,7 @@ describe('HR employees routes', () => {
   })
 
   test('hr staff can record rebate collection amount and date for any department', async () => {
-    const hrUser = await createUser({ role: 'department_user', department: 'hr' })
+    const hrUser = await createUser({ role: 'super_admin' })
     const employee = await createEmployee({
       department: 'finance',
       name: 'Finance Rebate Emp',
@@ -292,7 +321,7 @@ describe('HR employees routes', () => {
   })
 
   test('legacy rebateCollectedMonths without rebateCollections still marks month collected', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const employee = await createEmployee({
       department: 'hr',
       name: 'Legacy Rebate Emp',
@@ -316,7 +345,7 @@ describe('HR employees routes', () => {
   })
 
   test('hr head can append and list employee remarks', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr', name: 'HR Head' })
+    const hrHead = await createUser({ role: 'super_admin', name: 'Admin' })
     const employee = await createEmployee({ department: 'hr', name: 'Remark Target' })
 
     const createRes = await request(app)
@@ -340,7 +369,7 @@ describe('HR employees routes', () => {
   })
 
   test('rejects create with duplicate national ID', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const first = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
@@ -372,7 +401,7 @@ describe('HR employees routes', () => {
   })
 
   test('allows create with shared phone number across employees', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const first = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
@@ -401,7 +430,7 @@ describe('HR employees routes', () => {
   })
 
   test('rejects create when same national ID is already active', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const first = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
@@ -431,7 +460,7 @@ describe('HR employees routes', () => {
   })
 
   test('delete soft-archives employee; recreate-by-id reactivates same record', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const created = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
@@ -488,7 +517,7 @@ describe('HR employees routes', () => {
   })
 
   test('reactivate endpoint restores a soft-deleted employee', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const created = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
@@ -521,7 +550,7 @@ describe('HR employees routes', () => {
   })
 
   test('recreating legacy soft-deleted identity reactivates and merges form payload', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const created = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
@@ -566,7 +595,7 @@ describe('HR employees routes', () => {
   })
 
   test('asOf list includes archived employees employed on that date', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const token = tokenFor(hrHead)
 
     const early = await request(app)
@@ -644,7 +673,7 @@ describe('HR employees routes', () => {
   })
 
   test('next-code skips archived EMP numbers', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const token = tokenFor(hrHead)
     const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
     await TenantEmployee.create({
@@ -682,7 +711,7 @@ describe('HR employees routes', () => {
   })
 
   test('parallel duplicate creates yield one success and one conflict', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const payloadA = {
       name: 'Race A',
       idNumber: 'ID-RACE-001',
@@ -710,7 +739,7 @@ describe('HR employees routes', () => {
   })
 
   test('distinct national ID and phone still create successfully', async () => {
-    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const hrHead = await createUser({ role: 'super_admin' })
     const res = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
@@ -728,8 +757,7 @@ describe('HR employees routes', () => {
 
   test('create/update/delete write activity log with actor info', async () => {
     const hrHead = await createUser({
-      role: 'department_head',
-      department: 'hr',
+      role: 'super_admin',
       name: 'HR Auditor',
     })
     const token = tokenFor(hrHead)
@@ -769,7 +797,7 @@ describe('HR employees routes', () => {
     const createRow = (activity.body.items || []).find((row) => row.action === 'create' && row.documentNo === 'EMP-AUDIT-1')
     expect(createRow).toBeTruthy()
     expect(createRow.actorName).toBe('HR Auditor')
-    expect(createRow.actorRole).toBe('department_head')
+    expect(createRow.actorRole).toBe('super_admin')
     expect(createRow.module).toBe('hr')
     expect(createRow.detail).toMatch(/Logged Employee/)
 
