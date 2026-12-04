@@ -278,17 +278,22 @@ export async function printEmployeePayslip(opts) {
   return { blob }
 }
 
-export function buildPayslipShareText({ row, period, labels = {} }) {
+export function buildPayslipShareText({ row, period, labels = {}, shareUrl = '' } = {}) {
   const data = resolvePayslipData(row)
   const title = labels.payslipTitle || 'Payslip'
-  const hint = labels.payslipShareHint || 'Please attach the downloaded payslip PDF.'
-  return [
+  const link = String(shareUrl || '').trim()
+  const lines = []
+  if (link) lines.push(link)
+  lines.push(
     `${title}: ${data.name}`,
     `${labels.period || 'Period'}: ${period}`,
     `${labels.employeeCode || 'Code'}: ${data.employeeCode}`,
     `${labels.netSalaryPayable || 'Net salary payable'}: ${data.netPayable}`,
-    hint,
-  ].join('\n')
+  )
+  if (!link) {
+    lines.push(labels.payslipShareHint || 'Please attach the downloaded payslip PDF.')
+  }
+  return lines.join('\n')
 }
 
 export { resolvePayslipData, monthYearLabel, formatMoney, formatDate }
