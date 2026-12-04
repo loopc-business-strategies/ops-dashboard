@@ -204,6 +204,48 @@ describe('ERPGoldAlloyTab custody + purge', () => {
     expect(screen.queryByText(/BMG-0009__REV__/i)).toBeNull()
   })
 
+  test('completed closed mix shows Closed, not Reversed', async () => {
+    getStockLedger.mockResolvedValue(ledgerFixture({ isHistory: true }))
+    listAlloyMixJobs.mockResolvedValue({
+      jobs: [{
+        id: 'job-8',
+        mixCode: 'BMG-0008',
+        reasonBase: REASON_BASE,
+        status: 'closed',
+        isDeleted: false,
+        currentDepartment: 'finished_goods',
+        canUpdateMix: false,
+        targetGross: 0,
+        metalLossGross: 0.22,
+        history: [{
+          action: 'transfer_finished',
+          note: 'Vault remain closed to Balance 22K Alloy (36.24 g)',
+        }],
+        linkedMixVersions: [
+          { status: 'posted', targetGross: 564.2, metalLossGross: 0, cumulativeLoss: 0 },
+          { status: 'updated', targetGross: 563.98, metalLossGross: 0.22, cumulativeLoss: 0.22 },
+        ],
+      }],
+    })
+
+    render(
+      <ERPGoldAlloyTab
+        activeTab="gold-alloy"
+        token="t"
+        tenantKey="mg"
+        inventoryProducts={[]}
+        mappings={[]}
+        loadInventory={vi.fn()}
+        showNotification={vi.fn()}
+        setError={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByText('Closed')).toBeTruthy()
+    expect(screen.getByText(/Vault remain closed to Balance 22K Alloy/i)).toBeTruthy()
+    expect(screen.queryByText('Reversed')).toBeNull()
+  })
+
   test('history purge toast includes deletedCount', async () => {
     const showNotification = vi.fn()
     getStockLedger.mockResolvedValue(ledgerFixture({ isHistory: true }))

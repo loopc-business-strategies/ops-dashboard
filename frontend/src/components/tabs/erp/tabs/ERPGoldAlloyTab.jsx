@@ -1465,20 +1465,28 @@ export default function ERPGoldAlloyTab({
                       const isHistory = Boolean(row.isHistory)
                       const canAct = postingEnabled
                       const floorJob = mixJobsByReason[String(row.reason || '').trim()] || null
+                      const floorStatus = String(floorJob?.status || '').toLowerCase()
                       const floorJobLive = Boolean(
                         floorJob
                         && !floorJob.isDeleted
-                        && String(floorJob.status || '').toLowerCase() !== 'closed',
+                        && floorStatus !== 'closed',
                       )
-                      // Ledger-only reverse (e.g. BMG-0009__REV__). Live floor jobs that were
-                      // reverse-for-update then reopened (BMG-0008) stay active — not "Reversed".
-                      const isReversedOnly = isHistory && !group.hasActive && !floorJobLive
-                      const floorStatus = String(floorJob?.status || '').toLowerCase()
+                      // Completed closed job (jewelry / vault remain closed) — not a failed reverse.
+                      const jobClosedDone = Boolean(
+                        floorJob
+                        && !floorJob.isDeleted
+                        && floorStatus === 'closed'
+                        && !/__REV__/i.test(String(floorJob.mixCode || '')),
+                      )
+                      // Ledger-only reverse (e.g. BMG-0009__REV__). Live / completed jobs stay non-Reversed.
+                      const isReversedOnly = isHistory && !group.hasActive && !floorJobLive && !jobClosedDone
                       const statusLabel = isReversedOnly
                         ? 'Reversed'
                         : (floorJobLive && isHistory
                           ? (floorStatus === 'in_vault' ? 'In vault' : 'On floor')
-                          : (isUpdated ? 'Updated' : 'Posted'))
+                          : (jobClosedDone && row.isGroupHead
+                            ? 'Closed'
+                            : (isUpdated ? 'Updated' : 'Posted')))
                       const updateBlockedByFloor = Boolean(floorJob && !floorJob.canUpdateMix && !isHistory)
                       const floorBlockTitle = floorJob?.hasOpenFloorDescendants
                         ? `Split portion still on floor (${floorJob.mixCode}). Allocate child mix(es) back to Vault Room first.`
@@ -1498,6 +1506,14 @@ export default function ERPGoldAlloyTab({
                       )
                         ? `remain ${floorRemainG.toLocaleString('en-US', { maximumFractionDigits: 4 })} g`
                         : null
+                      const closedDoneNote = (() => {
+                        if (!jobClosedDone) return null
+                        const hit = [...(floorJob?.history || [])].reverse().find((h) => (
+                          /Vault remain closed|Finished jewelry|transfer_finished/i.test(`${h.action || ''} ${h.note || ''}`)
+                        ))
+                        if (hit?.note) return String(hit.note)
+                        return 'Completed · closed'
+                      })()
                       const linkNote = row.isGroupHead
                         ? (isReversedOnly
                           ? 'Reversed · inventory restored'
@@ -1505,7 +1521,9 @@ export default function ERPGoldAlloyTab({
                             ? (floorStatus === 'in_vault'
                               ? (remainNote ? `Floor remain in vault · ${remainNote}` : 'Floor remain in vault')
                               : `Active on floor${floorJob.currentDepartment ? ` · ${floorJob.currentDepartment}` : ''}${remainNote ? ` · ${remainNote}` : ''}`)
-                            : (isHistory ? 'Latest history' : (isUpdated ? 'Current updated' : 'Current posted'))))
+                            : (jobClosedDone
+                              ? closedDoneNote
+                              : (isHistory ? 'Latest history' : (isUpdated ? 'Current updated' : 'Current posted')))))
                         : (isUpdated ? 'Prior update · linked' : 'Original post · linked')
                       // Newest first: prior = next older; original = oldest in the linked group.
                       const priorRow = group.rows[rowIndex + 1] || null
@@ -1640,25 +1658,31 @@ export default function ERPGoldAlloyTab({
                               letterSpacing: '0.01em',
                               background: isReversedOnly
                                 ? '#FEF2F2'
-                                : (floorJobLive && isHistory
-                                  ? '#EFF6FF'
-                                  : (isHistory
-                                    ? '#F1F5F9'
-                                    : (isUpdated ? '#FEF3C7' : '#ECFDF5'))),
+                                : (jobClosedDone && row.isGroupHead
+                                  ? '#F1F5F9'
+                                  : (floorJobLive && isHistory
+                                    ? '#EFF6FF'
+                                    : (isHistory
+                                      ? '#F1F5F9'
+                                      : (isUpdated ? '#FEF3C7' : '#ECFDF5')))),
                               color: isReversedOnly
                                 ? '#B91C1C'
-                                : (floorJobLive && isHistory
-                                  ? '#1D4ED8'
-                                  : (isHistory
-                                    ? '#64748B'
-                                    : (isUpdated ? '#B45309' : '#047857'))),
+                                : (jobClosedDone && row.isGroupHead
+                                  ? '#475569'
+                                  : (floorJobLive && isHistory
+                                    ? '#1D4ED8'
+                                    : (isHistory
+                                      ? '#64748B'
+                                      : (isUpdated ? '#B45309' : '#047857')))),
                               border: isReversedOnly
                                 ? '1px solid #FECACA'
-                                : (floorJobLive && isHistory
-                                  ? '1px solid #BFDBFE'
-                                  : (isHistory
-                                    ? '1px solid #E2E8F0'
-                                    : (isUpdated ? '1px solid #FCD34D' : '1px solid #A7F3D0'))),
+                                : (jobClosedDone && row.isGroupHead
+                                  ? '1px solid #CBD5E1'
+                                  : (floorJobLive && isHistory
+                                    ? '1px solid #BFDBFE'
+                                    : (isHistory
+                                      ? '1px solid #E2E8F0'
+                                      : (isUpdated ? '1px solid #FCD34D' : '1px solid #A7F3D0')))),
                             }}
                             >
                               {statusLabel}
