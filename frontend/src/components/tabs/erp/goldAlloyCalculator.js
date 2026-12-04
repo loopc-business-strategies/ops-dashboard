@@ -524,11 +524,24 @@ export function inferKaratFromFinishedAlloyOption(option = {}) {
 }
 
 /**
+ * Available stock wash list: Balance * Alloy and * alloyed gold only.
+ * Bare catalog rows like "14K alloy" stay out of this tab.
+ */
+export function isAvailableFinishedAlloyStockProduct(option = {}) {
+  const name = String(option?.name || '').trim()
+  if (!name) return false
+  if (/balance/i.test(name) && /alloy/i.test(name)) return true
+  if (/alloyed/i.test(name)) return true
+  return false
+}
+
+/**
  * Finished alloy products with on-hand balance for the New mix → Available stock tab
- * (e.g. 22K Alloyed Gold remaining grams).
+ * (e.g. Balance 22K Alloy / 22K Alloyed Gold remaining grams).
  */
 export function listAvailableFinishedAlloyStock(stockOptions = [], { karat } = {}) {
   return listFinishedAlloyOptionsForKarat(karat || '', stockOptions)
+    .filter((row) => isAvailableFinishedAlloyStockProduct(row))
     .filter((row) => Number(row.quantity) > GROSS_EPS)
     .map((row) => ({
       ...row,

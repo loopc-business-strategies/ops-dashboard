@@ -926,12 +926,30 @@ describe('goldAlloyCalculator', () => {
         kind: 'product',
         quantity: 100,
       },
+      {
+        id: 'bare14',
+        name: '14K alloy',
+        mainStock: 'alloy',
+        purity: '0.583333',
+        kind: 'product',
+        quantity: 1000,
+      },
+      {
+        id: 'bal22',
+        name: 'Balance 22K Alloy',
+        mainStock: 'gold',
+        purity: '0.916667',
+        kind: 'product',
+        quantity: 1188.7686,
+      },
     ]
     expect(inferKaratFromFinishedAlloyOption(options[0])).toBe(22)
     const available = listAvailableFinishedAlloyStock(options, { karat: 22 })
-    expect(available).toHaveLength(1)
-    expect(available[0]).toMatchObject({ id: 'f22', onHand: 42.5, karat: 22 })
+    expect(available.map((r) => r.id).sort()).toEqual(['bal22', 'f22'])
+    expect(available.find((r) => r.id === 'f22')).toMatchObject({ onHand: 42.5, karat: 22 })
     expect(listAvailableFinishedAlloyStock(options, { karat: 18 })).toHaveLength(0)
+    // Bare "14K alloy" is not an Available stock wash product.
+    expect(listAvailableFinishedAlloyStock(options).map((r) => r.id)).not.toContain('bare14')
   })
 
   test('Available stock wash can include Balance + extra metal (cadmium)', () => {

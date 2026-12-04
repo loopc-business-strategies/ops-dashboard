@@ -274,13 +274,14 @@ export default function ERPGoldAlloyTab({
     [stockOptions, karat],
   )
 
-  /** Cadmium / silver / copper… for Available stock wash (not finished Balance rows). */
+  /** Cadmium / silver / copper… for Available stock wash (not finished Balance / alloyed / bare NK alloy). */
   const availableWashMetalOptions = useMemo(() => {
     const excludeIds = availableFinishedStock.map((row) => row.id)
     return buildAlloyInputStockOptions(stockOptions, { excludeIds }).filter((row) => {
       const text = `${row.mainStock || ''} ${row.name || ''}`.toLowerCase()
       if (/balance/.test(text) && /alloy/.test(text)) return false
-      if (/\d+\s*k/.test(text) && /alloyed?\s*gold/.test(text)) return false
+      if (/\d+\s*k/.test(text) && /alloy/.test(text)) return false
+      if (/alloyed/.test(text)) return false
       return true
     })
   }, [stockOptions, availableFinishedStock])
