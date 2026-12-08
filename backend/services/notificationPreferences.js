@@ -34,7 +34,11 @@ const DEFAULT_REPORT_DIGEST = {
   includeBankCashBalance: true,
   includeGoldPrice: true,
   includeInventorySummary: true,
+  /** @deprecated kept for older clients; prefer the three P&L range flags below */
   includeProfitLoss: true,
+  includeProfitLossYtd: true,
+  includeProfitLossThroughToday: true,
+  includeProfitLossThroughYesterday: true,
 }
 
 const TOPIC_ALIASES = {
@@ -55,12 +59,28 @@ function mergeNotificationPreferences(input = {}) {
     ...DEFAULT_NOTIFICATION_TOPICS,
     ...(input.topics && typeof input.topics === 'object' ? input.topics : {}),
   }
+  const incoming = input.reportDigest && typeof input.reportDigest === 'object' ? input.reportDigest : {}
   const reportDigest = {
     ...DEFAULT_REPORT_DIGEST,
-    ...(input.reportDigest && typeof input.reportDigest === 'object' ? input.reportDigest : {}),
+    ...incoming,
     // Nexa digest no longer includes sales/receipts today.
     includeSalesToday: false,
   }
+  // Older clients only sent includeProfitLoss — seed the three range flags from it when missing.
+  const hasRangeFlags =
+    Object.prototype.hasOwnProperty.call(incoming, 'includeProfitLossYtd')
+    || Object.prototype.hasOwnProperty.call(incoming, 'includeProfitLossThroughToday')
+    || Object.prototype.hasOwnProperty.call(incoming, 'includeProfitLossThroughYesterday')
+  if (!hasRangeFlags && Object.prototype.hasOwnProperty.call(incoming, 'includeProfitLoss')) {
+    const on = incoming.includeProfitLoss !== false
+    reportDigest.includeProfitLossYtd = on
+    reportDigest.includeProfitLossThroughToday = on
+    reportDigest.includeProfitLossThroughYesterday = on
+  }
+  reportDigest.includeProfitLoss =
+    reportDigest.includeProfitLossYtd !== false
+    || reportDigest.includeProfitLossThroughToday !== false
+    || reportDigest.includeProfitLossThroughYesterday !== false
   const language = normalizeDigestLanguage(
     input.language || input.reportDigest?.language || reportDigest.language,
   )

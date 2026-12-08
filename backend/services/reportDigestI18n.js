@@ -6,6 +6,9 @@ const DIGEST_STRINGS = {
     gold: 'Gold: {price} {unit}',
     inventory: 'Inventory: {parts}',
     pnl: 'P&L (YTD): {amount}',
+    pnlYtd: 'P&L (YTD): {amount}',
+    pnlThroughToday: 'P&L (year till today): {amount}',
+    pnlThroughYesterday: 'P&L (year till yesterday): {amount}',
   },
   ar: {
     title: 'التقرير اليومي لـ {app}',
@@ -14,6 +17,9 @@ const DIGEST_STRINGS = {
     gold: 'الذهب: {price} {unit}',
     inventory: 'المخزون: {parts}',
     pnl: 'الأرباح والخسائر (منذ بداية السنة): {amount}',
+    pnlYtd: 'الأرباح والخسائر (منذ بداية السنة): {amount}',
+    pnlThroughToday: 'الأرباح والخسائر (من بداية السنة حتى اليوم): {amount}',
+    pnlThroughYesterday: 'الأرباح والخسائر (من بداية السنة حتى أمس): {amount}',
   },
 }
 

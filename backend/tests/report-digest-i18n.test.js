@@ -38,8 +38,28 @@ describe('mergeNotificationPreferences digest extras', () => {
     assert.equal(merged.reportDigest.language, 'en')
   })
 
-  it('digestT localizes P&L line with YTD wording', () => {
-    assert.equal(digestT('en', 'pnl', { amount: '$12.00 USD' }), 'P&L (YTD): $12.00 USD')
-    assert.match(digestT('ar', 'pnl', { amount: '$12.00 USD' }), /منذ بداية السنة/)
+  it('digestT localizes all three P&L range lines', () => {
+    assert.equal(digestT('en', 'pnlYtd', { amount: '$12.00 USD' }), 'P&L (YTD): $12.00 USD')
+    assert.equal(
+      digestT('en', 'pnlThroughToday', { amount: '$12.00 USD' }),
+      'P&L (year till today): $12.00 USD',
+    )
+    assert.equal(
+      digestT('en', 'pnlThroughYesterday', { amount: '$12.00 USD' }),
+      'P&L (year till yesterday): $12.00 USD',
+    )
+    assert.match(digestT('ar', 'pnlThroughYesterday', { amount: '$12.00 USD' }), /أمس/)
+  })
+
+  it('seeds three P&L range flags from legacy includeProfitLoss', () => {
+    const off = mergeNotificationPreferences({ reportDigest: { includeProfitLoss: false } })
+    assert.equal(off.reportDigest.includeProfitLossYtd, false)
+    assert.equal(off.reportDigest.includeProfitLossThroughToday, false)
+    assert.equal(off.reportDigest.includeProfitLossThroughYesterday, false)
+
+    const on = mergeNotificationPreferences({})
+    assert.equal(on.reportDigest.includeProfitLossYtd, true)
+    assert.equal(on.reportDigest.includeProfitLossThroughToday, true)
+    assert.equal(on.reportDigest.includeProfitLossThroughYesterday, true)
   })
 })

@@ -10,7 +10,11 @@ export type ReportDigestPrefs = {
   includeBankCashBalance: boolean
   includeGoldPrice: boolean
   includeInventorySummary: boolean
-  includeProfitLoss: boolean
+  /** @deprecated prefer the three P&L range flags */
+  includeProfitLoss?: boolean
+  includeProfitLossYtd: boolean
+  includeProfitLossThroughToday: boolean
+  includeProfitLossThroughYesterday: boolean
   language?: 'en' | 'ar'
 }
 

@@ -39,6 +39,21 @@ function startOfYear() {
   return d
 }
 
+function endOfYesterday() {
+  const d = new Date()
+  d.setDate(d.getDate() - 1)
+  d.setHours(23, 59, 59, 999)
+  return d
+}
+
+async function computeNetProfit(from, to) {
+  // Debit-positive on expense / credit-positive on income → flip income sign for net profit.
+  const expense = await sumAccountTypeActivity(['Expense', 'expense'], from, to)
+  const incomeRaw = await sumAccountTypeActivity(['Income', 'income', 'Revenue', 'revenue'], from, to)
+  const income = -incomeRaw
+  return income - Math.max(0, expense)
+}
+
 async function sumAccountTypeActivity(accountTypeMatchers, from, to) {
   const accounts = await ChartOfAccount.find({
     isDeleted: { $ne: true },
@@ -171,15 +186,27 @@ async function buildReportDigestText(tenant, preferences = {}) {
       }
     }
 
-    if (digest.includeProfitLoss) {
+    const wantYtd = digest.includeProfitLossYtd !== false
+    const wantThroughToday = digest.includeProfitLossThroughToday !== false
+    const wantThroughYesterday = digest.includeProfitLossThroughYesterday !== false
+    if (wantYtd || wantThroughToday || wantThroughYesterday) {
       const yearFrom = startOfYear()
-      // Debit-positive on expense / credit-positive on income → flip income sign for net profit.
-      const expenseYtd = await sumAccountTypeActivity(['Expense', 'expense'], yearFrom, to)
-      const incomeYtdRaw = await sumAccountTypeActivity(['Income', 'income', 'Revenue', 'revenue'], yearFrom, to)
-      const incomeYtd = -incomeYtdRaw
-      const netProfit = incomeYtd - Math.max(0, expenseYtd)
-      if (isNonZeroMoney(netProfit)) {
-        lines.push(digestT(lang, 'pnl', { amount: fmtMoney(netProfit) }))
+      const throughToday = wantYtd || wantThroughToday
+        ? await computeNetProfit(yearFrom, to)
+        : null
+      const throughYesterday = wantThroughYesterday
+        ? await computeNetProfit(yearFrom, endOfYesterday())
+        : null
+
+      // YTD and "year till today" share the same window (1 Jan → end of today).
+      if (wantYtd && throughToday != null && isNonZeroMoney(throughToday)) {
+        lines.push(digestT(lang, 'pnlYtd', { amount: fmtMoney(throughToday) }))
+      }
+      if (wantThroughToday && throughToday != null && isNonZeroMoney(throughToday)) {
+        lines.push(digestT(lang, 'pnlThroughToday', { amount: fmtMoney(throughToday) }))
+      }
+      if (wantThroughYesterday && throughYesterday != null && isNonZeroMoney(throughYesterday)) {
+        lines.push(digestT(lang, 'pnlThroughYesterday', { amount: fmtMoney(throughYesterday) }))
       }
     }
 

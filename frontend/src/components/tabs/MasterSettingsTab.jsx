@@ -289,7 +289,9 @@ export default function MasterSettingsTab() {
         <SwitchToggle checked={prefs.reportDigest.includeBankCashBalance !== false} onChange={() => toggleDigestFlag('includeBankCashBalance')} label="Bank & cash balance" />
         <SwitchToggle checked={prefs.reportDigest.includeGoldPrice !== false} onChange={() => toggleDigestFlag('includeGoldPrice')} label="Gold price" />
         <SwitchToggle checked={prefs.reportDigest.includeInventorySummary !== false} onChange={() => toggleDigestFlag('includeInventorySummary')} label="Inventory on hand" />
-        <SwitchToggle checked={prefs.reportDigest.includeProfitLoss !== false} onChange={() => toggleDigestFlag('includeProfitLoss')} label="P&L (YTD)" />
+        <SwitchToggle checked={prefs.reportDigest.includeProfitLossYtd !== false} onChange={() => toggleDigestFlag('includeProfitLossYtd')} label="P&L (YTD)" />
+        <SwitchToggle checked={prefs.reportDigest.includeProfitLossThroughToday !== false} onChange={() => toggleDigestFlag('includeProfitLossThroughToday')} label="P&L (year till today)" />
+        <SwitchToggle checked={prefs.reportDigest.includeProfitLossThroughYesterday !== false} onChange={() => toggleDigestFlag('includeProfitLossThroughYesterday')} label="P&L (year till yesterday)" />
       </section>
 
       <section style={UI.card}>

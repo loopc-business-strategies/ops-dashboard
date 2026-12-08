@@ -450,7 +450,9 @@ export default function SettingsScreen() {
             { key: 'includeBankCashBalance' as const, labelKey: 'digestBankCash' },
             { key: 'includeGoldPrice' as const, labelKey: 'digestGoldPrice' },
             { key: 'includeInventorySummary' as const, labelKey: 'digestInventorySummary' },
-            { key: 'includeProfitLoss' as const, labelKey: 'digestProfitLoss' },
+            { key: 'includeProfitLossYtd' as const, labelKey: 'digestProfitLossYtd' },
+            { key: 'includeProfitLossThroughToday' as const, labelKey: 'digestProfitLossThroughToday' },
+            { key: 'includeProfitLossThroughYesterday' as const, labelKey: 'digestProfitLossThroughYesterday' },
           ]).map((item) => (
             <View key={item.key} style={styles.topicRow}>
               <Text style={styles.topicLabel}>{t(item.labelKey)}</Text>
