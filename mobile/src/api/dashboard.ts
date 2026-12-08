@@ -102,8 +102,11 @@ export type DashboardPayload = {
       operatingCoverage?: number | null
     }
   }
-  bankBalances?: Array<{ accountName?: string; accountCode?: string; balance?: number }>
-  cashBalances?: Array<{ accountName?: string; accountCode?: string; balance?: number }>
+  bankBalances?: Array<{ accountName?: string; accountCode?: string; accountType?: string; balance?: number }>
+  cashBalances?: Array<{ accountName?: string; accountCode?: string; accountType?: string; balance?: number }>
+  allCashBankBalances?: Array<{ accountName?: string; accountCode?: string; accountType?: string; balance?: number }>
+  /** Full COA outstanding in base currency (MG web Account Balances card). */
+  allAccountBalances?: Array<{ accountName?: string; accountCode?: string; accountType?: string; balance?: number }>
   customerMargins?: MarginRow[]
   supplierMargins?: { rows?: MarginRow[] }
   fixingPositions?: FixingPosition[]
