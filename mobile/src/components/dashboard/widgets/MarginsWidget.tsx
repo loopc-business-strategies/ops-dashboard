@@ -46,7 +46,8 @@ export function MarginsWidget({
     const mapped = (dashboard?.customerMargins || []).map((r) =>
       mapMarginRow(r, 'customerName', { goldPriceUSD, silverPriceUSD, liveRecalcEnabled }),
     )
-    return filterAndSortDashboardMarginRows(mapped, sort, { hideZeroMargin: true })
+    // Hide zero equity only — keep rows with margin % = 0 when equity is real.
+    return filterAndSortDashboardMarginRows(mapped, sort)
   }, [dashboard?.customerMargins, goldPriceUSD, silverPriceUSD, liveRecalcEnabled, sort])
 
   const suppliers = useMemo(() => {
@@ -58,7 +59,7 @@ export function MarginsWidget({
         suppressMetalSpotMtm: true,
       }),
     )
-    return filterAndSortDashboardMarginRows(mapped, sort, { hideZeroMargin: true })
+    return filterAndSortDashboardMarginRows(mapped, sort)
   }, [dashboard?.supplierMargins, goldPriceUSD, silverPriceUSD, liveRecalcEnabled, sort])
   const rows = tab === 'suppliers' ? suppliers : customers
 

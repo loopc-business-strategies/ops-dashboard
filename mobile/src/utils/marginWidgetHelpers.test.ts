@@ -7,13 +7,14 @@ import {
 } from '@/src/utils/marginWidgetHelpers'
 
 describe('filterAndSortDashboardMarginRows', () => {
-  test('hides zero equity and sorts highest equity first', () => {
+  test('hides zero equity only; keeps zero margin % when equity is real', () => {
     const rows = filterAndSortDashboardMarginRows([
       { name: 'Zero Co', equity: 0, marginPercent: 0 },
       { name: 'Low Co', equity: -100, marginPercent: 12 },
       { name: 'High Co', equity: 500, marginPercent: 0 },
       { name: 'Tiny Co', equity: 0.002, marginPercent: 0 },
     ])
+    // High Co stays (equity 500, margin 0%); Tiny/Zero dropped for equity ≈ 0
     expect(rows.map((r) => r.name)).toEqual(['High Co', 'Low Co'])
   })
 
