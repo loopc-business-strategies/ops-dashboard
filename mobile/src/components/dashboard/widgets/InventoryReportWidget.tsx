@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Modal,
@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import { fetchInventoryProducts, type InventoryProduct } from '@/src/api/inventoryReport'
+import { DashboardWidgetCard } from '@/src/components/dashboard/DashboardWidgetCard'
 import { useWidgetStyles } from '@/src/components/dashboard/widgetStyles'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -23,14 +24,24 @@ import {
 
 type Props = {
   refreshKey?: number | string
+  /** When true, renders its own card so the metal picker sits on the title row. */
+  framed?: boolean
+  icon?: string
+  title?: string
 }
 
 const DEFAULT_METAL = 'gold'
 
-export function InventoryReportWidget({ refreshKey = 0 }: Props) {
+export function InventoryReportWidget({
+  refreshKey = 0,
+  framed = false,
+  icon = '📦',
+  title,
+}: Props) {
   const widgetStyles = useWidgetStyles()
   const { branding } = useTenant()
   const { t } = useLanguage()
+  const cardTitle = title || t('widgetInventoryReport')
   const { token } = useAuth()
   const sessionReady = useTenantSessionReady()
   const tenantSessionKey = useTenantSessionKey()
@@ -127,30 +138,28 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
   const localStyles = useMemo(
     () =>
       StyleSheet.create({
-        toolbar: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-          marginBottom: 10,
+        refreshHint: {
+          fontSize: 11,
+          color: branding.colors.muted,
+          fontWeight: '600',
+          marginBottom: 8,
         },
-        refreshHint: { fontSize: 11, color: branding.colors.muted, fontWeight: '600', flex: 1 },
         metalSelect: {
-          minWidth: 120,
-          maxWidth: '55%',
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 8,
-          paddingHorizontal: 12,
-          paddingVertical: 8,
+          gap: 6,
+          minWidth: 88,
+          maxWidth: 140,
+          paddingHorizontal: 10,
+          paddingVertical: 6,
           borderRadius: 8,
           borderWidth: 1,
           borderColor: '#E5E7EB',
-          backgroundColor: '#FAFAFA',
+          backgroundColor: '#FFFFFF',
         },
-        metalSelectLabel: { fontSize: 13, fontWeight: '700', color: branding.colors.text },
-        metalSelectChevron: { fontSize: 12, color: branding.colors.muted, fontWeight: '700' },
+        metalSelectLabel: { fontSize: 12, fontWeight: '700', color: branding.colors.text, flexShrink: 1 },
+        metalSelectChevron: { fontSize: 11, color: branding.colors.muted, fontWeight: '700' },
         list: { maxHeight: 420 },
         colHeader: {
           flexDirection: 'row',
@@ -249,16 +258,67 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
     [branding.colors],
   )
 
+  const metalSelect = (
+    <Pressable
+      style={localStyles.metalSelect}
+      onPress={() => setMetalPickerOpen(true)}
+      accessibilityRole="button"
+      accessibilityLabel={selectedMetal.label}
+    >
+      <Text style={localStyles.metalSelectLabel} numberOfLines={1}>
+        {selectedMetal.label}
+      </Text>
+      <Text style={localStyles.metalSelectChevron}>▾</Text>
+    </Pressable>
+  )
+
+  const metalModal = (
+    <Modal
+      visible={metalPickerOpen}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setMetalPickerOpen(false)}
+    >
+      <Pressable style={localStyles.modalBackdrop} onPress={() => setMetalPickerOpen(false)}>
+        <Pressable style={localStyles.modalCard} onPress={(e) => e.stopPropagation()}>
+          <View style={localStyles.modalHeader}>
+            <Text style={localStyles.modalTitle}>{cardTitle}</Text>
+            <Pressable onPress={() => setMetalPickerOpen(false)}>
+              <Text style={localStyles.modalClose}>{t('close')}</Text>
+            </Pressable>
+          </View>
+          <ScrollView>
+            {metalOptions.map((option) => {
+              const active = option.key === selectedMetal.key
+              return (
+                <Pressable
+                  key={option.key}
+                  style={[localStyles.option, active ? localStyles.optionActive : null]}
+                  onPress={() => {
+                    setMetalFilter(option.key)
+                    setMetalPickerOpen(false)
+                  }}
+                >
+                  <Text style={localStyles.optionLabel}>{option.label}</Text>
+                  {active ? <Text style={localStyles.optionCheck}>✓</Text> : null}
+                </Pressable>
+              )
+            })}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  )
+
+  let body: ReactNode
   if (loading && products.length === 0) {
-    return (
+    body = (
       <View style={{ paddingVertical: 12, alignItems: 'center' }}>
         <ActivityIndicator color={branding.colors.primary} />
       </View>
     )
-  }
-
-  if (error && products.length === 0) {
-    return (
+  } else if (error && products.length === 0) {
+    body = (
       <View style={localStyles.emptyWrap}>
         <Text style={widgetStyles.empty}>{error}</Text>
         <Text style={localStyles.emptyHint}>{t('inventoryEmptyRetryHint')}</Text>
@@ -269,127 +329,97 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
         </Pressable>
       </View>
     )
+  } else {
+    body = (
+      <View>
+        {refreshing ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+            <ActivityIndicator size="small" color={branding.colors.primary} />
+            <Text style={[localStyles.refreshHint, { marginBottom: 0 }]}>{t('inventoryUpdating')}</Text>
+          </View>
+        ) : error ? (
+          <Text style={localStyles.refreshHint}>{error}</Text>
+        ) : null}
+
+        {groups.length === 0 ? (
+          <View style={localStyles.emptyWrap}>
+            <Text style={localStyles.emptyTitle}>{t('inventoryNoMatches')}</Text>
+            <Text style={localStyles.emptyHint}>{t('inventoryEmptyFilterHint')}</Text>
+            <Pressable onPress={() => void load('refresh')}>
+              <Text style={{ color: branding.colors.primary, fontWeight: '700', fontSize: 13 }}>
+                {t('retry')}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <ScrollView style={localStyles.list} nestedScrollEnabled showsVerticalScrollIndicator>
+            <View style={localStyles.colHeader}>
+              <Text style={localStyles.colItem}>{t('inventoryItem')}</Text>
+              <Text style={localStyles.colPcs}>{t('inventoryPcs')}</Text>
+              <Text style={localStyles.colGross}>{t('inventoryGross')}</Text>
+              <Text style={localStyles.colPurity}>{t('inventoryPurity')}</Text>
+              <Text style={localStyles.colPure}>{t('inventoryPure')}</Text>
+            </View>
+
+            {groups.map((group) => (
+              <View key={group.metalKey}>
+                <View style={localStyles.metalHeader}>
+                  <Text style={localStyles.metalHeaderText}>{group.metal}</Text>
+                </View>
+                {group.products.map((product) => (
+                  <View key={product.id} style={localStyles.row}>
+                    <View style={localStyles.rowItem}>
+                      <Text style={localStyles.rowTitle} numberOfLines={2}>
+                        {product.name}
+                      </Text>
+                    </View>
+                    <Text style={localStyles.cellPcs}>
+                      {product.pcs == null ? '—' : formatInventoryQty(product.pcs, 0)}
+                    </Text>
+                    <Text style={localStyles.cellGross}>{formatInventoryQty(product.grossQty)}</Text>
+                    <Text style={localStyles.cellPurity}>{product.purity || '—'}</Text>
+                    <Text style={localStyles.cellPure}>{formatInventoryQty(product.pureQty)}</Text>
+                  </View>
+                ))}
+                <View style={localStyles.groupTotal}>
+                  <Text style={localStyles.groupTotalLabel}>{t('inventoryTotal')}</Text>
+                  <Text style={localStyles.cellPcs}>
+                    {group.totalPcs == null ? '—' : formatInventoryQty(group.totalPcs, 0)}
+                  </Text>
+                  <Text style={localStyles.cellGross}>{formatInventoryQty(group.totalGross)}</Text>
+                  <Text style={localStyles.cellPurity}>
+                    {group.totalPurity == null ? '—' : formatInventoryQty(group.totalPurity, 6)}
+                  </Text>
+                  <Text style={localStyles.cellPure}>{formatInventoryQty(group.totalPure)}</Text>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+        )}
+
+        {itemCount > 0 ? (
+          <Text style={localStyles.footer}>{t('inventoryShowing', { count: itemCount })}</Text>
+        ) : null}
+      </View>
+    )
+  }
+
+  if (framed) {
+    return (
+      <>
+        <DashboardWidgetCard icon={icon} title={cardTitle} headerRight={metalSelect}>
+          {body}
+        </DashboardWidgetCard>
+        {metalModal}
+      </>
+    )
   }
 
   return (
     <View>
-      <View style={localStyles.toolbar}>
-        {refreshing ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-            <ActivityIndicator size="small" color={branding.colors.primary} />
-            <Text style={localStyles.refreshHint}>{t('inventoryUpdating')}</Text>
-          </View>
-        ) : (
-          <Text style={localStyles.refreshHint}>{error ? error : t('inventoryMetal')}</Text>
-        )}
-        <Pressable
-          style={localStyles.metalSelect}
-          onPress={() => setMetalPickerOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={t('inventoryMetal')}
-        >
-          <Text style={localStyles.metalSelectLabel} numberOfLines={1}>
-            {selectedMetal.label}
-          </Text>
-          <Text style={localStyles.metalSelectChevron}>▾</Text>
-        </Pressable>
-      </View>
-
-      {groups.length === 0 ? (
-        <View style={localStyles.emptyWrap}>
-          <Text style={localStyles.emptyTitle}>{t('inventoryNoMatches')}</Text>
-          <Text style={localStyles.emptyHint}>{t('inventoryEmptyFilterHint')}</Text>
-          <Pressable onPress={() => void load('refresh')}>
-            <Text style={{ color: branding.colors.primary, fontWeight: '700', fontSize: 13 }}>
-              {t('retry')}
-            </Text>
-          </Pressable>
-        </View>
-      ) : (
-        <ScrollView style={localStyles.list} nestedScrollEnabled showsVerticalScrollIndicator>
-          <View style={localStyles.colHeader}>
-            <Text style={localStyles.colItem}>{t('inventoryItem')}</Text>
-            <Text style={localStyles.colPcs}>{t('inventoryPcs')}</Text>
-            <Text style={localStyles.colGross}>{t('inventoryGross')}</Text>
-            <Text style={localStyles.colPurity}>{t('inventoryPurity')}</Text>
-            <Text style={localStyles.colPure}>{t('inventoryPure')}</Text>
-          </View>
-
-          {groups.map((group) => (
-            <View key={group.metalKey}>
-              <View style={localStyles.metalHeader}>
-                <Text style={localStyles.metalHeaderText}>{group.metal}</Text>
-              </View>
-              {group.products.map((product) => (
-                <View key={product.id} style={localStyles.row}>
-                  <View style={localStyles.rowItem}>
-                    <Text style={localStyles.rowTitle} numberOfLines={2}>
-                      {product.name}
-                    </Text>
-                  </View>
-                  <Text style={localStyles.cellPcs}>
-                    {product.pcs == null ? '—' : formatInventoryQty(product.pcs, 0)}
-                  </Text>
-                  <Text style={localStyles.cellGross}>{formatInventoryQty(product.grossQty)}</Text>
-                  <Text style={localStyles.cellPurity}>{product.purity || '—'}</Text>
-                  <Text style={localStyles.cellPure}>{formatInventoryQty(product.pureQty)}</Text>
-                </View>
-              ))}
-              <View style={localStyles.groupTotal}>
-                <Text style={localStyles.groupTotalLabel}>{t('inventoryTotal')}</Text>
-                <Text style={localStyles.cellPcs}>
-                  {group.totalPcs == null ? '—' : formatInventoryQty(group.totalPcs, 0)}
-                </Text>
-                <Text style={localStyles.cellGross}>{formatInventoryQty(group.totalGross)}</Text>
-                <Text style={localStyles.cellPurity}>
-                  {group.totalPurity == null ? '—' : formatInventoryQty(group.totalPurity, 6)}
-                </Text>
-                <Text style={localStyles.cellPure}>{formatInventoryQty(group.totalPure)}</Text>
-              </View>
-            </View>
-          ))}
-        </ScrollView>
-      )}
-
-      {itemCount > 0 ? (
-        <Text style={localStyles.footer}>{t('inventoryShowing', { count: itemCount })}</Text>
-      ) : null}
-
-      <Modal
-        visible={metalPickerOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setMetalPickerOpen(false)}
-      >
-        <Pressable style={localStyles.modalBackdrop} onPress={() => setMetalPickerOpen(false)}>
-          <Pressable style={localStyles.modalCard} onPress={(e) => e.stopPropagation()}>
-            <View style={localStyles.modalHeader}>
-              <Text style={localStyles.modalTitle}>{t('inventoryMetal')}</Text>
-              <Pressable onPress={() => setMetalPickerOpen(false)}>
-                <Text style={localStyles.modalClose}>{t('close')}</Text>
-              </Pressable>
-            </View>
-            <ScrollView>
-              {metalOptions.map((option) => {
-                const active = option.key === selectedMetal.key
-                return (
-                  <Pressable
-                    key={option.key}
-                    style={[localStyles.option, active ? localStyles.optionActive : null]}
-                    onPress={() => {
-                      setMetalFilter(option.key)
-                      setMetalPickerOpen(false)
-                    }}
-                  >
-                    <Text style={localStyles.optionLabel}>{option.label}</Text>
-                    {active ? <Text style={localStyles.optionCheck}>✓</Text> : null}
-                  </Pressable>
-                )
-              })}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <View style={{ alignItems: 'flex-end', marginBottom: 8 }}>{metalSelect}</View>
+      {body}
+      {metalModal}
     </View>
   )
 }

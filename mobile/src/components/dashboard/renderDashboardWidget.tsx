@@ -44,7 +44,7 @@ export function renderDashboardWidget({
     case 'bank':
       return <BankWidget dashboard={dashboard} baseCurrencyCode={baseCurrencyCode} />
     case 'inventoryReport':
-      return <InventoryReportWidget refreshKey={refreshKey} />
+      return <InventoryReportWidget refreshKey={refreshKey} framed />
     case 'expenses':
       return <ExpensesWidget dashboard={dashboard} baseCurrencyCode={baseCurrencyCode} />
     case 'expenseReport':

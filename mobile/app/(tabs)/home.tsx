@@ -122,19 +122,26 @@ export default function HomeScreen() {
           {refreshing ? (
             <Text style={[styles.refreshHint, { color: branding.colors.muted }]}>{t('homeUpdating')}</Text>
           ) : null}
-          {ERP_DASH_WIDGETS.map((widget) => (
-            <DashboardWidgetCard key={widget.id} icon={widget.icon} title={t(widget.labelKey)}>
-              {renderDashboardWidget({
-                id: widget.id,
-                dashboard,
-                goldPriceUSD,
-                silverPriceUSD,
-                liveRecalcEnabled,
-                refreshKey,
-                baseCurrencyCode,
-              })}
-            </DashboardWidgetCard>
-          ))}
+          {ERP_DASH_WIDGETS.map((widget) => {
+            const body = renderDashboardWidget({
+              id: widget.id,
+              dashboard,
+              goldPriceUSD,
+              silverPriceUSD,
+              liveRecalcEnabled,
+              refreshKey,
+              baseCurrencyCode,
+            })
+            // Inventory Report owns its card so the metal picker sits on the title row.
+            if (widget.id === 'inventoryReport') {
+              return <View key={widget.id}>{body}</View>
+            }
+            return (
+              <DashboardWidgetCard key={widget.id} icon={widget.icon} title={t(widget.labelKey)}>
+                {body}
+              </DashboardWidgetCard>
+            )
+          })}
         </>
       ) : null}
 

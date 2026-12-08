@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { useBrandingStyles } from '@/src/hooks/useBrandingStyles'
 import type { MobileTenantBranding } from '@/src/config/tenantBranding'
@@ -6,6 +7,8 @@ type Props = {
   icon: string
   title: string
   children: React.ReactNode
+  /** Optional control on the title row (e.g. metal picker). */
+  headerRight?: ReactNode
   footerLabel?: string
   onFooterPress?: () => void
   style?: ViewStyle
@@ -58,6 +61,7 @@ export function DashboardWidgetCard({
   icon,
   title,
   children,
+  headerRight,
   footerLabel,
   onFooterPress,
   style,
@@ -69,6 +73,7 @@ export function DashboardWidgetCard({
       <View style={styles.header}>
         <Text style={styles.icon}>{icon}</Text>
         <Text style={styles.title}>{title}</Text>
+        {headerRight}
       </View>
       <View style={styles.body}>{children}</View>
       {footerLabel && onFooterPress ? (
