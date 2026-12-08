@@ -6,7 +6,7 @@ const LeaveRequest = require('../models/LeaveRequest')
 const Employee = require('../models/Employee')
 const { Joi, validateBody, validateParams } = require('../middleware/validate')
 const {
-  canManageAttendance,
+  canMarkHrAttendance,
   canReviewLeave,
   scopedAttendanceDepartment,
   canTouchAttendanceDepartment,
@@ -369,7 +369,7 @@ router.get('/me', protect, async (req, res) => {
 
 router.post('/records', protect, validateBody(attendanceRecordSchema), async (req, res) => {
   try {
-    if (!canManageAttendance(req.user)) {
+    if (!canMarkHrAttendance(req.user)) {
       return res.status(403).json({ success: false, message: 'You do not have permission to mark attendance.' })
     }
 
@@ -446,7 +446,7 @@ function formatHHMM(d = new Date()) {
 // POST /api/attendance/qr-scan — clock-in or clock-out an employee via their personal QR badge
 router.post('/qr-scan', protect, validateBody(qrAttendanceScanSchema), async (req, res) => {
   try {
-    if (!canManageAttendance(req.user)) {
+    if (!canMarkHrAttendance(req.user)) {
       return res.status(403).json({ success: false, message: 'You do not have permission to scan attendance.' })
     }
 

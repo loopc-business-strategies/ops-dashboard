@@ -1068,6 +1068,76 @@ router.delete('/users/:id', protect, restrictTo('super_admin'), validateParams(u
 // PUT /api/auth/users/:id/permissions — update granular module permissions
 // SUPER ADMIN only
 // ==========================================
+const hrSubTabPermissionSchema = Joi.object({
+  on: Joi.boolean().optional(),
+  view: Joi.boolean().optional(),
+  add: Joi.boolean().optional(),
+  edit: Joi.boolean().optional(),
+  delete: Joi.boolean().optional(),
+}).min(1).unknown(false)
+
+const modulePermissionEntrySchema = Joi.object({
+  on: Joi.boolean().required(),
+  view: Joi.boolean().optional(),
+  edit: Joi.boolean().optional(),
+  add: Joi.boolean().optional(),
+  delete: Joi.boolean().optional(),
+  export: Joi.boolean().optional(),
+  viewSalary: Joi.boolean().optional(),
+  salaryFields: Joi.object()
+    .pattern(
+      Joi.string().valid(
+        'salaryAgreed',
+        'salaryCardNumber',
+        'accumulated',
+        'rebate',
+        'rebateAccumulated',
+        'personalTax',
+        'socialTax',
+        'netPayable',
+      ),
+      Joi.boolean(),
+    )
+    .unknown(false)
+    .optional(),
+  subs: Joi.object()
+    .pattern(
+      Joi.string().valid(
+        // ERP subs
+        'dashboard',
+        'accounts',
+        'mappings',
+        'settings',
+        'currencies',
+        'enquiry',
+        'customers',
+        'customer-margin',
+        'supplier-margin',
+        'ledger',
+        'period-closing',
+        'transactions',
+        'reports',
+        'activity-log',
+        'vendors',
+        'inventory',
+        'stock-master',
+        'gold-alloy',
+        'vouchers',
+        'direct-deals',
+        'forming-register',
+        // HR subs
+        'attendance_log',
+        'employee_list',
+        'remarks',
+        'labour_law',
+        'current_updates',
+      ),
+      hrSubTabPermissionSchema,
+    )
+    .unknown(false)
+    .optional(),
+}).min(1).unknown(false)
+
 const updatePermissionsSchema = Joi.object({
   modulePermissions: Joi.object()
     .pattern(
@@ -1085,44 +1155,7 @@ const updatePermissionsSchema = Joi.object({
         'procurement-plus',
         'erp'
       ),
-      Joi.object({
-        on: Joi.boolean().required(),
-        view: Joi.boolean().optional(),
-        edit: Joi.boolean().optional(),
-        subs: Joi.object()
-          .pattern(
-            Joi.string().valid(
-              'dashboard',
-              'accounts',
-              'mappings',
-              'settings',
-              'currencies',
-              'enquiry',
-              'customers',
-              'customer-margin',
-              'supplier-margin',
-              'ledger',
-              'period-closing',
-              'transactions',
-              'reports',
-              'activity-log',
-              'vendors',
-              'inventory',
-              'stock-master',
-              'gold-alloy',
-              'vouchers',
-              'direct-deals',
-              'fixing-register'
-            ),
-            Joi.object({
-              on: Joi.boolean().optional(),
-              view: Joi.boolean().optional(),
-              edit: Joi.boolean().optional(),
-            }).min(1).unknown(false)
-          )
-          .unknown(false)
-          .optional(),
-      }).min(1).unknown(false)
+      modulePermissionEntrySchema,
     )
     .unknown(false)
     .required(),
@@ -1134,9 +1167,24 @@ router.put('/users/:id/permissions', protect, restrictTo('super_admin'), validat
     const user = await TenantUser.findById(req.params.id)
     if (!user) return res.status(404).json({ success: false, message: 'User not found.' })
 
+    const before = user.modulePermissions
+      ? JSON.parse(JSON.stringify(user.modulePermissions))
+      : {}
     user.modulePermissions = req.body.modulePermissions
     user.markModified('modulePermissions')
     await user.save({ validateBeforeSave: false })
+
+    await auditLog(req, {
+      resource: 'User',
+      resourceId: user._id,
+      action: 'permissions_updated',
+      module: 'admin',
+      detail: `Updated module permissions for ${user.name}`,
+      changes: {
+        before,
+        after: user.modulePermissions,
+      },
+    })
 
     res.json({ success: true, message: 'Permissions updated.', modulePermissions: user.modulePermissions })
   } catch (err) {

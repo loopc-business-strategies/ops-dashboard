@@ -778,4 +778,77 @@ describe('HR employees routes', () => {
     expect(stored).toBeTruthy()
     expect(stored.actorName).toBe('HR Auditor')
   })
+
+  test('HR with edit:false gets 403 on PUT but can still list employees', async () => {
+    const hrUser = await createUser({
+      role: 'department_user',
+      department: 'hr',
+      modulePermissions: {
+        hr: {
+          on: true,
+          add: false,
+          edit: false,
+          delete: false,
+          export: false,
+          viewSalary: true,
+          salaryFields: { salaryAgreed: true },
+          subs: {
+            employee_list: { view: true, add: false, edit: false, delete: false },
+            attendance_log: { view: true, add: true, edit: true, delete: false },
+          },
+        },
+      },
+    })
+    const emp = await createEmployee({ department: 'operations', name: 'Ops Person', salaryAgreed: 9000 })
+    const token = tokenFor(hrUser)
+
+    const list = await request(app).get('/api/hr/employees').set('Authorization', `Bearer ${token}`)
+    expect(list.status).toBe(200)
+    expect(list.body.employees.some((row) => String(row._id) === String(emp._id))).toBe(true)
+
+    const updated = await request(app)
+      .put(`/api/hr/employees/${emp._id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Should Fail' })
+    expect(updated.status).toBe(403)
+  })
+
+  test('HR with viewSalary/salaryFields false strips salary on GET', async () => {
+    const hrUser = await createUser({
+      role: 'department_user',
+      department: 'hr',
+      modulePermissions: {
+        hr: {
+          on: true,
+          add: true,
+          edit: true,
+          delete: true,
+          export: true,
+          viewSalary: false,
+          salaryFields: { salaryAgreed: false, rebate: false },
+          subs: { employee_list: { view: true } },
+        },
+      },
+    })
+    const emp = await createEmployee({
+      department: 'hr',
+      name: 'Secret Pay',
+      salaryAgreed: 12345,
+      rebate: 100,
+      salaryCardNumber: 'CARD-9',
+    })
+    const token = tokenFor(hrUser)
+
+    const list = await request(app).get('/api/hr/employees').set('Authorization', `Bearer ${token}`)
+    expect(list.status).toBe(200)
+    const row = list.body.employees.find((e) => String(e._id) === String(emp._id))
+    expect(row).toBeTruthy()
+    expect(row.salaryAgreed).toBeUndefined()
+    expect(row.rebate).toBeUndefined()
+    expect(row.salaryCardNumber).toBeUndefined()
+
+    const one = await request(app).get(`/api/hr/employees/${emp._id}`).set('Authorization', `Bearer ${token}`)
+    expect(one.status).toBe(200)
+    expect(one.body.employee.salaryAgreed).toBeUndefined()
+  })
 })

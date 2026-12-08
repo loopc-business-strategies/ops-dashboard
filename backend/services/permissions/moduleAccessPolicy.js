@@ -66,12 +66,165 @@ function canManageEmployees(user) {
 
 function buildEmployeeReadFilter(user) {
   if (!user) return null
-  // Super/management and HR staff (dept hr + head/user, or explicit HR write) see company-wide roster + salaries.
-  if (isSuperAdmin(user) || isManagement(user) || canManageEmployees(user)) return {}
+  // Super/management see company-wide roster.
+  if (isSuperAdmin(user) || isManagement(user)) return {}
+  // HR staff with HR module access (including edit locked) see company-wide roster.
+  if (isHrStaff(user) && canViewHrModule(user)) return {}
+  if (canManageEmployees(user)) return {}
   if (!resolveModuleAccess(user, 'hr', () => Boolean(userDept(user)))) return null
   const dept = userDept(user)
   if (!dept) return null
   return { department: new RegExp(`^${escapeRegex(dept)}$`, 'i') }
+}
+
+// ─── HR Security & Permissions (modulePermissions.hr granular) ────────────────
+
+const HR_SALARY_FIELD_KEYS = [
+  'salaryAgreed',
+  'salaryCardNumber',
+  'accumulated',
+  'rebate',
+  'rebateAccumulated',
+  'personalTax',
+  'socialTax',
+  'netPayable',
+  // Persist-backed aliases that may appear on employee docs / payroll rows
+  'salaryPayments',
+  'rebateCollections',
+  'rebateCollectedMonths',
+  'rebateCollectedAmount',
+  'lastIncrement',
+]
+
+/** True when hr config has granular keys beyond legacy { on } / { on, view }. */
+function hasHrSecurityConfig(user) {
+  const hr = user?.modulePermissions?.hr
+  if (!hr || typeof hr !== 'object') return false
+  return Object.keys(hr).some((key) => !['on', 'view'].includes(key))
+}
+
+function getHrPerm(user) {
+  return user?.modulePermissions?.hr || null
+}
+
+function canViewHrModule(user) {
+  if (!user) return false
+  if (isSuperAdmin(user) || isManagement(user)) return true
+  if (hasExplicitModulePermission(user, 'hr')) {
+    return user.modulePermissions.hr?.on === true
+  }
+  return isHrStaff(user) || Boolean(userDept(user))
+}
+
+function canViewHrSubTab(user, tabId) {
+  if (!user) return false
+  if (isSuperAdmin(user)) return true
+  if (!canViewHrModule(user)) return false
+  if (!hasHrSecurityConfig(user)) return true
+  const sub = getHrPerm(user)?.subs?.[tabId]
+  if (!sub) return true
+  if (sub.view === false || sub.on === false) return false
+  return true
+}
+
+/** Eligible to perform HR employee mutations when verbs allow (ignores coarse edit:false). */
+function isHrEmployeeActor(user) {
+  if (!user) return false
+  if (isSuperAdmin(user)) return true
+  if (hasExplicitModulePermission(user, 'hr')) {
+    return user.modulePermissions.hr?.on === true
+  }
+  return isHrStaff(user)
+}
+
+function canHrEmployeeAdd(user) {
+  if (isSuperAdmin(user)) return true
+  if (!isHrEmployeeActor(user)) return false
+  if (!hasHrSecurityConfig(user)) return canManageEmployees(user)
+  const hr = getHrPerm(user)
+  return Boolean(hr && hr.on === true && hr.add !== false)
+}
+
+function canHrEmployeeEdit(user) {
+  if (isSuperAdmin(user)) return true
+  if (!isHrEmployeeActor(user)) return false
+  if (!hasHrSecurityConfig(user)) return canManageEmployees(user)
+  const hr = getHrPerm(user)
+  return Boolean(hr && hr.on === true && hr.edit !== false)
+}
+
+function canHrEmployeeDelete(user) {
+  if (isSuperAdmin(user)) return true
+  if (!isHrEmployeeActor(user)) return false
+  if (!hasHrSecurityConfig(user)) return canManageEmployees(user)
+  const hr = getHrPerm(user)
+  return Boolean(hr && hr.on === true && hr.delete !== false)
+}
+
+function canHrEmployeeExport(user) {
+  if (isSuperAdmin(user)) return true
+  if (!hasHrSecurityConfig(user)) return canManageEmployees(user) || canViewHrModule(user)
+  const hr = getHrPerm(user)
+  if (!hr || hr.on !== true || hr.export === false) return false
+  return canViewHrModule(user)
+}
+
+function canViewSalaryField(user, fieldKey) {
+  if (!user) return false
+  if (isSuperAdmin(user)) return true
+  if (!hasHrSecurityConfig(user)) {
+    return canViewHrModule(user) || canManageEmployees(user) || isManagement(user)
+  }
+  const hr = getHrPerm(user)
+  if (!hr || hr.on !== true) return false
+  if (hr.viewSalary === false) return false
+  if (hr.salaryFields && Object.prototype.hasOwnProperty.call(hr.salaryFields, fieldKey)) {
+    return hr.salaryFields[fieldKey] !== false
+  }
+  return true
+}
+
+/** Strip salary/financial fields the user is not allowed to see. */
+function sanitizeEmployeeSalaryFields(user, employee) {
+  if (!employee || typeof employee !== 'object') return employee
+  if (isSuperAdmin(user)) return employee
+  const out = { ...(typeof employee.toObject === 'function' ? employee.toObject() : employee) }
+  const clearIfDenied = (key, permKey = key) => {
+    if (!canViewSalaryField(user, permKey)) delete out[key]
+  }
+  clearIfDenied('salaryAgreed')
+  clearIfDenied('salaryCardNumber')
+  clearIfDenied('accumulated')
+  clearIfDenied('rebate')
+  clearIfDenied('rebateAccumulated')
+  clearIfDenied('personalTax')
+  clearIfDenied('socialTax')
+  clearIfDenied('netPayable')
+  clearIfDenied('lastIncrement', 'salaryAgreed')
+  clearIfDenied('salaryPayments', 'salaryAgreed')
+  clearIfDenied('rebateCollections', 'rebate')
+  clearIfDenied('rebateCollectedMonths', 'rebate')
+  clearIfDenied('rebateCollectedAmount', 'rebate')
+  return out
+}
+
+function canMarkHrAttendance(user) {
+  if (isSuperAdmin(user)) return true
+  const legacy = (() => {
+    if (isHrStaff(user)) return true
+    if (hasExplicitModulePermission(user, 'hr')) {
+      const perm = getHrPerm(user)
+      return perm?.on === true && perm?.edit !== false
+    }
+    return false
+  })()
+  if (!legacy) return false
+  if (!hasHrSecurityConfig(user)) return true
+  const sub = getHrPerm(user)?.subs?.attendance_log
+  if (!sub) return true
+  if (sub.add === false && sub.edit === false) return false
+  if (sub.view === false || sub.on === false) return false
+  return true
 }
 
 // ─── Tasks ────────────────────────────────────────────────────────────────────
@@ -428,6 +581,17 @@ module.exports = {
   resolveModuleWrite,
   canManageEmployees,
   buildEmployeeReadFilter,
+  HR_SALARY_FIELD_KEYS,
+  hasHrSecurityConfig,
+  canViewHrModule,
+  canViewHrSubTab,
+  canHrEmployeeAdd,
+  canHrEmployeeEdit,
+  canHrEmployeeDelete,
+  canHrEmployeeExport,
+  canViewSalaryField,
+  sanitizeEmployeeSalaryFields,
+  canMarkHrAttendance,
   isReadOnlyRole,
   canCreateTask,
   isTaskCreator,
