@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import type { DashboardPayload } from '@/src/api/dashboard'
 import { useTenant } from '@/src/context/TenantContext'
@@ -9,6 +9,7 @@ import {
   filterAndSortDashboardMarginRows,
   formatMarginPercent,
   mapMarginRow,
+  type MarginListSort,
 } from '@/src/utils/marginWidgetHelpers'
 import { useWidgetStyles } from '@/src/components/dashboard/widgetStyles'
 
@@ -20,6 +21,9 @@ type Props = {
   baseCurrencyCode?: string
 }
 
+/** ~10 data rows visible before nested scroll (row ≈ 48px + header). */
+const MARGINS_LIST_MAX_HEIGHT = 520
+
 export function MarginsWidget({
   dashboard,
   goldPriceUSD: goldPriceProp,
@@ -28,6 +32,7 @@ export function MarginsWidget({
   baseCurrencyCode = 'USD',
 }: Props) {
   const [tab, setTab] = useState<'customers' | 'suppliers'>('customers')
+  const [sort, setSort] = useState<MarginListSort>({ key: 'equity', dir: 'desc' })
   const widgetStyles = useWidgetStyles()
   const { branding } = useTenant()
   const { t } = useLanguage()
@@ -36,15 +41,45 @@ export function MarginsWidget({
   const silverPriceUSD = silverPriceProp ?? liveSpot.silverPriceUSD
   const liveRecalcEnabled = liveRecalcProp ?? liveSpot.liveRecalcEnabled
   const recalcOptions = { goldPriceUSD, silverPriceUSD, liveRecalcEnabled }
-  const customers = filterAndSortDashboardMarginRows(
-    (dashboard?.customerMargins || []).map((r) => mapMarginRow(r, 'customerName', { ...recalcOptions })),
-  )
-  const suppliers = filterAndSortDashboardMarginRows(
-    (dashboard?.supplierMargins?.rows || []).map((r) =>
-      mapMarginRow(r, 'supplierName', { ...recalcOptions, suppressMetalSpotMtm: true }),
-    ),
-  )
+
+  const customers = useMemo(() => {
+    const mapped = (dashboard?.customerMargins || []).map((r) =>
+      mapMarginRow(r, 'customerName', { goldPriceUSD, silverPriceUSD, liveRecalcEnabled }),
+    )
+    return filterAndSortDashboardMarginRows(mapped, sort, { hideZeroMargin: true })
+  }, [dashboard?.customerMargins, goldPriceUSD, silverPriceUSD, liveRecalcEnabled, sort])
+
+  const suppliers = useMemo(() => {
+    const mapped = (dashboard?.supplierMargins?.rows || []).map((r) =>
+      mapMarginRow(r, 'supplierName', {
+        goldPriceUSD,
+        silverPriceUSD,
+        liveRecalcEnabled,
+        suppressMetalSpotMtm: true,
+      }),
+    )
+    return filterAndSortDashboardMarginRows(mapped, sort, { hideZeroMargin: true })
+  }, [dashboard?.supplierMargins, goldPriceUSD, silverPriceUSD, liveRecalcEnabled, sort])
   const rows = tab === 'suppliers' ? suppliers : customers
+
+  const toggleEquitySort = () => {
+    setSort((prev) =>
+      prev.key === 'equity'
+        ? { key: 'equity', dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { key: 'equity', dir: 'desc' },
+    )
+  }
+
+  const toggleMarginSort = () => {
+    setSort((prev) =>
+      prev.key === 'margin'
+        ? { key: 'margin', dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { key: 'margin', dir: 'desc' },
+    )
+  }
+
+  const equityArrow = sort.key === 'equity' ? (sort.dir === 'desc' ? ' ↓' : ' ↑') : ''
+  const marginArrow = sort.key === 'margin' ? (sort.dir === 'desc' ? ' ↓' : ' ↑') : ''
 
   return (
     <View>
@@ -69,10 +104,54 @@ export function MarginsWidget({
         <>
           <View style={widgetStyles.headerRow}>
             <Text style={[widgetStyles.headerCell, { flex: 1.4 }]}>{t('marginsName')}</Text>
-            <Text style={[widgetStyles.headerCell, widgetStyles.headerCellRight]}>{t('marginsEquity')}</Text>
-            <Text style={[widgetStyles.headerCell, widgetStyles.headerCellRight, { flex: 0.7 }]}>{t('marginsPct')}</Text>
+            <Pressable
+              onPress={toggleEquitySort}
+              accessibilityRole="button"
+              accessibilityLabel={
+                sort.key === 'equity' && sort.dir === 'asc'
+                  ? t('marginsSortEquityNegPos')
+                  : t('marginsSortEquityPosNeg')
+              }
+              style={{ flex: 1 }}
+            >
+              <Text
+                style={[
+                  widgetStyles.headerCell,
+                  widgetStyles.headerCellRight,
+                  sort.key === 'equity' && { color: branding.colors.primary },
+                ]}
+              >
+                {t('marginsEquity')}
+                {equityArrow || ' ↕'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={toggleMarginSort}
+              accessibilityRole="button"
+              accessibilityLabel={
+                sort.key === 'margin' && sort.dir === 'asc'
+                  ? t('marginsSortMarginAsc')
+                  : t('marginsSortMarginDesc')
+              }
+              style={{ flex: 0.7 }}
+            >
+              <Text
+                style={[
+                  widgetStyles.headerCell,
+                  widgetStyles.headerCellRight,
+                  sort.key === 'margin' && { color: branding.colors.primary },
+                ]}
+              >
+                {t('marginsPct')}
+                {marginArrow || ' ↕'}
+              </Text>
+            </Pressable>
           </View>
-          <ScrollView style={{ maxHeight: 360 }} nestedScrollEnabled showsVerticalScrollIndicator>
+          <ScrollView
+            style={{ maxHeight: MARGINS_LIST_MAX_HEIGHT }}
+            nestedScrollEnabled
+            showsVerticalScrollIndicator
+          >
             {rows.map((row, i) => (
               <View key={`${row.name}-${i}`} style={[widgetStyles.row, i === rows.length - 1 && widgetStyles.rowLast]}>
                 <View style={{ flex: 1.4 }}>

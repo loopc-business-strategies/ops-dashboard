@@ -20,20 +20,39 @@ export function hasNonZeroMargin(
   return Math.abs(Number(row?.marginPercent || 0)) >= eps
 }
 
+export type MarginListSort =
+  | { key: 'equity'; dir: 'desc' | 'asc' }
+  | { key: 'margin'; dir: 'desc' | 'asc' }
+
 /**
- * Home Margins card: show all MG customers/suppliers with a real balance.
- * Hide zero balance (equity ≈ 0). Zero margin alone does not hide a non-zero balance.
+ * Home Margins card: hide equity ≈ 0 (zero margin % alone still shows if equity is real).
+ * Equity sort: desc = positive→negative, asc = negative→positive.
+ * Margin sort: desc/asc by margin %.
  */
-export function filterAndSortDashboardMarginRows<T extends { equity?: number; name?: string }>(
+export function filterAndSortDashboardMarginRows<T extends { equity?: number; marginPercent?: number; name?: string }>(
   rows: T[] | null | undefined,
-  equitySort: 'desc' | 'asc' = 'desc',
+  sort: MarginListSort | 'desc' | 'asc' = 'desc',
+  options: { hideZeroMargin?: boolean } = {},
 ): T[] {
-  const filtered = (rows || []).filter((row) => hasNonZeroEquity(row))
-  const dir = equitySort === 'asc' ? 1 : -1
+  const hideZeroMargin = Boolean(options.hideZeroMargin)
+  const filtered = (rows || []).filter((row) => {
+    if (!hasNonZeroEquity(row)) return false
+    if (hideZeroMargin && !hasNonZeroMargin(row)) return false
+    return true
+  })
+  const normalized: MarginListSort =
+    typeof sort === 'string' ? { key: 'equity', dir: sort } : sort
+  const dir = normalized.dir === 'asc' ? 1 : -1
   filtered.sort((a, b) => {
-    const av = Number(a?.equity || 0)
-    const bv = Number(b?.equity || 0)
-    if (av !== bv) return (av - bv) * dir
+    if (normalized.key === 'margin') {
+      const av = Number.isFinite(Number(a?.marginPercent)) ? Number(a.marginPercent) : Number.NEGATIVE_INFINITY
+      const bv = Number.isFinite(Number(b?.marginPercent)) ? Number(b.marginPercent) : Number.NEGATIVE_INFINITY
+      if (av !== bv) return (av - bv) * dir
+    } else {
+      const av = Number(a?.equity || 0)
+      const bv = Number(b?.equity || 0)
+      if (av !== bv) return (av - bv) * dir
+    }
     return String(a?.name || '').localeCompare(String(b?.name || ''))
   })
   return filtered

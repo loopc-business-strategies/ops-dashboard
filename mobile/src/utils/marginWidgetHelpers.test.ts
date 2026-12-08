@@ -7,15 +7,41 @@ import {
 } from '@/src/utils/marginWidgetHelpers'
 
 describe('filterAndSortDashboardMarginRows', () => {
-  test('hides zero equity and sorts highest first', () => {
+  test('hides zero equity and sorts highest equity first', () => {
     const rows = filterAndSortDashboardMarginRows([
       { name: 'Zero Co', equity: 0, marginPercent: 0 },
       { name: 'Low Co', equity: -100, marginPercent: 12 },
       { name: 'High Co', equity: 500, marginPercent: 0 },
       { name: 'Tiny Co', equity: 0.002, marginPercent: 0 },
     ])
-    // Keep non-zero balances even when margin % is 0; drop zero balances.
     expect(rows.map((r) => r.name)).toEqual(['High Co', 'Low Co'])
+  })
+
+  test('optional hideZeroMargin drops 0.0% rows', () => {
+    const rows = filterAndSortDashboardMarginRows(
+      [
+        { name: 'Keep', equity: 100, marginPercent: 5 },
+        { name: 'Drop', equity: 100, marginPercent: 0 },
+      ],
+      'desc',
+      { hideZeroMargin: true },
+    )
+    expect(rows.map((r) => r.name)).toEqual(['Keep'])
+  })
+
+  test('equity asc puts negatives first; margin sort uses margin %', () => {
+    const base = [
+      { name: 'Pos', equity: 100, marginPercent: 5 },
+      { name: 'Neg', equity: -50, marginPercent: 20 },
+    ]
+    expect(filterAndSortDashboardMarginRows(base, { key: 'equity', dir: 'asc' }).map((r) => r.name)).toEqual([
+      'Neg',
+      'Pos',
+    ])
+    expect(filterAndSortDashboardMarginRows(base, { key: 'margin', dir: 'desc' }).map((r) => r.name)).toEqual([
+      'Neg',
+      'Pos',
+    ])
   })
 
   test('hasNonZeroEquity treats rounded 0.00 as zero', () => {
