@@ -345,7 +345,7 @@ function APARWidget({ dashboard, onNavigate, baseCurrencyCode = 'USD' }) {
               : (tab === 'ar' ? arRows : apRows).slice(0, 6).map((r, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid #F9FAFB' }}>
                   <td style={{ padding: '0.35rem 0.4rem', fontWeight: '500', color: ink }}>{r.customerName || r.supplierName}</td>
-                  <td style={{ padding: '0.35rem 0.4rem', textAlign: 'right', fontWeight: '600', color: tab === 'ar' ? '#16A34A' : '#DC2626' }}>{fmtMoney(r.outstanding, r.currency || baseCurrencyCode)}</td>
+                  <td style={{ padding: '0.35rem 0.4rem', textAlign: 'right', fontWeight: '600', color: tab === 'ar' ? '#16A34A' : '#DC2626' }}>{fmtMoney(r.outstanding, baseCurrencyCode)}</td>
                   <td style={{ padding: '0.35rem 0.4rem', textAlign: 'right', color: muted }}>{r.count || '—'}</td>
                 </tr>
               ))
