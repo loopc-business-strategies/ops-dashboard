@@ -54,43 +54,43 @@ export async function sendReportDigest(token: string) {
   })
 }
 
-export const TOPIC_GROUPS: { title: string; topics: { key: string; label: string }[] }[] = [
+export const TOPIC_GROUPS: { titleKey: string; topics: { key: string; labelKey: string }[] }[] = [
   {
-    title: 'Vouchers',
+    titleKey: 'topicGroupVouchers',
     topics: [
-      { key: 'voucher_submitted', label: 'Submitted' },
-      { key: 'voucher_approved', label: 'Approved' },
-      { key: 'voucher_posted', label: 'Posted' },
-      { key: 'voucher_returned', label: 'Returned' },
-      { key: 'voucher_rejected', label: 'Rejected' },
+      { key: 'voucher_submitted', labelKey: 'topicSubmitted' },
+      { key: 'voucher_approved', labelKey: 'topicApproved' },
+      { key: 'voucher_posted', labelKey: 'topicPosted' },
+      { key: 'voucher_returned', labelKey: 'topicReturned' },
+      { key: 'voucher_rejected', labelKey: 'topicRejected' },
     ],
   },
   {
-    title: 'Journal',
-    topics: [{ key: 'jv_posted', label: 'JV / Bank JV posted' }],
+    titleKey: 'topicGroupJournal',
+    topics: [{ key: 'jv_posted', labelKey: 'topicJvPosted' }],
   },
   {
-    title: 'Due & overdue',
+    titleKey: 'topicGroupDue',
     topics: [
-      { key: 'task_due', label: 'Tasks due today' },
-      { key: 'task_overdue', label: 'Tasks overdue' },
-      { key: 'vendor_due', label: 'Vendor due' },
-      { key: 'vendor_overdue', label: 'Vendor overdue' },
+      { key: 'task_due', labelKey: 'topicTaskDue' },
+      { key: 'task_overdue', labelKey: 'topicTaskOverdue' },
+      { key: 'vendor_due', labelKey: 'topicVendorDue' },
+      { key: 'vendor_overdue', labelKey: 'topicVendorOverdue' },
     ],
   },
   {
-    title: 'Chat',
+    titleKey: 'topicGroupChat',
     topics: [
-      { key: 'chat_message', label: 'Chat messages' },
-      { key: 'chat_mention', label: 'Mentions' },
+      { key: 'chat_message', labelKey: 'topicChatMessage' },
+      { key: 'chat_mention', labelKey: 'topicChatMention' },
     ],
   },
   {
-    title: 'Reports',
+    titleKey: 'topicGroupReports',
     topics: [
-      { key: 'report_digest', label: 'Daily report' },
-      { key: 'gold_price_alert', label: 'Gold price alerts' },
-      { key: 'mt4_feed_alert', label: 'MT4 price feed' },
+      { key: 'report_digest', labelKey: 'topicDailyReport' },
+      { key: 'gold_price_alert', labelKey: 'topicGoldAlerts' },
+      { key: 'mt4_feed_alert', labelKey: 'topicMt4Feed' },
     ],
   },
 ]

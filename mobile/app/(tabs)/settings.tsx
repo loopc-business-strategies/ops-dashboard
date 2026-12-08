@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router'
 import * as Notifications from 'expo-notifications'
 import { isSuperAdmin } from '@/src/utils/roles'
 import { useTenant } from '@/src/context/TenantContext'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { useAuth } from '@/src/context/AuthContext'
 import { useTenantSessionReady } from '@/src/hooks/useTenantSessionReady'
 import { useTenantSessionKey } from '@/src/hooks/useTenantSessionKey'
@@ -128,6 +129,7 @@ function createSettingsStyles(branding: MobileTenantBranding) {
 
 export default function SettingsScreen() {
   const { user, token, logout, changePassword } = useAuth()
+  const { t } = useLanguage()
   const { companyCode, branding } = useTenant()
   const styles = useBrandingStyles(createSettingsStyles)
   const switchTrack = { false: '#CBD5E1', true: branding.colors.primary } as const
@@ -164,11 +166,11 @@ export default function SettingsScreen() {
       const data = await fetchNotificationPreferences(token)
       setPrefs(data.notificationPreferences)
     } catch (err) {
-      setPrefsStatus(err instanceof Error ? err.message : 'Failed to load notification settings')
+      setPrefsStatus(err instanceof Error ? err.message : t('prefsLoadFailed'))
     } finally {
       setPrefsLoading(false)
     }
-  }, [token, sessionReady])
+  }, [token, sessionReady, t])
 
   useEffect(() => {
     setPrefs(null)
@@ -192,11 +194,11 @@ export default function SettingsScreen() {
     try {
       const data = await saveNotificationPreferences(token, next)
       setPrefs(data.notificationPreferences)
-      setPrefsStatus('Saved')
+      setPrefsStatus(t('saved'))
     } catch (err) {
-      setPrefsStatus(err instanceof Error ? err.message : 'Save failed')
+      setPrefsStatus(err instanceof Error ? err.message : t('saveFailed'))
     }
-  }, [token, sessionReady])
+  }, [token, sessionReady, t])
 
   const toggleTopic = (key: string) => {
     if (!prefs) return
@@ -229,13 +231,13 @@ export default function SettingsScreen() {
     try {
       const ok = await registerExpoPushAndPost(token)
       await refreshPermission()
-      setPushMessage(ok ? 'Push registered with server.' : 'Allow notifications in system settings, then tap again.')
+      setPushMessage(ok ? t('pushRegistered') : t('pushAllowThenRetry'))
     } catch (err) {
-      setPushMessage(err instanceof Error ? err.message : 'Push registration failed.')
+      setPushMessage(err instanceof Error ? err.message : t('pushRegisterFailed'))
     } finally {
       setPushRegistering(false)
     }
-  }, [token, sessionReady, refreshPermission])
+  }, [token, sessionReady, refreshPermission, t])
 
   const openNotificationSettings = useCallback(() => {
     void Linking.openSettings()
@@ -248,7 +250,7 @@ export default function SettingsScreen() {
       const data = await previewReportDigest(token)
       setDigestPreview(data.text || '')
     } catch (err) {
-      setPrefsStatus(err instanceof Error ? err.message : 'Preview failed')
+      setPrefsStatus(err instanceof Error ? err.message : t('previewFailed'))
     }
   }
 
@@ -258,9 +260,9 @@ export default function SettingsScreen() {
     try {
       const data = await sendReportDigest(token)
       setDigestPreview(data.text || '')
-      setPrefsStatus('Report sent')
+      setPrefsStatus(t('reportSent'))
     } catch (err) {
-      setPrefsStatus(err instanceof Error ? err.message : 'Send failed')
+      setPrefsStatus(err instanceof Error ? err.message : t('sendFailed'))
     }
   }
 
@@ -281,19 +283,19 @@ export default function SettingsScreen() {
     setPasswordStatus('')
     setPasswordError('')
     if (!currentPassword || !newPassword || !confirmPassword) {
-      setPasswordError('All fields are required.')
+      setPasswordError(t('passwordAllRequired'))
       return
     }
     if (newPassword.length < 8) {
-      setPasswordError('New password must be at least 8 characters.')
+      setPasswordError(t('passwordMinLength'))
       return
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError('New password and confirmation do not match.')
+      setPasswordError(t('passwordMismatch'))
       return
     }
     if (newPassword === currentPassword) {
-      setPasswordError('New password must be different from the current password.')
+      setPasswordError(t('passwordSameAsCurrent'))
       return
     }
     setPasswordSaving(true)
@@ -302,27 +304,27 @@ export default function SettingsScreen() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      setPasswordStatus('Password updated.')
+      setPasswordStatus(t('passwordUpdated'))
     } catch (err) {
-      setPasswordError(err instanceof Error ? err.message : 'Failed to change password.')
+      setPasswordError(err instanceof Error ? err.message : t('passwordChangeFailed'))
     } finally {
       setPasswordSaving(false)
     }
-  }, [changePassword, confirmPassword, currentPassword, newPassword])
+  }, [changePassword, confirmPassword, currentPassword, newPassword, t])
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <View style={styles.card}>
-        <Text style={styles.label}>Signed in as</Text>
-        <Text style={styles.name}>{user?.fullName || user?.name || 'User'}</Text>
-        <Text style={styles.meta}>Role: {user?.role || '—'}</Text>
-        <Text style={styles.meta}>Company: {companyCode.toUpperCase()}</Text>
+        <Text style={styles.label}>{t('signedInAs')}</Text>
+        <Text style={styles.name}>{user?.fullName || user?.name || t('user')}</Text>
+        <Text style={styles.meta}>{t('role')}: {user?.role || '—'}</Text>
+        <Text style={styles.meta}>{t('company')}: {companyCode.toUpperCase()}</Text>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Change password</Text>
-        <Text style={styles.meta}>If you forgot your password, contact a super admin to reset it.</Text>
-        <Text style={styles.fieldLabel}>Current password</Text>
+        <Text style={styles.sectionTitle}>{t('changePassword')}</Text>
+        <Text style={styles.meta}>{t('changePasswordHint')}</Text>
+        <Text style={styles.fieldLabel}>{t('currentPassword')}</Text>
         <TextInput
           style={styles.passwordInput}
           value={currentPassword}
@@ -333,7 +335,7 @@ export default function SettingsScreen() {
           textContentType="password"
           editable={!passwordSaving}
         />
-        <Text style={styles.fieldLabel}>New password</Text>
+        <Text style={styles.fieldLabel}>{t('newPassword')}</Text>
         <TextInput
           style={styles.passwordInput}
           value={newPassword}
@@ -342,10 +344,10 @@ export default function SettingsScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           textContentType="newPassword"
-          placeholder="Min. 8 characters"
+          placeholder={t('passwordMinHint')}
           editable={!passwordSaving}
         />
-        <Text style={styles.fieldLabel}>Confirm new password</Text>
+        <Text style={styles.fieldLabel}>{t('confirmNewPassword')}</Text>
         <TextInput
           style={styles.passwordInput}
           value={confirmPassword}
@@ -361,7 +363,7 @@ export default function SettingsScreen() {
           onPress={() => void handleChangePassword()}
           disabled={passwordSaving}
         >
-          <Text style={styles.actionBtnText}>{passwordSaving ? 'Saving…' : 'Update password'}</Text>
+          <Text style={styles.actionBtnText}>{passwordSaving ? t('saving') : t('updatePassword')}</Text>
         </Pressable>
         {passwordError ? <Text style={styles.statusErr}>{passwordError}</Text> : null}
         {passwordStatus ? <Text style={styles.statusOk}>{passwordStatus}</Text> : null}
@@ -370,44 +372,44 @@ export default function SettingsScreen() {
       {showAdmin ? (
         <Pressable style={styles.adminCard} onPress={() => router.push('/admin-settings')}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.adminTitle}>Admin settings</Text>
-            <Text style={styles.adminDesc}>Manage users & permissions</Text>
+            <Text style={styles.adminTitle}>{t('adminSettings')}</Text>
+            <Text style={styles.adminDesc}>{t('adminSettingsDesc')}</Text>
           </View>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
       ) : null}
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Push registration</Text>
-        <Text style={styles.meta}>Permission: {permissionStatus}</Text>
+        <Text style={styles.sectionTitle}>{t('pushRegistration')}</Text>
+        <Text style={styles.meta}>{t('permission')}: {permissionStatus}</Text>
         <Pressable
           style={[styles.actionBtn, pushRegistering && styles.actionBtnDisabled]}
           onPress={() => enablePush()}
           disabled={pushRegistering}
         >
-          <Text style={styles.actionBtnText}>{pushRegistering ? 'Registering…' : 'Register for push'}</Text>
+          <Text style={styles.actionBtnText}>{pushRegistering ? t('registering') : t('registerForPush')}</Text>
         </Pressable>
         {permissionStatus !== Notifications.PermissionStatus.GRANTED ? (
           <Pressable style={styles.linkBtn} onPress={openNotificationSettings}>
-            <Text style={styles.linkBtnText}>Open system notification settings</Text>
+            <Text style={styles.linkBtnText}>{t('openSystemNotificationSettings')}</Text>
           </Pressable>
         ) : null}
         {pushMessage ? <Text style={styles.pushMsg}>{pushMessage}</Text> : null}
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Notification topics</Text>
+        <Text style={styles.sectionTitle}>{t('notificationTopics')}</Text>
         {!sessionReady ? (
-          <Text style={styles.meta}>Preparing your company session…</Text>
+          <Text style={styles.meta}>{t('preparingSession')}</Text>
         ) : prefsLoading || !prefs ? (
-          <Text style={styles.meta}>Loading…</Text>
+          <Text style={styles.meta}>{t('loading')}</Text>
         ) : (
           TOPIC_GROUPS.map((group) => (
-            <View key={group.title} style={styles.topicGroup}>
-              <Text style={styles.groupTitle}>{group.title}</Text>
+            <View key={group.titleKey} style={styles.topicGroup}>
+              <Text style={styles.groupTitle}>{t(group.titleKey)}</Text>
               {group.topics.map((topic) => (
                 <View key={topic.key} style={styles.topicRow}>
-                  <Text style={styles.topicLabel}>{topic.label}</Text>
+                  <Text style={styles.topicLabel}>{t(topic.labelKey)}</Text>
                   <Switch
                     value={prefs.topics[topic.key] !== false}
                     onValueChange={() => toggleTopic(topic.key)}
@@ -422,45 +424,45 @@ export default function SettingsScreen() {
 
       {prefs ? (
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Report digest</Text>
+          <Text style={styles.sectionTitle}>{t('reportDigest')}</Text>
           <View style={styles.topicRow}>
-            <Text style={styles.topicLabel}>Scheduled digest</Text>
+            <Text style={styles.topicLabel}>{t('scheduledDigest')}</Text>
             <Switch
               value={prefs.reportDigest.enabled !== false}
               onValueChange={() => toggleDigest('enabled')}
               trackColor={switchTrack}
             />
           </View>
-          <Text style={styles.meta}>Time (local)</Text>
+          <Text style={styles.meta}>{t('timeLocal')}</Text>
           <TextInput
             style={styles.timeInput}
             value={String(prefs.reportDigest.timeLocal || '08:00').slice(0, 5)}
             onChangeText={setDigestTime}
             placeholder="08:00"
           />
-          {(['includeExpensesToday', 'includeBankCashBalance', 'includeGoldPrice'] as const).map((key) => (
-            <View key={key} style={styles.topicRow}>
-              <Text style={styles.topicLabel}>
-                {key === 'includeExpensesToday' ? 'Expenses today'
-                  : key === 'includeBankCashBalance' ? 'Bank & cash'
-                    : 'Gold price'}
-              </Text>
+          {([
+            { key: 'includeExpensesToday' as const, labelKey: 'digestExpensesToday' },
+            { key: 'includeBankCashBalance' as const, labelKey: 'digestBankCash' },
+            { key: 'includeGoldPrice' as const, labelKey: 'digestGoldPrice' },
+          ]).map((item) => (
+            <View key={item.key} style={styles.topicRow}>
+              <Text style={styles.topicLabel}>{t(item.labelKey)}</Text>
               <Switch
-                value={prefs.reportDigest[key] !== false}
-                onValueChange={() => toggleDigest(key)}
+                value={prefs.reportDigest[item.key] !== false}
+                onValueChange={() => toggleDigest(item.key)}
                 trackColor={switchTrack}
               />
             </View>
           ))}
           <View style={styles.rowBtns}>
             <Pressable style={styles.secondaryBtn} onPress={() => void runPreview()}>
-              <Text style={styles.secondaryBtnText}>Preview</Text>
+              <Text style={styles.secondaryBtnText}>{t('preview')}</Text>
             </Pressable>
             <Pressable style={styles.actionBtn} onPress={() => void runSend()}>
-              <Text style={styles.actionBtnText}>Send now</Text>
+              <Text style={styles.actionBtnText}>{t('sendNow')}</Text>
             </Pressable>
             <Pressable style={styles.secondaryBtn} onPress={() => void shareDigest()}>
-              <Text style={styles.secondaryBtnText}>Share</Text>
+              <Text style={styles.secondaryBtnText}>{t('share')}</Text>
             </Pressable>
           </View>
           {digestPreview ? <Text style={styles.previewText}>{digestPreview}</Text> : null}
@@ -470,13 +472,13 @@ export default function SettingsScreen() {
       {prefsStatus ? <Text style={styles.prefsStatus}>{prefsStatus}</Text> : null}
 
       <View style={styles.card}>
-        <Text style={styles.label}>App</Text>
+        <Text style={styles.label}>{t('appSection')}</Text>
         <Text style={styles.meta}>{branding.appName} v{Constants.expoConfig?.version || '1.0.0'}</Text>
-        <Text style={styles.meta}>View-only companion app</Text>
+        <Text style={styles.meta}>{t('viewOnlyCompanion')}</Text>
       </View>
 
       <Pressable style={styles.logoutBtn} onPress={() => logout()}>
-        <Text style={styles.logoutText}>Sign out</Text>
+        <Text style={styles.logoutText}>{t('signOut')}</Text>
       </Pressable>
     </ScrollView>
   )

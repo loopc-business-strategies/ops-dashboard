@@ -28,6 +28,7 @@ import {
 } from '@/src/utils/operationsFeed'
 import { groupAccountsByType } from '@/src/utils/accountListGroups'
 import { useKeyboardHeight } from '@/src/hooks/useKeyboardHeight'
+import { useLanguage } from '@/src/context/LanguageContext'
 import type { OperationsStyles } from '@/src/components/transactions/operationsStyles'
 
 type SheetKind = 'month' | 'account' | 'type' | null
@@ -103,6 +104,7 @@ export default function OperationsFilterBar({
   branding,
   styles,
 }: OperationsFilterBarProps) {
+  const { t } = useLanguage()
   const [sheet, setSheet] = useState<SheetKind>(null)
   const [accountSearch, setAccountSearch] = useState('')
   const keyboardHeight = useKeyboardHeight(sheet === 'account')
@@ -125,11 +127,11 @@ export default function OperationsFilterBar({
   )
 
   const accountLabel = useMemo(() => {
-    if (!filters.accountCode) return 'Accounts'
+    if (!filters.accountCode) return t('txnAccounts')
     const acc = accounts.find((a) => a.accountCode === filters.accountCode)
     if (acc?.accountName) return truncateLabel(acc.accountName)
     return filters.accountCode
-  }, [filters.accountCode, accounts])
+  }, [filters.accountCode, accounts, t])
 
   const monthLabel = formatMonthPillLabel(filters.startDate, filters.endDate)
 
@@ -153,7 +155,7 @@ export default function OperationsFilterBar({
       kind: 'type' as const,
       typeKey: o.key,
     }))
-    const sections: { title: string; data: TypeSheetRow[] }[] = [{ title: 'Type', data: typeRows }]
+    const sections: { title: string; data: TypeSheetRow[] }[] = [{ title: t('txnType'), data: typeRows }]
     if (canTransactions) {
       sections.push({
         title: 'Status',
@@ -166,7 +168,7 @@ export default function OperationsFilterBar({
       })
     }
     return sections
-  }, [typeOptions, canTransactions])
+  }, [typeOptions, canTransactions, t])
 
   const pillStyles = usePillStyles(branding)
 
@@ -207,7 +209,7 @@ export default function OperationsFilterBar({
       <Modal visible={sheet === 'month'} animationType="fade" transparent onRequestClose={closeSheet}>
         <Pressable style={styles.modalBackdrop} onPress={closeSheet}>
           <Pressable style={[styles.modalCardCompact, styles.modalCardSheet]} onPress={(e) => e.stopPropagation()}>
-            <Text style={styles.modalTitle}>Month</Text>
+            <Text style={styles.modalTitle}>{t('txnMonth')}</Text>
             <FlatList
               data={monthOptions}
               keyExtractor={(item) =>
@@ -239,7 +241,7 @@ export default function OperationsFilterBar({
       <Modal visible={sheet === 'type'} animationType="fade" transparent onRequestClose={closeSheet}>
         <Pressable style={styles.modalBackdrop} onPress={closeSheet}>
           <Pressable style={[styles.modalCardCompact, styles.modalCardSheet]} onPress={(e) => e.stopPropagation()}>
-            <Text style={styles.modalTitle}>Type</Text>
+            <Text style={styles.modalTitle}>{t('txnType')}</Text>
             <SectionList
               sections={typeSheetSections}
               keyExtractor={(item) => item.id}
@@ -295,10 +297,10 @@ export default function OperationsFilterBar({
               ]}
               onPress={(e) => e.stopPropagation()}
             >
-              <Text style={styles.modalTitle}>Accounts</Text>
+              <Text style={styles.modalTitle}>{t('txnAccounts')}</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Search accounts…"
+                placeholder={t('txnSearchAccounts')}
                 placeholderTextColor={branding.colors.muted}
                 value={accountSearch}
                 onChangeText={setAccountSearch}
@@ -328,7 +330,7 @@ export default function OperationsFilterBar({
                       ]}
                       numberOfLines={2}
                     >
-                      All accounts
+                      {t('txnAllAccounts')}
                     </Text>
                   </Pressable>
                 }

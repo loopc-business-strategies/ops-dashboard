@@ -22,6 +22,7 @@ import OutcomeIncomeCards from '@/src/components/transactions/OutcomeIncomeCards
 import { createOperationsStyles } from '@/src/components/transactions/operationsStyles'
 import { operationKeyToApiType } from '@/src/constants/transactionTypes'
 import { useAuth } from '@/src/context/AuthContext'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { useTenant } from '@/src/context/TenantContext'
 import { useTenantSessionKey } from '@/src/hooks/useTenantSessionKey'
 import { useTenantSessionReady } from '@/src/hooks/useTenantSessionReady'
@@ -84,6 +85,7 @@ function apiFilterKeyFrom(filters: ApiFilterState): string {
 export default function TransactionsScreen() {
   const { token, user } = useAuth()
   const { branding } = useTenant()
+  const { t } = useLanguage()
   const sessionReady = useTenantSessionReady()
   const tenantSessionKey = useTenantSessionKey()
   const styles = useMemo(() => createOperationsStyles(branding), [branding])
@@ -176,7 +178,7 @@ export default function TransactionsScreen() {
         )
         setJvCapped(Boolean(jvRes.capped))
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load operations')
+        setError(err instanceof Error ? err.message : t('txnLoadFailed'))
         setTransactions([])
         setGroupedJvs([])
       } finally {
@@ -185,7 +187,7 @@ export default function TransactionsScreen() {
         setRefreshing(false)
       }
     },
-    [token, allowed, sessionReady, apiFilters, canTransactions, canLedger],
+    [token, allowed, sessionReady, apiFilters, canTransactions, canLedger, t],
   )
 
   useEffect(() => {
@@ -285,10 +287,8 @@ export default function TransactionsScreen() {
   if (!allowed) {
     return (
       <View style={styles.center}>
-        <Text style={styles.deniedTitle}>Transactions unavailable</Text>
-        <Text style={styles.deniedText}>
-          Your role does not include access to ERP transactions or ledger.
-        </Text>
+        <Text style={styles.deniedTitle}>{t('txnUnavailable')}</Text>
+        <Text style={styles.deniedText}>{t('txnAccessDenied')}</Text>
       </View>
     )
   }
@@ -296,7 +296,7 @@ export default function TransactionsScreen() {
   if (!sessionReady) {
     return (
       <View style={styles.center}>
-        <Text style={styles.deniedText}>Preparing your company session…</Text>
+        <Text style={styles.deniedText}>{t('preparingSession')}</Text>
       </View>
     )
   }
@@ -314,17 +314,17 @@ export default function TransactionsScreen() {
   return (
     <View style={styles.root}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 12 }}>
-        <Text style={[styles.sectionTitle, { flex: 1 }]}>Transactions</Text>
+        <Text style={[styles.sectionTitle, { flex: 1 }]}>{t('transactions')}</Text>
         <Pressable onPress={() => setShowSearch((v) => !v)} hitSlop={8}>
           <Text style={{ fontSize: 18, color: branding.colors.primary }}>{showSearch ? '✕' : '⌕'}</Text>
         </Pressable>
       </View>
 
       {viewMode === 'list' && !canLedger && canTransactions ? (
-        <Text style={styles.note}>Journal vouchers require ledger access.</Text>
+        <Text style={styles.note}>{t('txnJvNeedLedger')}</Text>
       ) : null}
       {viewMode === 'list' && !canTransactions && canLedger ? (
-        <Text style={styles.note}>Showing ledger journal vouchers only.</Text>
+        <Text style={styles.note}>{t('txnJvOnly')}</Text>
       ) : null}
 
       <OperationsFilterBar
@@ -342,7 +342,7 @@ export default function TransactionsScreen() {
       {showSearch ? (
         <TextInput
           style={[styles.input, { marginHorizontal: 12 }]}
-          placeholder="Search narration, party, voucher…"
+          placeholder={t('txnSearchPlaceholder')}
           placeholderTextColor={branding.colors.muted}
           value={draftFilters.search}
           onChangeText={(search) => {
@@ -356,7 +356,7 @@ export default function TransactionsScreen() {
         <View style={styles.refreshBanner}>
           <ActivityIndicator size="small" color={branding.colors.primary} />
           <Text style={styles.refreshBannerText}>
-            {loadingAllDates ? 'Loading all 2026 transactions…' : 'Updating…'}
+            {loadingAllDates ? t('txnLoadingAll') : t('txnUpdating')}
           </Text>
         </View>
       ) : null}
@@ -426,12 +426,13 @@ export default function TransactionsScreen() {
           removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load('refresh')} />}
           contentContainerStyle={styles.listContent}
-          ListEmptyComponent={<Text style={styles.empty}>No operations match your filters.</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{t('txnEmpty')}</Text>}
           ListFooterComponent={
             txnCapped || jvCapped ? (
               <Text style={styles.cappedNote}>
-                Showing up to 500 transactions
-                {canLedger ? ` and ${jvRawCount} ledger lines` : ''}. Narrow the date range to see more.
+                {t('txnCapped')}
+                {canLedger ? t('txnCappedLedger', { count: jvRawCount }) : ''}
+                {t('txnNarrowDates')}
               </Text>
             ) : null
           }

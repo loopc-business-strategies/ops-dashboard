@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { MobileTenantBranding } from '@/src/config/tenantBranding'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { formatMoneyAmount } from '@/src/utils/operationsFeed'
 
 type OutcomeIncomeCardsProps = {
@@ -19,6 +20,7 @@ export default function OutcomeIncomeCards({
   onPressOutcome,
   onPressIncome,
 }: OutcomeIncomeCardsProps) {
+  const { t } = useLanguage()
   const total = outcome + income || 1
   const outcomePct = outcome / total
   const incomePct = income / total
@@ -28,7 +30,7 @@ export default function OutcomeIncomeCards({
     <View style={styles.row}>
       <Pressable style={styles.card} onPress={onPressOutcome}>
         <View style={styles.cardHeader}>
-          <Text style={styles.cardLabel}>Outcome</Text>
+          <Text style={styles.cardLabel}>{t('txnOutcome')}</Text>
           <Text style={styles.chevron}>›</Text>
         </View>
         <Text style={[styles.amount, { color: branding.colors.danger }]}>
@@ -40,7 +42,7 @@ export default function OutcomeIncomeCards({
       </Pressable>
       <Pressable style={styles.card} onPress={onPressIncome}>
         <View style={styles.cardHeader}>
-          <Text style={styles.cardLabel}>Income</Text>
+          <Text style={styles.cardLabel}>{t('txnIncome')}</Text>
           <Text style={styles.chevron}>›</Text>
         </View>
         <Text style={[styles.amount, { color: branding.colors.success }]}>

@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native'
 import { useTenant } from '@/src/context/TenantContext'
+import { useLanguage } from '@/src/context/LanguageContext'
 import type { MobileTenantBranding } from '@/src/config/tenantBranding'
 import { useAuth } from '@/src/context/AuthContext'
 import { useTenantSessionReady } from '@/src/hooks/useTenantSessionReady'
@@ -47,15 +48,15 @@ export type ErpReportViewId =
   | 'forex'
   | 'ledger'
 
-const REPORT_VIEWS: { id: ErpReportViewId; label: string }[] = [
-  { id: 'summary', label: 'Summary' },
-  { id: 'trial', label: 'Trial Balance' },
-  { id: 'pnl', label: 'P&L' },
-  { id: 'balanceSheet', label: 'Balance Sheet' },
-  { id: 'dayBook', label: 'Day Book' },
-  { id: 'outstanding', label: 'Outstanding' },
-  { id: 'forex', label: 'Forex' },
-  { id: 'ledger', label: 'Ledger drilldown' },
+const REPORT_VIEWS: { id: ErpReportViewId; labelKey: string }[] = [
+  { id: 'summary', labelKey: 'erpSummary' },
+  { id: 'trial', labelKey: 'erpTrialBalance' },
+  { id: 'pnl', labelKey: 'erpPnl' },
+  { id: 'balanceSheet', labelKey: 'erpBalanceSheet' },
+  { id: 'dayBook', labelKey: 'erpDayBook' },
+  { id: 'outstanding', labelKey: 'erpOutstanding' },
+  { id: 'forex', labelKey: 'erpForex' },
+  { id: 'ledger', labelKey: 'erpLedger' },
 ]
 
 const TRIAL_UI_CAP = 250
@@ -81,6 +82,7 @@ export default function ErpReportsScreen({
 } = {}) {
   const { token, user } = useAuth()
   const { branding } = useTenant()
+  const { t } = useLanguage()
   const sessionReady = useTenantSessionReady()
   const tenantSessionKey = useTenantSessionKey()
   const allowed = canAccessErpReports(user)
@@ -357,7 +359,7 @@ export default function ErpReportsScreen({
   if (!token) {
     return (
       <View style={styles.center}>
-        <Text style={styles.muted}>Sign in to view ERP reports.</Text>
+        <Text style={styles.muted}>{t('erpSignInRequired')}</Text>
       </View>
     )
   }
@@ -365,7 +367,7 @@ export default function ErpReportsScreen({
   if (!allowed) {
     return (
       <View style={styles.center}>
-        <Text style={styles.muted}>You do not have access to ERP Reports.</Text>
+        <Text style={styles.muted}>{t('erpAccessDenied')}</Text>
       </View>
     )
   }
@@ -373,7 +375,7 @@ export default function ErpReportsScreen({
   if (!sessionReady) {
     return (
       <View style={styles.center}>
-        <Text style={styles.muted}>Preparing your company session…</Text>
+        <Text style={styles.muted}>{t('preparingSession')}</Text>
       </View>
     )
   }
@@ -392,8 +394,8 @@ export default function ErpReportsScreen({
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
-      <Text style={styles.title}>ERP Reports</Text>
-      <Text style={styles.lead}>Same report types as the web dashboard. Pull down to refresh.</Text>
+      <Text style={styles.title}>{t('erpReports')}</Text>
+      <Text style={styles.lead}>{t('erpReportsLead')}</Text>
 
       {initialAccountCode ? (
         <AccountEnquirySummaryCard
@@ -405,16 +407,21 @@ export default function ErpReportsScreen({
         />
       ) : null}
 
-      <Text style={styles.section}>Period</Text>
+      <Text style={styles.section}>{t('erpPeriod')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-        {(['today', 'month', 'ytd', 'custom'] as const).map((p) => (
+        {([
+          { id: 'today' as const, labelKey: 'erpToday' },
+          { id: 'month' as const, labelKey: 'erpMonth' },
+          { id: 'ytd' as const, labelKey: 'erpYtd' },
+          { id: 'custom' as const, labelKey: 'erpCustom' },
+        ]).map((p) => (
           <Pressable
-            key={p}
-            onPress={() => setPeriod(p)}
-            style={[styles.chip, period === p && styles.chipOn]}
+            key={p.id}
+            onPress={() => setPeriod(p.id)}
+            style={[styles.chip, period === p.id && styles.chipOn]}
           >
-            <Text style={[styles.chipText, period === p && styles.chipTextOn]}>
-              {p === 'custom' ? 'Custom' : p === 'ytd' ? 'YTD' : p.charAt(0).toUpperCase() + p.slice(1)}
+            <Text style={[styles.chipText, period === p.id && styles.chipTextOn]}>
+              {t(p.labelKey)}
             </Text>
           </Pressable>
         ))}
@@ -422,14 +429,14 @@ export default function ErpReportsScreen({
       {period === 'custom' ? (
         <View style={styles.customDates}>
           <TextInput
-            placeholder="Start YYYY-MM-DD"
+            placeholder={t('erpStartDate')}
             placeholderTextColor="#9CA3AF"
             value={customStart}
             onChangeText={setCustomStart}
             style={styles.input}
           />
           <TextInput
-            placeholder="End YYYY-MM-DD"
+            placeholder={t('erpEndDate')}
             placeholderTextColor="#9CA3AF"
             value={customEnd}
             onChangeText={setCustomEnd}
@@ -438,22 +445,22 @@ export default function ErpReportsScreen({
         </View>
       ) : null}
 
-      <Text style={styles.section}>Report</Text>
+      <Text style={styles.section}>{t('erpReport')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-        {REPORT_VIEWS.map(({ id, label }) => (
+        {REPORT_VIEWS.map(({ id, labelKey }) => (
           <Pressable
             key={id}
             onPress={() => setReportView(id)}
             style={[styles.chip, reportView === id && styles.chipOn]}
           >
-            <Text style={[styles.chipText, reportView === id && styles.chipTextOn]}>{label}</Text>
+            <Text style={[styles.chipText, reportView === id && styles.chipTextOn]}>{t(labelKey)}</Text>
           </Pressable>
         ))}
       </ScrollView>
 
       {reportView === 'trial' ? (
         <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>Include zero-balance accounts</Text>
+          <Text style={styles.switchLabel}>{t('erpIncludeZero')}</Text>
           <Switch value={includeZeroTrial} onValueChange={setIncludeZeroTrial} />
         </View>
       ) : null}
@@ -468,14 +475,14 @@ export default function ErpReportsScreen({
       <Text style={styles.periodNote}>
         {dateCtx.startDate && dateCtx.endDate
           ? `${dateCtx.startDate} → ${dateCtx.endDate}`
-          : 'Select a custom date range'}
+          : t('erpSelectCustomRange')}
       </Text>
 
       {(reportView === 'summary' || reportView === 'trial') && trialBalance ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{reportView === 'summary' ? 'Summary' : 'Trial Balance'}</Text>
+          <Text style={styles.cardTitle}>{reportView === 'summary' ? t('erpSummary') : t('erpTrialBalance')}</Text>
           <Text style={styles.meta}>
-            Debit {fmt((trialBalance as { totalDebit?: number }).totalDebit)} · Credit{' '}
+            {t('erpDebit')} {fmt((trialBalance as { totalDebit?: number }).totalDebit)} · {t('erpCredit')}{' '}
             {fmt((trialBalance as { totalCredit?: number }).totalCredit)}
           </Text>
           <Text
@@ -484,7 +491,7 @@ export default function ErpReportsScreen({
               (trialBalance as { balanced?: boolean }).balanced ? styles.trialOk : styles.trialWarn,
             ]}
           >
-            {(trialBalance as { balanced?: boolean }).balanced ? 'Balanced' : 'Difference Found'}
+            {(trialBalance as { balanced?: boolean }).balanced ? t('erpBalanced') : t('erpDifferenceFound')}
           </Text>
           {!(trialBalance as { balanced?: boolean }).balanced &&
           (trialBalance as { difference?: number }).difference != null ? (
@@ -513,13 +520,13 @@ export default function ErpReportsScreen({
 
       {reportView === 'pnl' && profitLoss ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Profit & Loss</Text>
+          <Text style={styles.cardTitle}>{t('erpPnl')}</Text>
           <Text style={styles.meta}>
-            Net {(profitLoss as { netProfit?: number }).netProfit ?? 0} · Income{' '}
-            {(profitLoss as { totalIncome?: number }).totalIncome ?? 0} · Expense{' '}
+            Net {(profitLoss as { netProfit?: number }).netProfit ?? 0} · {t('erpIncome')}{' '}
+            {(profitLoss as { totalIncome?: number }).totalIncome ?? 0} · {t('erpExpense')}{' '}
             {(profitLoss as { totalExpense?: number }).totalExpense ?? 0}
           </Text>
-          <Text style={styles.subhead}>Income</Text>
+          <Text style={styles.subhead}>{t('erpIncome')}</Text>
           {((profitLoss as { incomeBreakdown?: { accountCode?: string; accountName?: string; amount?: number }[] })
             .incomeBreakdown || []
           ).slice(0, 80)
@@ -532,7 +539,7 @@ export default function ErpReportsScreen({
                 <Text style={styles.rowRight}>{fmt(row.amount)}</Text>
               </View>
             ))}
-          <Text style={styles.subhead}>Expense</Text>
+          <Text style={styles.subhead}>{t('erpExpense')}</Text>
           {((profitLoss as { expenseBreakdown?: { accountCode?: string; accountName?: string; amount?: number }[] })
             .expenseBreakdown || []
           ).slice(0, 80)

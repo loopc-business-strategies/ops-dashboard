@@ -17,6 +17,7 @@ export type InventoryReportGroup = {
   products: InventoryReportRow[]
   totalGross: number
   totalPure: number
+  totalPurity: number | null
   totalPcs: number | null
 }
 
@@ -73,10 +74,11 @@ export function isInventoryReportProduct(category?: string) {
 
 export function buildInventoryReportGroups(
   products: InventoryProduct[] | undefined | null,
-  opts?: { includeZeroQty?: boolean; metalFilter?: string },
+  opts?: { includeZeroQty?: boolean; metalFilter?: string; search?: string },
 ): InventoryReportGroup[] {
   const includeZeroQty = Boolean(opts?.includeZeroQty)
   const metalFilter = String(opts?.metalFilter || 'all').toLowerCase()
+  const search = String(opts?.search || '').trim().toLowerCase()
   const groups = new Map<string, InventoryReportRow[]>()
 
   for (const item of products || []) {
@@ -90,6 +92,11 @@ export function buildInventoryReportGroups(
 
     const grossQty = Math.max(0, Number(item.quantity || 0))
     if (!includeZeroQty && !(grossQty > 0)) continue
+
+    if (search) {
+      const hay = `${item.name || ''} ${item.sku || ''} ${metal}`.toLowerCase()
+      if (!hay.includes(search)) continue
+    }
 
     const purity = pairs.productPurity || pairs.purity || ''
     const row: InventoryReportRow = {
@@ -127,12 +134,14 @@ export function buildInventoryReportGroups(
       const totalPure = productsSorted.reduce((s, p) => s + p.pureQty, 0)
       const pcsValues = productsSorted.map((p) => p.pcs).filter((n): n is number => n != null)
       const totalPcs = pcsValues.length ? pcsValues.reduce((s, n) => s + n, 0) : null
+      const totalPurity = totalGross > 0 ? totalPure / totalGross : null
       return {
         metal,
         metalKey: metal.toLowerCase(),
         products: productsSorted,
         totalGross,
         totalPure,
+        totalPurity,
         totalPcs,
       }
     })
