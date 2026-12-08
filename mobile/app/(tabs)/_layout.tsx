@@ -5,6 +5,7 @@ import { Platform } from 'react-native'
 import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppTabsHeader } from '@/src/components/AppTabsHeader'
 import { useAuth } from '@/src/context/AuthContext'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { useTenant } from '@/src/context/TenantContext'
 
 const TAB_PADDING_TOP = 8
@@ -21,6 +22,7 @@ export default function TabLayout() {
   const bootBottom = initialWindowMetrics?.insets.bottom ?? 0
   const { tenantSessionKey } = useAuth()
   const { branding } = useTenant()
+  const { t } = useLanguage()
 
   /** Edge-to-edge: lift tab content above system gesture / 3-button bar even when JS insets are wrong. */
   const tabBarStyle = useMemo(() => {
@@ -62,7 +64,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="home"
         options={{
-          title: 'Home',
+          title: t('home'),
           tabBarIcon: ({ color }) => (
             <SymbolView name={{ ios: 'house.fill', android: 'home', web: 'home' }} tintColor={color} size={24} />
           ),
@@ -71,7 +73,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="erp"
         options={{
-          title: 'ERP',
+          title: t('erp'),
           tabBarIcon: ({ color }) => (
             <SymbolView name={{ ios: 'chart.bar.doc.horizontal', android: 'assessment', web: 'assessment' }} tintColor={color} size={24} />
           ),
@@ -81,13 +83,13 @@ export default function TabLayout() {
         name="chat"
         options={{
           href: null,
-          title: 'Chat',
+          title: t('chat'),
         }}
       />
       <Tabs.Screen
         name="transactions"
         options={{
-          title: 'Transactions',
+          title: t('transactions'),
           tabBarIcon: ({ color }) => (
             <SymbolView name={{ ios: 'arrow.left.arrow.right', android: 'swap_horiz', web: 'swap_horiz' }} tintColor={color} size={24} />
           ),
@@ -96,7 +98,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          title: 'Settings',
+          title: t('settings'),
           tabBarIcon: ({ color }) => (
             <SymbolView name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} tintColor={color} size={24} />
           ),

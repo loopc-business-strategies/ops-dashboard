@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTenant } from '@/src/context/TenantContext'
 import { useChat } from '@/src/context/ChatContext'
 import { useNotifications, type AppNotificationItem } from '@/src/context/NotificationsContext'
+import { useLanguage, type LangCode } from '@/src/context/LanguageContext'
 import { navigateDeepLink } from '@/src/navigation/deepLinkRouter'
 import { resolveMobileNotificationRoute } from '@/src/notifications/resolveNotificationRoute'
 
@@ -22,23 +23,20 @@ export type AppTabsHeaderProps = {
   route: { name: string }
 }
 
-function resolveTitle(routeName: string, rawTitle: string | undefined): string {
-  const t = String(rawTitle ?? '').trim()
-  if (t) return t
+function resolveTitleKey(routeName: string): string | null {
   const map: Record<string, string> = {
-    home: 'Home',
-    erp: 'ERP',
-    chat: 'Chat',
-    transactions: 'Transactions',
-    settings: 'Settings',
-    index: '',
+    home: 'home',
+    erp: 'erp',
+    chat: 'chat',
+    transactions: 'transactions',
+    settings: 'settings',
   }
-  return map[routeName] ?? routeName
+  return map[routeName] ?? null
 }
 
-function formatRelativeTime(d: Date): string {
+function formatRelativeTime(d: Date, justNowLabel: string): string {
   const sec = Math.floor((Date.now() - d.getTime()) / 1000)
-  if (sec < 60) return 'Just now'
+  if (sec < 60) return justNowLabel
   const min = Math.floor(sec / 60)
   if (min < 60) return `${min}m ago`
   const hr = Math.floor(min / 60)
@@ -47,11 +45,12 @@ function formatRelativeTime(d: Date): string {
   return `${days}d ago`
 }
 
-/** Custom tab header: title bar + chat icon + real-time notifications bell (Socket.IO `/notifications`). */
+/** Custom tab header: language + chat + notifications bell. */
 export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { branding } = useTenant()
+  const { t, langMeta, langCode, switchLanguage, LANGUAGES } = useLanguage()
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -92,6 +91,23 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
           height: 40,
           alignItems: 'center',
           justifyContent: 'center',
+        },
+        langChip: {
+          minWidth: 36,
+          height: 28,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: 'rgba(255,255,255,0.55)',
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 8,
+          marginRight: 2,
+        },
+        langChipText: {
+          color: '#FFFFFF',
+          fontSize: 12,
+          fontWeight: '800',
+          letterSpacing: 0.3,
         },
         bellPressed: { opacity: 0.75 },
         badge: {
@@ -145,19 +161,41 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
         notifTitle: { fontSize: 15, fontWeight: '700', color: '#111827', marginBottom: 4 },
         notifMsg: { fontSize: 14, color: '#374151', lineHeight: 20 },
         notifTime: { marginTop: 6, fontSize: 12, color: '#9CA3AF' },
+        langOption: {
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: '#F3F4F6',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+        },
+        langOptionActive: { backgroundColor: '#ECFDF5' },
+        langCode: {
+          width: 36,
+          textAlign: 'center',
+          fontSize: 13,
+          fontWeight: '800',
+          color: branding.colors.primary,
+        },
+        langLabel: { flex: 1, fontSize: 15, color: '#111827', fontWeight: '600' },
+        langCheck: { fontSize: 14, fontWeight: '700', color: branding.colors.success },
       }),
     [branding],
   )
-  const title = resolveTitle(route.name, options.title)
+
+  const titleKey = resolveTitleKey(route.name)
+  const title = titleKey ? t(titleKey) : String(options.title ?? '').trim() || route.name
   const { unreadCount: chatUnreadCount } = useChat()
   const { items, unreadCount, markRead, markAllRead } = useNotifications()
-  const [modalOpen, setModalOpen] = useState(false)
+  const [notifModalOpen, setNotifModalOpen] = useState(false)
+  const [langModalOpen, setLangModalOpen] = useState(false)
 
   const handleNotificationPress = (item: AppNotificationItem) => {
     markRead(item.id)
     const target = resolveMobileNotificationRoute(item)
     if (!target) return
-    setModalOpen(false)
+    setNotifModalOpen(false)
     if (target.screen === 'chat') {
       router.push({ pathname: '/chat/[chatId]' as never, params: { chatId: target.chatId } })
       return
@@ -174,6 +212,11 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
     })
   }
 
+  const handleSelectLanguage = async (code: LangCode) => {
+    await switchLanguage(code)
+    setLangModalOpen(false)
+  }
+
   const renderRow = ({ item }: { item: AppNotificationItem }) => (
     <TouchableOpacity
       style={[styles.notifRow, !item.read && styles.notifRowUnread]}
@@ -184,7 +227,7 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
       <Text style={styles.notifMsg} numberOfLines={3}>
         {item.message}
       </Text>
-      <Text style={styles.notifTime}>{formatRelativeTime(item.createdAt)}</Text>
+      <Text style={styles.notifTime}>{formatRelativeTime(item.createdAt, t('justNow'))}</Text>
     </TouchableOpacity>
   )
 
@@ -196,6 +239,13 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
           <Text style={styles.titleText}>{title || ' '}</Text>
         </View>
         <View style={[styles.sideSlot, styles.sideSlotRight]}>
+          <Pressable
+            accessibilityLabel={t('language')}
+            onPress={() => setLangModalOpen(true)}
+            style={({ pressed }) => [styles.langChip, pressed && styles.bellPressed]}
+          >
+            <Text style={styles.langChipText}>{langMeta.short}</Text>
+          </Pressable>
           <Pressable
             accessibilityLabel={
               chatUnreadCount > 0 ? `Chat, ${chatUnreadCount} unread` : 'Chat'
@@ -220,7 +270,7 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
             accessibilityLabel={
               unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications, no unread'
             }
-            onPress={() => setModalOpen(true)}
+            onPress={() => setNotifModalOpen(true)}
             style={({ pressed }) => [styles.headerIconWrap, pressed && styles.bellPressed]}
           >
             <SymbolView
@@ -237,24 +287,54 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
         </View>
       </View>
 
-      <Modal visible={modalOpen} animationType="slide" transparent onRequestClose={() => setModalOpen(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setModalOpen(false)}>
+      <Modal visible={langModalOpen} animationType="slide" transparent onRequestClose={() => setLangModalOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setLangModalOpen(false)}>
+          <Pressable
+            style={[styles.modalCard, { paddingBottom: Math.max(16, insets.bottom + 8) }]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{t('language')}</Text>
+              <TouchableOpacity onPress={() => setLangModalOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Text style={styles.close}>{t('close')}</Text>
+              </TouchableOpacity>
+            </View>
+            {LANGUAGES.map((lang) => {
+              const active = lang.code === langCode
+              return (
+                <Pressable
+                  key={lang.code}
+                  style={[styles.langOption, active ? styles.langOptionActive : null]}
+                  onPress={() => handleSelectLanguage(lang.code)}
+                >
+                  <Text style={styles.langCode}>{lang.short}</Text>
+                  <Text style={styles.langLabel}>{lang.nativeLabel}</Text>
+                  {active ? <Text style={styles.langCheck}>✓</Text> : null}
+                </Pressable>
+              )
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={notifModalOpen} animationType="slide" transparent onRequestClose={() => setNotifModalOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setNotifModalOpen(false)}>
           <Pressable style={[styles.modalCard, { paddingBottom: Math.max(16, insets.bottom + 8) }]} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Notifications</Text>
+              <Text style={styles.modalTitle}>{t('notifications')}</Text>
               <View style={styles.modalHeaderActions}>
                 {items.some((i) => !i.read) ? (
                   <TouchableOpacity onPress={markAllRead} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Text style={styles.markAll}>Mark all read</Text>
+                    <Text style={styles.markAll}>{t('markAllRead')}</Text>
                   </TouchableOpacity>
                 ) : null}
-                <TouchableOpacity onPress={() => setModalOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Text style={styles.close}>Close</Text>
+                <TouchableOpacity onPress={() => setNotifModalOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.close}>{t('close')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
             {items.length === 0 ? (
-              <Text style={styles.empty}>No notifications yet.</Text>
+              <Text style={styles.empty}>{t('noNotifications')}</Text>
             ) : (
               <FlatList
                 data={items}

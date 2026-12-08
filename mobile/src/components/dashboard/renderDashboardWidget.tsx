@@ -5,6 +5,7 @@ import { FixingWidget } from '@/src/components/dashboard/widgets/FixingWidget'
 import { BankWidget } from '@/src/components/dashboard/widgets/BankWidget'
 import { ExpensesWidget } from '@/src/components/dashboard/widgets/ExpensesWidget'
 import { ExpenseReportWidget } from '@/src/components/dashboard/widgets/ExpenseReportWidget'
+import { InventoryReportWidget } from '@/src/components/dashboard/widgets/InventoryReportWidget'
 import { VolumeWidget } from '@/src/components/dashboard/widgets/VolumeWidget'
 
 type Props = {
@@ -37,10 +38,12 @@ export function renderDashboardWidget({
           baseCurrencyCode={baseCurrencyCode}
         />
       )
-    case 'fixing':
+    case 'netting':
       return <FixingWidget dashboard={dashboard} />
     case 'bank':
       return <BankWidget dashboard={dashboard} baseCurrencyCode={baseCurrencyCode} />
+    case 'inventoryReport':
+      return <InventoryReportWidget refreshKey={refreshKey} />
     case 'expenses':
       return <ExpensesWidget dashboard={dashboard} baseCurrencyCode={baseCurrencyCode} />
     case 'expenseReport':

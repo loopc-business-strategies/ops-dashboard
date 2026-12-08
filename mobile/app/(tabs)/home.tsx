@@ -13,6 +13,7 @@ import { LiveMetalPricesBar } from '@/src/components/dashboard/LiveMetalPricesBa
 import { renderDashboardWidget } from '@/src/components/dashboard/renderDashboardWidget'
 import { ERP_DASH_WIDGETS } from '@/src/constants/erpDashboardWidgets'
 import { useAuth } from '@/src/context/AuthContext'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { useTenant } from '@/src/context/TenantContext'
 import { useTenantSessionReady } from '@/src/hooks/useTenantSessionReady'
 import { useTenantSessionKey } from '@/src/hooks/useTenantSessionKey'
@@ -23,6 +24,7 @@ import { fetchCurrencies, resolveBaseCurrencyCode } from '@/src/api/currencies'
 
 export default function HomeScreen() {
   const { token } = useAuth()
+  const { t } = useLanguage()
   const { branding } = useTenant()
   const sessionReady = useTenantSessionReady()
   const tenantSessionKey = useTenantSessionKey()
@@ -109,9 +111,9 @@ export default function HomeScreen() {
 
       {!loading || refreshing ? (
         <>
-          <Text style={[styles.section, { color: branding.colors.muted }]}>My Dashboard</Text>
+          <Text style={[styles.section, { color: branding.colors.muted }]}>{t('myDashboard')}</Text>
           {ERP_DASH_WIDGETS.map((widget) => (
-            <DashboardWidgetCard key={widget.id} icon={widget.icon} title={widget.label}>
+            <DashboardWidgetCard key={widget.id} icon={widget.icon} title={t(widget.labelKey)}>
               {renderDashboardWidget({
                 id: widget.id,
                 dashboard,

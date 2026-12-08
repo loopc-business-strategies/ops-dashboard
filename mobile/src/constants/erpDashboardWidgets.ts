@@ -1,26 +1,29 @@
 export type ErpDashWidgetId =
   | 'bank'
+  | 'inventoryReport'
   | 'expenses'
   | 'expenseReport'
   | 'margins'
-  | 'fixing'
+  | 'netting'
   | 'volume'
 
 export type ErpDashWidgetMeta = {
   id: ErpDashWidgetId
-  label: string
+  /** i18n key in mobile locales */
+  labelKey: string
   icon: string
 }
 
 /**
  * Home dashboard order (no AP/AR):
- * 1 bank/cash → 2 expenses → 3 expense report → 4 margins → 5 net position → 6 volume
+ * 1 bank/cash → 2 inventory report → 3 expenses → 4 expense report → 5 margins → 6 net position → 7 volume
  */
 export const ERP_DASH_WIDGETS: ErpDashWidgetMeta[] = [
-  { id: 'bank', label: 'Bank & Cash Balances', icon: '🏦' },
-  { id: 'expenses', label: 'Expenses', icon: '📋' },
-  { id: 'expenseReport', label: 'Expense Report', icon: '🧾' },
-  { id: 'margins', label: 'Customer & Supplier Margins', icon: '📊' },
-  { id: 'fixing', label: 'Net Position', icon: '📌' },
-  { id: 'volume', label: 'Total Volume Traded', icon: '📦' },
+  { id: 'bank', labelKey: 'widgetBank', icon: '🏦' },
+  { id: 'inventoryReport', labelKey: 'widgetInventoryReport', icon: '📦' },
+  { id: 'expenses', labelKey: 'widgetExpenses', icon: '📋' },
+  { id: 'expenseReport', labelKey: 'widgetExpenseReport', icon: '🧾' },
+  { id: 'margins', labelKey: 'widgetMargins', icon: '📊' },
+  { id: 'netting', labelKey: 'widgetNetting', icon: '📌' },
+  { id: 'volume', labelKey: 'widgetVolume', icon: '📈' },
 ]

@@ -4,6 +4,7 @@ import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-c
 import { Stack, useRouter, useSegments } from 'expo-router'
 import { AuthProvider, useAuth } from '@/src/context/AuthContext'
 import { TenantProvider, useTenant } from '@/src/context/TenantContext'
+import { LanguageProvider } from '@/src/context/LanguageContext'
 import { ChatProvider } from '@/src/context/ChatContext'
 import { NotificationsProvider } from '@/src/context/NotificationsContext'
 import { LiveMetalRatesProvider } from '@/src/context/LiveMetalRatesContext'
@@ -72,22 +73,24 @@ function SessionScopedProviders({ children }: { children: React.ReactNode }) {
 export default function RootLayout() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <TenantProvider>
-      <AuthProvider>
-        <AuthGate>
-          <SessionScopedProviders>
-              <DeepLinkNavigationBridge />
-              <Stack screenOptions={{ headerShown: false }}>
-                <Stack.Screen name="index" />
-                <Stack.Screen name="login" />
-                <Stack.Screen name="(tabs)" />
-                <Stack.Screen name="chat" options={{ headerShown: false }} />
-                <Stack.Screen name="admin-settings" options={{ headerShown: false }} />
-              </Stack>
-          </SessionScopedProviders>
-        </AuthGate>
-      </AuthProvider>
-      </TenantProvider>
+      <LanguageProvider>
+        <TenantProvider>
+          <AuthProvider>
+            <AuthGate>
+              <SessionScopedProviders>
+                <DeepLinkNavigationBridge />
+                <Stack screenOptions={{ headerShown: false }}>
+                  <Stack.Screen name="index" />
+                  <Stack.Screen name="login" />
+                  <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="chat" options={{ headerShown: false }} />
+                  <Stack.Screen name="admin-settings" options={{ headerShown: false }} />
+                </Stack>
+              </SessionScopedProviders>
+            </AuthGate>
+          </AuthProvider>
+        </TenantProvider>
+      </LanguageProvider>
     </SafeAreaProvider>
   )
 }
