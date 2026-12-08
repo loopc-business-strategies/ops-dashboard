@@ -34,6 +34,16 @@ function buildUrl(path: string, params?: RequestOptions['params']) {
   return qs ? `${base}?${qs}` : base
 }
 
+function describeFetchTarget(input: RequestInfo | URL) {
+  try {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.toString() : String(input.url || '')
+    const host = new URL(raw).host
+    return host || raw || 'API'
+  } catch {
+    return 'API'
+  }
+}
+
 async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
@@ -43,7 +53,12 @@ async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}
     if (err instanceof Error && err.name === 'AbortError') {
       throw new Error('Request timed out. Please check your connection and try again.')
     }
-    throw err
+    const host = describeFetchTarget(input)
+    const detail = err instanceof Error ? err.message : String(err || 'network error')
+    if (/hostname could not be found|getaddrinfo|Name not resolved|DNS/i.test(detail)) {
+      throw new Error(`Cannot reach ${host}. Check Wi‑Fi/cellular DNS (or try mobile data), then retry.`)
+    }
+    throw new Error(`Network error contacting ${host}: ${detail}`)
   } finally {
     clearTimeout(timeout)
   }
