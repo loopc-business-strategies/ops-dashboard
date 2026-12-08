@@ -50,6 +50,7 @@ const {
   isCanonicalEmployeeCode,
   normalizeEmployeeCodeFormat,
   releaseEmployeeCodeOnArchive,
+  restoreOrAllocateOnReactivate,
 } = require('../utils/employeeCode')
 const { syncEmployeeCodeDenorm } = require('../utils/syncEmployeeCodeDenorm')
 const {
@@ -573,8 +574,8 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
       } else if (isCanonicalEmployeeCode(employee.employeeCode)) {
         payload.employeeCode = employee.employeeCode
       } else {
-        // Soft-delete may have renamed to ARCH-…; reclaim a free EMP-NNN for the same _id.
-        payload.employeeCode = await resolveEmployeeCodeForCreate(TenantEmployee, '', employee._id)
+        // Soft-delete may have renamed to ARCH-…; restore original EMP if free.
+        payload.employeeCode = await restoreOrAllocateOnReactivate(TenantEmployee, employee)
       }
 
       Object.keys(payload).forEach((key) => {
@@ -681,6 +682,7 @@ router.post('/:id/reactivate', protect, validateParams(employeeIdParam), async (
       return res.status(400).json({ success: false, message: 'Employee is already active.' })
     }
 
+    employee.employeeCode = await restoreOrAllocateOnReactivate(TenantEmployee, employee)
     employee.isDeleted = false
     employee.deletedAt = null
     employee.deletedBy = null
@@ -698,6 +700,9 @@ router.post('/:id/reactivate', protect, validateParams(employeeIdParam), async (
 
     res.json({ success: true, employee })
   } catch (err) {
+    if (err?.code === 'EMP_CODE_POOL_EXHAUSTED') {
+      return res.status(409).json({ success: false, message: err.message })
+    }
     res.status(500).json({ success: false, message: 'Server error.' })
   }
 })

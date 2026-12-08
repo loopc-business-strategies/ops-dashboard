@@ -144,6 +144,33 @@ async function releaseEmployeeCodeOnArchive(Model, employee) {
   return archived
 }
 
+const ARCH_ORIGINAL_RE = /^ARCH-(EMP-\d{3})(?:-|$)/i
+
+/** Prefer original EMP-NNN encoded in ARCH-EMP-NNN-… when reactivating. */
+function originalCodeFromArchived(code) {
+  const raw = String(code || '').trim()
+  if (isCanonicalEmployeeCode(raw)) return raw
+  const match = raw.match(ARCH_ORIGINAL_RE)
+  if (!match) return ''
+  if (!isCanonicalEmployeeCode(match[1])) return ''
+  return formatEmployeeCode(parseEmployeeCodeSuffix(match[1]))
+}
+
+/**
+ * Reactivate: restore original EMP-NNN if free; otherwise allocate smallest available.
+ */
+async function restoreOrAllocateOnReactivate(Model, employee) {
+  const preferred = originalCodeFromArchived(employee?.employeeCode)
+  if (preferred && !(await employeeCodeExists(Model, preferred, employee._id))) {
+    return preferred
+  }
+  if (isCanonicalEmployeeCode(employee?.employeeCode)
+    && !(await employeeCodeExists(Model, employee.employeeCode, employee._id))) {
+    return employee.employeeCode
+  }
+  return allocateNextEmployeeCode(Model)
+}
+
 module.exports = {
   MAX_SUFFIX,
   parseEmployeeCodeSuffix,
@@ -156,4 +183,6 @@ module.exports = {
   employeeCodeExists,
   resolveEmployeeCodeForCreate,
   releaseEmployeeCodeOnArchive,
+  originalCodeFromArchived,
+  restoreOrAllocateOnReactivate,
 }

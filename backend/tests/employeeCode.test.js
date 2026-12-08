@@ -6,6 +6,9 @@ const {
   collectOccupiedSuffixes,
   archiveEmployeeCodeLabel,
   allocateNextEmployeeCode,
+  originalCodeFromArchived,
+  restoreOrAllocateOnReactivate,
+  employeeCodeExists,
 } = require('../utils/employeeCode')
 
 describe('employeeCode', () => {
@@ -86,5 +89,38 @@ describe('employeeCode', () => {
       }),
     }
     await expect(allocateNextEmployeeCode(Model)).resolves.toBe('EMP-001')
+  })
+
+  test('originalCodeFromArchived parses ARCH labels', () => {
+    expect(originalCodeFromArchived('ARCH-EMP-056-abcdef')).toBe('EMP-056')
+    expect(originalCodeFromArchived('EMP-012')).toBe('EMP-012')
+    expect(originalCodeFromArchived('ARCH-CODE-x')).toBe('')
+  })
+
+  test('restoreOrAllocateOnReactivate restores original when free', async () => {
+    const state = [
+      { _id: 'id1', employeeCode: 'ARCH-EMP-056-abcdef' },
+      { _id: 'id2', employeeCode: 'EMP-001' },
+    ]
+    const Model = {
+      find: () => ({
+        select: () => ({
+          lean: async () => state.map((r) => ({ employeeCode: r.employeeCode })),
+        }),
+      }),
+      findOne: (q) => ({
+        select: () => ({
+          lean: async () => {
+            const hit = state.find((r) => {
+              if (q._id && String(r._id) === String(q._id.$ne)) return false
+              return q.employeeCode.test(String(r.employeeCode || ''))
+            })
+            return hit ? { _id: hit._id } : null
+          },
+        }),
+      }),
+    }
+    await expect(restoreOrAllocateOnReactivate(Model, state[0])).resolves.toBe('EMP-056')
+    expect(await employeeCodeExists(Model, 'EMP-056', 'id1')).toBe(false)
   })
 })

@@ -507,12 +507,15 @@ describe('HR employees routes', () => {
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
     expect(deleted.status).toBe(200)
 
+    expect(String(deleted.body.archivedEmployeeCode || '')).toMatch(/^ARCH-EMP-212-/i)
+
     const reactivated = await request(app)
       .post(`/api/hr/employees/${id}/reactivate`)
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
     expect(reactivated.status).toBe(200)
     expect(reactivated.body.employee.isDeleted).toBe(false)
     expect(reactivated.body.employee.status).toBe('ACTIVE')
+    expect(reactivated.body.employee.employeeCode).toBe('EMP-212')
 
     const list = await request(app)
       .get('/api/hr/employees')
