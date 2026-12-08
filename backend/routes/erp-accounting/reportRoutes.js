@@ -1487,7 +1487,9 @@ router.get('/reports/dashboard', protect, reportExportLimiter, async (req, res) 
         accountCode: account.accountCode,
         accountName: account.accountName,
         accountType: account.accountType || '',
-        currency: String(account.currency || BASE_CURRENCY_CODE || 'USD').toUpperCase(),
+        // Outstanding is amount × exchangeRate (tenant base). Keep native for reference only.
+        currency: String(BASE_CURRENCY_CODE || 'USD').toUpperCase(),
+        accountCurrency: String(account.currency || BASE_CURRENCY_CODE || 'USD').toUpperCase(),
         balance: toMoney(balance),
       }
     }

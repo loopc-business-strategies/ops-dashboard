@@ -551,7 +551,10 @@ function AccountBalancesWidget({ dashboard, onNavigate = null, baseCurrencyCode 
   const sections = accountBalanceSections(dashboard, { hideZero: true })
   const sectionKeyList = sections.map((section) => section.key).join('|')
   const allRows = sections.flatMap((section) => section.rows)
-  const total = allRows.reduce((s, a) => s + Number(a.balance || 0), 0)
+  // Ledger outstanding is already in tenant base currency — never label with account native FX.
+  // Footer total = Assets only (summing all types nets ≈ 0 on a balanced book).
+  const assetRows = sections.find((section) => section.key === 'asset')?.rows || []
+  const total = (assetRows.length ? assetRows : allRows).reduce((s, a) => s + Number(a.balance || 0), 0)
   const [openByKey, setOpenByKey] = useState(() => (
     Object.fromEntries(sections.map((section) => [section.key, true]))
   ))
@@ -651,7 +654,7 @@ function AccountBalancesWidget({ dashboard, onNavigate = null, baseCurrencyCode 
                       <div style={{ fontSize: '0.8rem', fontWeight: '500', color: ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.accountName}</div>
                       <div style={{ fontSize: '0.7rem', color: muted }}>{a.accountCode}</div>
                     </div>
-                    <span style={{ fontWeight: '600', color: ink, fontSize: '0.82rem', flexShrink: 0 }}>{fmtMoney(a.balance, a.currency || baseCurrencyCode)}</span>
+                    <span style={{ fontWeight: '600', color: ink, fontSize: '0.82rem', flexShrink: 0 }}>{fmtMoney(a.balance, baseCurrencyCode)}</span>
                   </div>
                 ))}
               </div>
