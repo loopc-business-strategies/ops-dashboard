@@ -1,7 +1,10 @@
 import { Text, View } from 'react-native'
 import type { DashboardPayload } from '@/src/api/dashboard'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { useTenant } from '@/src/context/TenantContext'
 import { useWidgetStyles } from '@/src/components/dashboard/widgetStyles'
+
+const ZERO_NET = 0.0005
 
 function normaliseMetalCode(position: { code?: string; metal?: string }) {
   const raw = String(position.code || position.metal || '').trim().toUpperCase()
@@ -13,16 +16,21 @@ function normaliseMetalCode(position: { code?: string; metal?: string }) {
 }
 
 function fmtFixing(n: number, unit: string) {
-  const rounded = Math.abs(n) < 0.0005 ? 0 : n
-  if (Math.abs(rounded) < 0.0005) return `0.000 ${unit}`
+  const rounded = Math.abs(n) < ZERO_NET ? 0 : n
+  if (Math.abs(rounded) < ZERO_NET) return `0.000 ${unit}`
   const abs = Math.abs(rounded).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 4 })
   const sign = rounded > 0 ? '+' : '-'
   return `${sign}${abs} ${unit}`
 }
 
+function hasNonZeroNet(n: number) {
+  return Math.abs(Number(n) || 0) >= ZERO_NET
+}
+
 export function FixingWidget({ dashboard }: { dashboard: DashboardPayload | null }) {
   const widgetStyles = useWidgetStyles()
   const { branding } = useTenant()
+  const { t } = useLanguage()
   const positions = Array.isArray(dashboard?.fixingPositions) ? dashboard.fixingPositions : []
   const byMetal = new Map(
     positions
@@ -34,12 +42,18 @@ export function FixingWidget({ dashboard }: { dashboard: DashboardPayload | null
     { code: 'XAG', title: 'Silver' },
     { code: 'XPT', title: 'Platinum' },
     { code: 'XPD', title: 'Palladium' },
-  ].map((row) => {
-    const p = byMetal.get(row.code) || {}
-    const net = Number(p.netPosition ?? p.qty ?? 0)
-    const unit = String(p.unit || 'GOZ').toUpperCase()
-    return { ...row, net, unit, formatted: fmtFixing(net, unit) }
-  })
+  ]
+    .map((row) => {
+      const p = byMetal.get(row.code) || {}
+      const net = Number(p.netPosition ?? p.qty ?? 0)
+      const unit = String(p.unit || 'GOZ').toUpperCase()
+      return { ...row, net, unit, formatted: fmtFixing(net, unit) }
+    })
+    .filter((row) => hasNonZeroNet(row.net))
+
+  if (rows.length === 0) {
+    return <Text style={widgetStyles.empty}>{t('netPositionNoNonZero')}</Text>
+  }
 
   return (
     <View>

@@ -33,6 +33,7 @@
   "widgetInventoryReport": "Отчёт по инвентарю",
   "widgetMargins": "Маржа клиентов и поставщиков",
   "widgetNetting": "Чистая позиция",
+  "netPositionNoNonZero": "Нет ненулевых чистых позиций.",
   "widgetVolume": "Общий объём торгов",
   "widgetProduction": "Производство",
   "productionMetalProcessed": "Металл обработан сегодня",

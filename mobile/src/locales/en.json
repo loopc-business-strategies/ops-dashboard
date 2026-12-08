@@ -33,6 +33,7 @@
   "widgetInventoryReport": "Inventory Report",
   "widgetMargins": "Customer & Supplier Margins",
   "widgetNetting": "Net Position",
+  "netPositionNoNonZero": "No non-zero net positions.",
   "widgetVolume": "Total Volume Traded",
   "widgetProduction": "Production",
   "productionMetalProcessed": "Metal processed today",

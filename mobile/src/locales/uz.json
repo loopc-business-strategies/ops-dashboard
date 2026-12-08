@@ -33,6 +33,7 @@
   "widgetInventoryReport": "Inventar hisoboti",
   "widgetMargins": "Mijoz va yetkazib beruvchi marjalari",
   "widgetNetting": "Sof pozitsiya",
+  "netPositionNoNonZero": "Nol bo‘lmagan sof pozitsiyalar yo‘q.",
   "widgetVolume": "Jami savdo hajmi",
   "widgetProduction": "Ishlab chiqarish",
   "productionMetalProcessed": "Bugun qayta ishlangan metall",
