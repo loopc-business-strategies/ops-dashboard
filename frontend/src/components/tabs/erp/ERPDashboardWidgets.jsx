@@ -548,7 +548,7 @@ function AccountBalancesWidget({ dashboard, onNavigate = null, baseCurrencyCode 
   const { t } = useLanguage()
   const muted = '#6B7280'
   const ink = '#111827'
-  const sections = accountBalanceSections(dashboard, { hideZero: true })
+  const sections = accountBalanceSections(dashboard, { hideZero: true, currencyCode: baseCurrencyCode })
   const sectionKeyList = sections.map((section) => section.key).join('|')
   const allRows = sections.flatMap((section) => section.rows)
   // Ledger outstanding is already in tenant base currency — never label with account native FX.

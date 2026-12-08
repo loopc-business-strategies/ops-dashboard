@@ -1494,8 +1494,11 @@ router.get('/reports/dashboard', protect, reportExportLimiter, async (req, res) 
       }
     }
     const byAccountCode = (a, b) => String(a.accountCode || '').localeCompare(String(b.accountCode || ''))
-    const allAccountBalances = allAccounts.map(toBalanceRow).sort(byAccountCode)
-    const cashBankBalances = bankAccounts.map(toBalanceRow).sort(byAccountCode)
+    /** Dashboard Account Balances card hides display-zero rows (USD 0.00). */
+    const BASE_ZERO_EPS = 0.005
+    const isNonZeroBalanceRow = (row) => Math.abs(Number(row?.balance || 0)) >= BASE_ZERO_EPS
+    const allAccountBalances = allAccounts.map(toBalanceRow).filter(isNonZeroBalanceRow).sort(byAccountCode)
+    const cashBankBalances = bankAccounts.map(toBalanceRow).filter(isNonZeroBalanceRow).sort(byAccountCode)
     const totalBankBalance = cashBankBalances.reduce((s, a) => s + Number(a.balance || 0), 0)
     const bankRows = cashBankBalances.filter((a) => /bank/i.test(a.accountName) || /^101/.test(String(a.accountCode || '')))
     const cashRows = cashBankBalances.filter((a) => {

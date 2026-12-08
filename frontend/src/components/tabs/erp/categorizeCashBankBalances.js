@@ -4,8 +4,10 @@
  */
 
 import { ACCOUNT_TYPES } from '../../../constants/accountTypes'
+import { getCurrencyDisplayPrecision } from '../../../utils/money'
 
-const ZERO_EPS = 0.005
+/** Fallback when currency precision is unknown (USD-style cents). */
+const ZERO_EPS_FALLBACK = 0.005
 
 const TYPE_LABELS = {
   Asset: 'Assets',
@@ -20,8 +22,21 @@ function rowKey(row) {
   return `${String(row?.accountCode || '').trim()}::${String(row?.accountName || '').trim()}`
 }
 
-export function hasNonZeroBalance(row) {
-  return Math.abs(Number(row?.balance || 0)) >= ZERO_EPS
+/** Hide balances that round to display 0.00 in the given currency. */
+export function zeroBalanceEpsilon(currencyCode = 'USD') {
+  try {
+    const digits = getCurrencyDisplayPrecision(currencyCode)
+    if (!Number.isFinite(digits) || digits < 0) return ZERO_EPS_FALLBACK
+    return (10 ** -digits) / 2
+  } catch {
+    return ZERO_EPS_FALLBACK
+  }
+}
+
+export function hasNonZeroBalance(row, currencyCode = 'USD') {
+  const n = Math.abs(Number(row?.balance || 0))
+  if (!Number.isFinite(n) || n === 0) return false
+  return n >= zeroBalanceEpsilon(currencyCode)
 }
 
 export function collectCashBankBalanceRows(dashboard) {
@@ -72,12 +87,12 @@ export function categorizeCashBankBalances(rows = []) {
   return { bank, cash, other }
 }
 
-export function categorizeAccountBalances(rows = [], { hideZero = true } = {}) {
+export function categorizeAccountBalances(rows = [], { hideZero = true, currencyCode = 'USD' } = {}) {
   const buckets = Object.fromEntries([...ACCOUNT_TYPES, 'Other'].map((type) => [type, []]))
   const byCode = (a, b) => String(a.accountCode || '').localeCompare(String(b.accountCode || ''))
 
   for (const row of Array.isArray(rows) ? rows : []) {
-    if (hideZero && !hasNonZeroBalance(row)) continue
+    if (hideZero && !hasNonZeroBalance(row, currencyCode)) continue
     const type = String(row?.accountType || '').trim()
     const key = buckets[type] ? type : 'Other'
     buckets[key].push(row)

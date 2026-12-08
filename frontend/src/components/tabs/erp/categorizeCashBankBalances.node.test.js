@@ -81,6 +81,8 @@ describe('categorizeAccountBalances', () => {
     expect(sections.find((s) => s.key === 'asset').rows[0].accountCode).toBe('1010')
     expect(hasNonZeroBalance({ balance: 0 })).toBe(false)
     expect(hasNonZeroBalance({ balance: -0.001 })).toBe(false)
+    expect(hasNonZeroBalance({ balance: 0.004 }, 'USD')).toBe(false)
+    expect(hasNonZeroBalance({ balance: 0.22 }, 'USD')).toBe(true)
   })
 
   test('accountBalanceSections prefers allAccountBalances', () => {
