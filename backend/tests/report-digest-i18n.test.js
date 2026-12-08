@@ -14,8 +14,7 @@ describe('reportDigestI18n', () => {
   test('digestT localizes inventory and expenses lines', () => {
     expect(digestT('en', 'expensesToday', { amount: '$10.00 USD' })).toBe('Expenses today: $10.00 USD')
     expect(digestT('ru', 'bankCash', { amount: '$1.00 USD' })).toContain('Банк и касса')
-    expect(digestT('uz', 'inventory', { items: '3', qty: '12.5' })).toContain('3')
-    expect(digestT('uz', 'inventory', { items: '3', qty: '12.5' })).toContain('12.5')
+    expect(digestT('uz', 'inventory', { parts: 'Gold 12.5 g' })).toBe('Ombor: Gold 12.5 g')
   })
 })
 

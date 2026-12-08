@@ -4,21 +4,21 @@ const DIGEST_STRINGS = {
     expensesToday: 'Expenses today: {amount}',
     bankCash: 'Bank & cash: {amount}',
     gold: 'Gold: {price} {unit}',
-    inventory: 'Inventory on hand: {items} items ({qty} g)',
+    inventory: 'Inventory: {parts}',
   },
   ru: {
     title: 'Ежедневный отчёт {app}',
     expensesToday: 'Расходы сегодня: {amount}',
     bankCash: 'Банк и касса: {amount}',
     gold: 'Золото: {price} {unit}',
-    inventory: 'Склад на руках: {items} поз. ({qty} г)',
+    inventory: 'Склад: {parts}',
   },
   uz: {
     title: '{app} kunlik hisobot',
     expensesToday: 'Bugungi xarajatlar: {amount}',
     bankCash: 'Bank va naqd: {amount}',
     gold: 'Oltin: {price} {unit}',
-    inventory: 'Omborda: {items} pozitsiya ({qty} g)',
+    inventory: 'Ombor: {parts}',
   },
 }
 
