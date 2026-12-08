@@ -563,7 +563,7 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
       setError(err?.response?.data?.message || err?.message || 'Failed to load Production Dashboard')
       if (!soft) setLoading(false)
     }
-  }, [publish, isLoopc, isMg, usesWorkbook])
+  }, [publish, isMg, usesWorkbook])
 
   const softRefreshFloor = useCallback(async () => {
     const ac = new AbortController()
@@ -633,7 +633,7 @@ export function useProductionDashboard({ refreshMs = 240000 } = {}) {
         message: err?.message || 'soft refresh failed',
       })
     }
-  }, [publish, isLoopc, isMg, usesWorkbook])
+  }, [publish, isMg, usesWorkbook])
 
   const softRefreshStock = useCallback(async () => {
     try {
