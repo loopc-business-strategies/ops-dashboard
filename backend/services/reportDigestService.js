@@ -25,13 +25,6 @@ function endOfToday() {
   return d
 }
 
-function startOfMonth() {
-  const d = new Date()
-  d.setDate(1)
-  d.setHours(0, 0, 0, 0)
-  return d
-}
-
 function startOfYear() {
   const d = new Date()
   d.setMonth(0, 1)
