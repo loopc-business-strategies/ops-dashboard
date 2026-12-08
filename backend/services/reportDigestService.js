@@ -23,6 +23,13 @@ function fmtMoney(n, currency = 'USD') {
   return formatMoney(n, currency)
 }
 
+/** Skip display-rounded USD 0.00 (and tiny float noise) from digest lines. */
+const ZERO_MONEY_EPS = 0.005
+
+function isNonZeroMoney(n) {
+  return Math.abs(Number(n) || 0) >= ZERO_MONEY_EPS
+}
+
 async function withTenantModels(tenant, fn) {
   const connection = await connectTenant(tenant)
   return runWithTenantConnection(connection, tenant, fn)
@@ -56,7 +63,10 @@ async function buildReportDigestText(tenant, preferences = {}) {
           if (expenseIds.some((id) => String(id) === String(row.creditAccountId))) expenseTotal -= amt
         }
       }
-      lines.push(`Expenses today: ${fmtMoney(Math.max(0, expenseTotal))}`)
+      const expenseShown = Math.max(0, expenseTotal)
+      if (isNonZeroMoney(expenseShown)) {
+        lines.push(`Expenses today: ${fmtMoney(expenseShown)}`)
+      }
     }
 
     // Sales/receipts today intentionally omitted from Nexa push digest.
@@ -82,7 +92,9 @@ async function buildReportDigestText(tenant, preferences = {}) {
           if (String(row.creditAccountId) === String(acc._id)) balance -= amt
         }
       }
-      lines.push(`Bank & cash: ${fmtMoney(balance)}`)
+      if (isNonZeroMoney(balance)) {
+        lines.push(`Bank & cash: ${fmtMoney(balance)}`)
+      }
     }
 
     if (digest.includeGoldPrice) {
@@ -90,7 +102,6 @@ async function buildReportDigestText(tenant, preferences = {}) {
       const gold = Number(rate?.goldPrice || 0)
       const unit = String(rate?.priceUnit || 'USD/oz')
       if (gold > 0) lines.push(`Gold: ${gold.toFixed(2)} ${unit}`)
-      else lines.push('Gold: rate unavailable')
     }
 
     return lines.join('\n')
