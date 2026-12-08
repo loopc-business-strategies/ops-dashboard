@@ -46,7 +46,12 @@ const { softDeleteById } = require('../utils/softDelete')
 const {
   allocateNextEmployeeCode,
   resolveEmployeeCodeForCreate,
+  parseEmployeeCodeSuffix,
+  isCanonicalEmployeeCode,
+  normalizeEmployeeCodeFormat,
+  releaseEmployeeCodeOnArchive,
 } = require('../utils/employeeCode')
+const { syncEmployeeCodeDenorm } = require('../utils/syncEmployeeCodeDenorm')
 const {
   previewPermanentDelete,
   executePermanentDelete,
@@ -167,17 +172,32 @@ const optionalProfileFields = {
   floorDepartment: Joi.string().trim().allow('').max(80).optional(),
 }
 
+const employeeCodeJoi = Joi.string().trim().allow('').max(40).custom((value, helpers) => {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  const normalized = normalizeEmployeeCodeFormat(raw)
+  if (!normalized || !isCanonicalEmployeeCode(normalized)) {
+    return helpers.error('any.invalid')
+  }
+  return normalized
+}).messages({
+  'any.invalid': 'Employee code must be EMP-001 through EMP-999',
+})
+
 const createEmployeeSchema = Joi.object({
   name:         Joi.string().trim().min(2).max(120).required(),
   idNumber:     Joi.string().trim().min(1).max(60).required(),
-  employeeCode: Joi.string().trim().allow('').max(40).optional(),
+  employeeCode: employeeCodeJoi.optional(),
   ...optionalProfileFields,
 })
 
 const updateEmployeeSchema = Joi.object({
   name:         Joi.string().trim().min(2).max(120).optional(),
   idNumber:     Joi.string().trim().min(1).max(60).optional(),
-  employeeCode: Joi.string().trim().min(1).max(40).optional(),
+  employeeCode: employeeCodeJoi.optional().custom((value, helpers) => {
+    if (!String(value || '').trim()) return helpers.error('any.invalid')
+    return value
+  }),
   ...optionalProfileFields,
 }).min(1)
 
@@ -311,10 +331,17 @@ router.get('/', protect, async (req, res) => {
       listFilter = { $and: [filter, { isDeleted: { $ne: true } }] }
     }
 
-    const [employees, total] = await Promise.all([
-      TenantEmployee.find(listFilter).select('-__v').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    const [allEmployees, total] = await Promise.all([
+      TenantEmployee.find(listFilter).select('-__v').lean(),
       TenantEmployee.countDocuments(listFilter),
     ])
+    allEmployees.sort((a, b) => {
+      const sa = parseEmployeeCodeSuffix(a.employeeCode)
+      const sb = parseEmployeeCodeSuffix(b.employeeCode)
+      if (sa !== sb) return sa - sb
+      return String(a.employeeCode || '').localeCompare(String(b.employeeCode || ''), undefined, { sensitivity: 'base' })
+    })
+    const employees = allEmployees.slice(skip, skip + limit)
     res.json({
       success: true,
       count: employees.length,
@@ -410,6 +437,9 @@ router.get('/next-code', protect, async (req, res) => {
     const employeeCode = await allocateNextEmployeeCode(TenantEmployee)
     res.json({ success: true, employeeCode })
   } catch (err) {
+    if (err?.code === 'EMP_CODE_POOL_EXHAUSTED') {
+      return res.status(409).json({ success: false, message: err.message })
+    }
     res.status(500).json({ success: false, message: 'Server error.' })
   }
 })
@@ -540,8 +570,11 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
           requestedCode,
           employee._id,
         )
-      } else {
+      } else if (isCanonicalEmployeeCode(employee.employeeCode)) {
         payload.employeeCode = employee.employeeCode
+      } else {
+        // Soft-delete may have renamed to ARCH-…; reclaim a free EMP-NNN for the same _id.
+        payload.employeeCode = await resolveEmployeeCodeForCreate(TenantEmployee, '', employee._id)
       }
 
       Object.keys(payload).forEach((key) => {
@@ -577,7 +610,7 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
       return res.status(200).json({ success: true, reactivated: true, employee })
     }
 
-    const maxAttempts = 5
+    const maxAttempts = 12
     let lastErr = null
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       payload.employeeCode = await resolveEmployeeCodeForCreate(TenantEmployee, payload.employeeCode)
@@ -618,6 +651,9 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
     }
     res.status(500).json({ success: false, message: 'Server error.' })
   } catch (err) {
+    if (err?.code === 'EMP_CODE_POOL_EXHAUSTED') {
+      return res.status(409).json({ success: false, message: err.message })
+    }
     if (isDuplicateKeyError(err)) {
       const TenantEmployee = await Employee.getTenantModel(req.tenant)
       return sendDuplicateKeyResponse(res, err, TenantEmployee)
@@ -813,6 +849,9 @@ router.delete('/:id', protect, validateParams(employeeIdParam), async (req, res)
       return res.status(404).json({ success: false, message: 'Employee not found.' })
     }
 
+    // Free EMP-NNN for reuse while keeping history on this MongoDB _id.
+    const archivedCode = await releaseEmployeeCodeOnArchive(TenantEmployee, employee)
+
     // Revoke personal QR and mark terminated so archived badges cannot still scan/login.
     await TenantEmployee.updateOne(
       { _id: employee._id },
@@ -823,14 +862,21 @@ router.delete('/:id', protect, validateParams(employeeIdParam), async (req, res)
       { strict: false },
     )
 
+    if (archivedCode) {
+      await syncEmployeeCodeDenorm(req.tenant, employee._id, archivedCode).catch(() => {})
+    }
+
     await logEmployeeActivity(req, {
       action: 'delete',
       employee,
       detail: `Deleted ${employee.name} (${employee.employeeCode || employee._id})`,
-      changes: snapshotEmployeeFields(employee),
+      changes: {
+        ...snapshotEmployeeFields(employee),
+        ...(archivedCode ? { employeeCodeArchivedAs: archivedCode } : {}),
+      },
     })
 
-    res.json({ success: true, message: 'Employee deleted.', softDeleted: true })
+    res.json({ success: true, message: 'Employee deleted.', softDeleted: true, archivedEmployeeCode: archivedCode || null })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
   }
@@ -1177,7 +1223,13 @@ router.post('/qr/bulk-generate', protect, validateBody(bulkQrBodySchema), async 
     if (onlyMissing) {
       filter.qrIssuedAt = null
     }
-    const employees = await TenantEmployee.find(filter).sort({ employeeCode: 1, name: 1 })
+    const employees = await TenantEmployee.find(filter)
+    employees.sort((a, b) => {
+      const sa = parseEmployeeCodeSuffix(a.employeeCode)
+      const sb = parseEmployeeCodeSuffix(b.employeeCode)
+      if (sa !== sb) return sa - sb
+      return String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })
+    })
     const issuedAt = new Date()
     const badges = []
 

@@ -48,21 +48,27 @@ const EMPTY_EMPLOYEE = {
   rebate: '',
 }
 
-/** Numeric suffix for EMP-NNN / bare digits; non-numeric codes sort last. */
+/** Numeric suffix for EMP-NNN / bare digits; non-numeric / oversized codes sort last. */
 function employeeCodeNumericSuffix(code) {
-  const match = String(code || '').trim().match(/^(?:EMP-)?(\d+)$/i)
-  return match ? Number(match[1]) : Number.POSITIVE_INFINITY
+  const match = String(code || '').trim().match(/^EMP-(\d{1,3})$/i)
+    || String(code || '').trim().match(/^(\d{1,3})$/)
+  if (!match) return Number.POSITIVE_INFINITY
+  const n = Number(match[1])
+  if (!Number.isInteger(n) || n < 1 || n > 999) return Number.POSITIVE_INFINITY
+  return n
 }
 
-/** Next EMP-NNN from employee count + highest existing EMP-N suffix. */
+/** Smallest free EMP-NNN among active list (server /next-code is source of truth). */
 function nextEmployeeCode(employees = []) {
-  let maxSuffix = 0
+  const occupied = new Set()
   for (const emp of employees) {
     const suffix = employeeCodeNumericSuffix(emp?.employeeCode)
-    if (Number.isFinite(suffix)) maxSuffix = Math.max(maxSuffix, suffix)
+    if (Number.isFinite(suffix)) occupied.add(suffix)
   }
-  const n = Math.max(employees.length, maxSuffix) + 1
-  return `EMP-${String(n).padStart(3, '0')}`
+  for (let n = 1; n <= 999; n += 1) {
+    if (!occupied.has(n)) return `EMP-${String(n).padStart(3, '0')}`
+  }
+  return 'EMP-999'
 }
 
 function interpolate(template, vars = {}) {

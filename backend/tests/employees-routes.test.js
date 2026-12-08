@@ -180,7 +180,7 @@ describe('HR employees routes', () => {
     const payload = {
       name: 'Spreadsheet Staff',
       idNumber: '8501015009087',
-      employeeCode: 'EMP-SHEET-1',
+      employeeCode: 'EMP-201',
       department: 'hr',
       joiningDate: '2024-03-15',
       salaryAgreed: 25000,
@@ -206,7 +206,7 @@ describe('HR employees routes', () => {
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
 
     expect(listRes.status).toBe(200)
-    const row = listRes.body.employees.find((e) => e.employeeCode === 'EMP-SHEET-1')
+    const row = listRes.body.employees.find((e) => e.employeeCode === 'EMP-201')
     expect(row).toBeTruthy()
     expect(row.salaryAgreed).toBe(25000)
     expect(row.rebate).toBe(500)
@@ -258,7 +258,7 @@ describe('HR employees routes', () => {
     const employee = await createEmployee({
       department: 'finance',
       name: 'Finance Rebate Emp',
-      employeeCode: 'EMP-REB-1',
+      employeeCode: 'EMP-202',
       rebate: 400,
     })
 
@@ -296,7 +296,7 @@ describe('HR employees routes', () => {
     const employee = await createEmployee({
       department: 'hr',
       name: 'Legacy Rebate Emp',
-      employeeCode: 'EMP-REB-LEG',
+      employeeCode: 'EMP-203',
       rebate: 100,
     })
     const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
@@ -310,7 +310,7 @@ describe('HR employees routes', () => {
       .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
 
     expect(listRes.status).toBe(200)
-    const row = listRes.body.employees.find((e) => e.employeeCode === 'EMP-REB-LEG')
+    const row = listRes.body.employees.find((e) => e.employeeCode === 'EMP-203')
     expect(row).toBeTruthy()
     expect(row.rebateCollectedMonths).toContain('2026-10')
   })
@@ -348,7 +348,7 @@ describe('HR employees routes', () => {
         name: 'First Person',
         idNumber: 'AC-2076035',
         phoneNumber: '+998901111111',
-        employeeCode: 'EMP-DUP-ID-1',
+        employeeCode: 'EMP-204',
         department: 'hr',
       })
     expect(first.status).toBe(201)
@@ -360,7 +360,7 @@ describe('HR employees routes', () => {
         name: 'Other Person',
         idNumber: 'ac 2076035',
         phoneNumber: '+998902222222',
-        employeeCode: 'EMP-DUP-ID-2',
+        employeeCode: 'EMP-205',
         department: 'hr',
       })
 
@@ -380,7 +380,7 @@ describe('HR employees routes', () => {
         name: 'Phone One',
         idNumber: 'ID-PHONE-1',
         phoneNumber: '+998 90 333-4444',
-        employeeCode: 'EMP-DUP-PH-1',
+        employeeCode: 'EMP-206',
         department: 'hr',
       })
     expect(first.status).toBe(201)
@@ -392,7 +392,7 @@ describe('HR employees routes', () => {
         name: 'Phone Two',
         idNumber: 'ID-PHONE-2',
         phoneNumber: '998903334444',
-        employeeCode: 'EMP-DUP-PH-2',
+        employeeCode: 'EMP-207',
         department: 'hr',
       })
 
@@ -409,7 +409,7 @@ describe('HR employees routes', () => {
         name: 'Active Twin One',
         idNumber: 'ID-ACTIVE-TWIN-1',
         phoneNumber: '+998901111000',
-        employeeCode: 'EMP-ACT-1',
+        employeeCode: 'EMP-208',
         department: 'hr',
       })
     expect(first.status).toBe(201)
@@ -421,7 +421,7 @@ describe('HR employees routes', () => {
         name: 'Active Twin Two',
         idNumber: 'id-active-twin-1',
         phoneNumber: '+998901111001',
-        employeeCode: 'EMP-ACT-2',
+        employeeCode: 'EMP-209',
         department: 'hr',
       })
     expect(second.status).toBe(409)
@@ -439,7 +439,7 @@ describe('HR employees routes', () => {
         name: 'Soft Delete Target Via API',
         idNumber: 'ID-HARD-DEL-1',
         phoneNumber: '+998905555555',
-        employeeCode: 'EMP-HARD-1',
+        employeeCode: 'EMP-210',
         department: 'hr',
       })
     expect(created.status).toBe(201)
@@ -472,7 +472,7 @@ describe('HR employees routes', () => {
         name: 'Rehired Person',
         idNumber: 'ID-HARD-DEL-1',
         phoneNumber: '+998906666666',
-        employeeCode: 'EMP-HARD-2',
+        employeeCode: 'EMP-211',
         department: 'hr',
         salaryAgreed: 5650000,
         salaryCardNumber: '22618000994700527101',
@@ -483,7 +483,7 @@ describe('HR employees routes', () => {
     expect(String(recreated.body.employee._id)).toBe(String(deletedId))
     expect(recreated.body.employee.isDeleted).toBe(false)
     expect(recreated.body.employee.name).toBe('Rehired Person')
-    expect(recreated.body.employee.employeeCode).toBe('EMP-HARD-2')
+    expect(recreated.body.employee.employeeCode).toBe('EMP-211')
     expect(recreated.body.employee.salaryCardNumber).toBe('22618000994700527101')
   })
 
@@ -496,7 +496,7 @@ describe('HR employees routes', () => {
         name: 'Reactivate Me',
         idNumber: 'ID-REACTIVATE-1',
         phoneNumber: '+998907777001',
-        employeeCode: 'EMP-REACT-1',
+        employeeCode: 'EMP-212',
         department: 'hr',
       })
     expect(created.status).toBe(201)
@@ -529,7 +529,7 @@ describe('HR employees routes', () => {
         name: 'Soft Delete Target',
         idNumber: 'ID-SOFT-DEL-1',
         phoneNumber: '+998905555555',
-        employeeCode: 'EMP-SOFT-1',
+        employeeCode: 'EMP-213',
         department: 'hr',
       })
     expect(created.status).toBe(201)
@@ -548,7 +548,7 @@ describe('HR employees routes', () => {
         name: 'Rehired Person',
         idNumber: 'ID-SOFT-DEL-1',
         phoneNumber: '+998906666666',
-        employeeCode: 'EMP-SOFT-2',
+        employeeCode: 'EMP-214',
         department: 'hr',
         salaryAgreed: 5650000,
         salaryCardNumber: '22618000994700527101',
@@ -560,7 +560,7 @@ describe('HR employees routes', () => {
     expect(recreated.body.employee.isDeleted).toBe(false)
     expect(recreated.body.employee.name).toBe('Rehired Person')
     expect(recreated.body.employee.phoneNumber).toBe('+998906666666')
-    expect(recreated.body.employee.employeeCode).toBe('EMP-SOFT-2')
+    expect(recreated.body.employee.employeeCode).toBe('EMP-214')
     expect(recreated.body.employee.salaryCardNumber).toBe('22618000994700527101')
     expect(Number(recreated.body.employee.salaryAgreed)).toBe(5650000)
   })
@@ -576,7 +576,7 @@ describe('HR employees routes', () => {
         name: 'Early Hire',
         idNumber: 'ID-ASOF-EARLY',
         phoneNumber: '+998901010101',
-        employeeCode: 'EMP-ASOF-1',
+        employeeCode: 'EMP-215',
         department: 'hr',
         joiningDate: '2026-05-01',
       })
@@ -589,7 +589,7 @@ describe('HR employees routes', () => {
         name: 'Late Hire',
         idNumber: 'ID-ASOF-LATE',
         phoneNumber: '+998902020202',
-        employeeCode: 'EMP-ASOF-2',
+        employeeCode: 'EMP-216',
         department: 'hr',
         joiningDate: '2026-11-05',
       })
@@ -643,22 +643,81 @@ describe('HR employees routes', () => {
     expect((blankAsOf.body.employees || []).map((e) => e.name)).toContain('No Join Date')
   })
 
-  test('next-code skips archived EMP numbers', async () => {
+  test('soft-delete frees EMP code for reuse; history stays on original _id', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const token = tokenFor(hrHead)
+    const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
+
+    await TenantEmployee.create({
+      name: 'Active One',
+      idNumber: 'ID-CODE-1',
+      employeeCode: 'EMP-001',
+      department: 'hr',
+    })
+    const emp56 = await TenantEmployee.create({
+      name: 'To Delete',
+      idNumber: 'ID-CODE-56',
+      employeeCode: 'EMP-056',
+      department: 'hr',
+      salaryAgreed: 1000,
+    })
+    const oldId = String(emp56._id)
+
+    const deleted = await request(app)
+      .delete(`/api/hr/employees/${emp56._id}`)
+      .set('Authorization', `Bearer ${token}`)
+    expect(deleted.status).toBe(200)
+
+    const archived = await TenantEmployee.findById(emp56._id).lean()
+    expect(archived.isDeleted).toBe(true)
+    expect(String(archived.employeeCode)).toMatch(/^ARCH-EMP-056-/i)
+
+    const next = await request(app)
+      .get('/api/hr/employees/next-code')
+      .set('Authorization', `Bearer ${token}`)
+    expect(next.status).toBe(200)
+    expect(next.body.employeeCode).toBe('EMP-002')
+
+    const created = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Reuse Fifty Six',
+        idNumber: 'ID-CODE-NEW-56',
+        phoneNumber: '+998909090909',
+        department: 'hr',
+        employeeCode: 'EMP-056',
+      })
+    expect(created.status).toBe(201)
+    expect(created.body.employee.employeeCode).toBe('EMP-056')
+    expect(String(created.body.employee._id)).not.toBe(oldId)
+
+    const stillArchived = await TenantEmployee.findById(oldId).lean()
+    expect(stillArchived).toBeTruthy()
+    expect(stillArchived.isDeleted).toBe(true)
+    expect(Number(stillArchived.salaryAgreed)).toBe(1000)
+  })
+
+  test('allocate fills EMP-003 gap when 001/002/004 exist', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const token = tokenFor(hrHead)
     const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
     await TenantEmployee.create({
-      name: 'Archived Three',
-      idNumber: 'ID-CODE-3',
-      employeeCode: 'EMP-003',
+      name: 'One',
+      idNumber: 'ID-GAP-1',
+      employeeCode: 'EMP-001',
       department: 'hr',
-      isDeleted: true,
-      deletedAt: new Date('2026-09-01'),
     })
     await TenantEmployee.create({
-      name: 'Active Two',
-      idNumber: 'ID-CODE-2',
+      name: 'Two',
+      idNumber: 'ID-GAP-2',
       employeeCode: 'EMP-002',
+      department: 'hr',
+    })
+    await TenantEmployee.create({
+      name: 'Four',
+      idNumber: 'ID-GAP-4',
+      employeeCode: 'EMP-004',
       department: 'hr',
     })
 
@@ -666,19 +725,65 @@ describe('HR employees routes', () => {
       .get('/api/hr/employees/next-code')
       .set('Authorization', `Bearer ${token}`)
     expect(next.status).toBe(200)
-    expect(next.body.employeeCode).toBe('EMP-004')
+    expect(next.body.employeeCode).toBe('EMP-003')
 
     const created = await request(app)
       .post('/api/hr/employees')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        name: 'Fresh Hire',
-        idNumber: 'ID-CODE-NEW',
-        phoneNumber: '+998909090909',
+        name: 'Three',
+        idNumber: 'ID-GAP-3',
+        phoneNumber: '+998909090910',
         department: 'hr',
       })
     expect(created.status).toBe(201)
-    expect(created.body.employee.employeeCode).toBe('EMP-004')
+    expect(created.body.employee.employeeCode).toBe('EMP-003')
+  })
+
+  test('rejects oversized employee codes on create', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const res = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+      .send({
+        name: 'Bad Code',
+        idNumber: 'ID-BAD-CODE',
+        phoneNumber: '+998909090911',
+        department: 'hr',
+        employeeCode: 'EMP-5184152',
+      })
+    expect(res.status).toBe(400)
+  })
+
+  test('list returns employees in numeric EMP ascending order', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const token = tokenFor(hrHead)
+    const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
+    await TenantEmployee.create({
+      name: 'Ten',
+      idNumber: 'ID-SORT-10',
+      employeeCode: 'EMP-010',
+      department: 'hr',
+    })
+    await TenantEmployee.create({
+      name: 'Two',
+      idNumber: 'ID-SORT-2',
+      employeeCode: 'EMP-002',
+      department: 'hr',
+    })
+    await TenantEmployee.create({
+      name: 'One',
+      idNumber: 'ID-SORT-1',
+      employeeCode: 'EMP-001',
+      department: 'hr',
+    })
+
+    const list = await request(app)
+      .get('/api/hr/employees')
+      .set('Authorization', `Bearer ${token}`)
+    expect(list.status).toBe(200)
+    const codes = (list.body.employees || []).map((e) => e.employeeCode)
+    expect(codes.slice(0, 3)).toEqual(['EMP-001', 'EMP-002', 'EMP-010'])
   })
 
   test('parallel duplicate creates yield one success and one conflict', async () => {
@@ -687,14 +792,14 @@ describe('HR employees routes', () => {
       name: 'Race A',
       idNumber: 'ID-RACE-001',
       phoneNumber: '+998907777001',
-      employeeCode: 'EMP-RACE-A',
+      employeeCode: 'EMP-101',
       department: 'hr',
     }
     const payloadB = {
       name: 'Race B',
       idNumber: 'ID-RACE-001',
       phoneNumber: '+998907777002',
-      employeeCode: 'EMP-RACE-B',
+      employeeCode: 'EMP-102',
       department: 'hr',
     }
 
@@ -709,6 +814,34 @@ describe('HR employees routes', () => {
     expect(conflict.body.code).toBe('DUPLICATE_EMPLOYEE')
   })
 
+  test('parallel auto-allocate creates get unique EMP codes', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const token = tokenFor(hrHead)
+    const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
+    await TenantEmployee.create({
+      name: 'Seed',
+      idNumber: 'ID-PAR-SEED',
+      employeeCode: 'EMP-001',
+      department: 'hr',
+    })
+
+    const payloads = Array.from({ length: 5 }, (_, i) => ({
+      name: `Parallel ${i}`,
+      idNumber: `ID-PAR-${i}`,
+      phoneNumber: `+9989077700${10 + i}`,
+      department: 'hr',
+    }))
+
+    const results = await Promise.all(
+      payloads.map((body) => request(app).post('/api/hr/employees').set('Authorization', `Bearer ${token}`).send(body)),
+    )
+    const ok = results.filter((r) => r.status === 201)
+    expect(ok.length).toBe(5)
+    const codes = ok.map((r) => r.body.employee.employeeCode)
+    expect(new Set(codes).size).toBe(5)
+    codes.forEach((code) => expect(code).toMatch(/^EMP-\d{3}$/))
+  })
+
   test('distinct national ID and phone still create successfully', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const res = await request(app)
@@ -718,7 +851,7 @@ describe('HR employees routes', () => {
         name: 'Unique Person',
         idNumber: 'ID-UNIQUE-99',
         phoneNumber: '+998908888999',
-        employeeCode: 'EMP-UNIQUE-99',
+        employeeCode: 'EMP-217',
         department: 'hr',
       })
     expect(res.status).toBe(201)
@@ -741,7 +874,7 @@ describe('HR employees routes', () => {
         name: 'Logged Employee',
         idNumber: 'ID-AUDIT-1',
         phoneNumber: '+998901112233',
-        employeeCode: 'EMP-AUDIT-1',
+        employeeCode: 'EMP-218',
         department: 'hr',
       })
     expect(created.status).toBe(201)
@@ -766,7 +899,7 @@ describe('HR employees routes', () => {
     const actions = (activity.body.items || []).map((row) => row.action)
     expect(actions).toEqual(expect.arrayContaining(['create', 'update', 'delete']))
 
-    const createRow = (activity.body.items || []).find((row) => row.action === 'create' && row.documentNo === 'EMP-AUDIT-1')
+    const createRow = (activity.body.items || []).find((row) => row.action === 'create' && row.documentNo === 'EMP-218')
     expect(createRow).toBeTruthy()
     expect(createRow.actorName).toBe('HR Auditor')
     expect(createRow.actorRole).toBe('department_head')
@@ -774,7 +907,7 @@ describe('HR employees routes', () => {
     expect(createRow.detail).toMatch(/Logged Employee/)
 
     const TenantAudit = await AuditLog.getTenantModel(TEST_TENANT)
-    const stored = await TenantAudit.findOne({ action: 'delete', documentNo: 'EMP-AUDIT-1' }).lean()
+    const stored = await TenantAudit.findOne({ action: 'delete', documentNo: 'EMP-218' }).lean()
     expect(stored).toBeTruthy()
     expect(stored.actorName).toBe('HR Auditor')
   })
