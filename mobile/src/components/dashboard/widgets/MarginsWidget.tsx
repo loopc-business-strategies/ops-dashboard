@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import type { DashboardPayload } from '@/src/api/dashboard'
 import { useTenant } from '@/src/context/TenantContext'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { useErpLiveMetalSpotPrices } from '@/src/hooks/useErpLiveMetalSpotPrices'
 import { fmtPosition, fmtSigned } from '@/src/utils/format'
 import {
@@ -29,6 +30,7 @@ export function MarginsWidget({
   const [tab, setTab] = useState<'customers' | 'suppliers'>('customers')
   const widgetStyles = useWidgetStyles()
   const { branding } = useTenant()
+  const { t } = useLanguage()
   const liveSpot = useErpLiveMetalSpotPrices()
   const goldPriceUSD = goldPriceProp ?? liveSpot.goldPriceUSD
   const silverPriceUSD = silverPriceProp ?? liveSpot.silverPriceUSD
@@ -54,21 +56,21 @@ export function MarginsWidget({
             onPress={() => setTab(key)}
           >
             <Text style={[widgetStyles.tabText, tab === key && widgetStyles.tabTextActive]}>
-              {key === 'customers' ? 'Customers' : 'Suppliers'}
+              {key === 'customers' ? t('customers') : t('suppliers')}
             </Text>
           </Pressable>
         ))}
       </View>
       {rows.length === 0 ? (
         <Text style={widgetStyles.empty}>
-          No {tab === 'suppliers' ? 'supplier' : 'customer'} with a non-zero balance.
+          {tab === 'suppliers' ? t('marginsEmptySupplier') : t('marginsEmptyCustomer')}
         </Text>
       ) : (
         <>
           <View style={widgetStyles.headerRow}>
-            <Text style={[widgetStyles.headerCell, { flex: 1.4 }]}>Name</Text>
-            <Text style={[widgetStyles.headerCell, widgetStyles.headerCellRight]}>Equity</Text>
-            <Text style={[widgetStyles.headerCell, widgetStyles.headerCellRight, { flex: 0.7 }]}>Margin %</Text>
+            <Text style={[widgetStyles.headerCell, { flex: 1.4 }]}>{t('marginsName')}</Text>
+            <Text style={[widgetStyles.headerCell, widgetStyles.headerCellRight]}>{t('marginsEquity')}</Text>
+            <Text style={[widgetStyles.headerCell, widgetStyles.headerCellRight, { flex: 0.7 }]}>{t('marginsPct')}</Text>
           </View>
           <ScrollView style={{ maxHeight: 360 }} nestedScrollEnabled showsVerticalScrollIndicator>
             {rows.map((row, i) => (

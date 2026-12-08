@@ -5,6 +5,7 @@ const { forEachConfiguredTenantTaskDb } = require('./tenantTaskSweep')
 const { notifyUsers, notifyErpUsers } = require('../services/notificationDispatch')
 const { buildReportDigestText } = require('../services/reportDigestService')
 const { mergeNotificationPreferences } = require('../services/notificationPreferences')
+const { digestT } = require('../services/reportDigestI18n')
 const { MOBILE_APP_NAME } = require('../config/mobileApp')
 const { setOnce } = require('../utils/sharedCoordination')
 
@@ -135,7 +136,7 @@ async function sweepScheduledReportDigests(tenantKey) {
     const text = await buildReportDigestText(tenantKey, prefs)
     await notifyUsers(tenantKey, [String(user._id)], 'report_digest', {
       message: text,
-      title: `${MOBILE_APP_NAME} daily report`,
+      title: digestT(prefs.language, 'title', { app: MOBILE_APP_NAME }),
     })
   }
 }

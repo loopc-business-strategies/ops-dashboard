@@ -15,6 +15,11 @@ import { useTenant } from '@/src/context/TenantContext'
 import { useChat } from '@/src/context/ChatContext'
 import { useNotifications, type AppNotificationItem } from '@/src/context/NotificationsContext'
 import { useLanguage, type LangCode } from '@/src/context/LanguageContext'
+import { useAuth } from '@/src/context/AuthContext'
+import {
+  fetchNotificationPreferences,
+  saveNotificationPreferences,
+} from '@/src/api/notificationPreferences'
 import { navigateDeepLink } from '@/src/navigation/deepLinkRouter'
 import { resolveMobileNotificationRoute } from '@/src/notifications/resolveNotificationRoute'
 
@@ -51,6 +56,7 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
   const router = useRouter()
   const { branding } = useTenant()
   const { t, langMeta, langCode, switchLanguage, LANGUAGES } = useLanguage()
+  const { token } = useAuth()
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -215,6 +221,18 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
   const handleSelectLanguage = async (code: LangCode) => {
     await switchLanguage(code)
     setLangModalOpen(false)
+    if (!token) return
+    try {
+      const data = await fetchNotificationPreferences(token)
+      const prefs = data.notificationPreferences
+      await saveNotificationPreferences(token, {
+        ...prefs,
+        language: code,
+        reportDigest: { ...prefs.reportDigest, language: code },
+      })
+    } catch {
+      /* language still applies locally for UI; digest sync can retry from Settings */
+    }
   }
 
   const renderRow = ({ item }: { item: AppNotificationItem }) => (
@@ -268,7 +286,9 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
           </Pressable>
           <Pressable
             accessibilityLabel={
-              unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications, no unread'
+              unreadCount > 0
+                ? t('notificationsUnread', { count: unreadCount })
+                : t('notificationsNoneUnread')
             }
             onPress={() => setNotifModalOpen(true)}
             style={({ pressed }) => [styles.headerIconWrap, pressed && styles.bellPressed]}

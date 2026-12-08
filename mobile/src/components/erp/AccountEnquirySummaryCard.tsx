@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { MobileTenantBranding } from '@/src/config/tenantBranding'
 import type { AccountEnquiryPayload } from '@/src/api/erpReports'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { useErpLiveMetalSpotPrices } from '@/src/hooks/useErpLiveMetalSpotPrices'
 import { fmtPosition, fmtSigned } from '@/src/utils/format'
 import { formatAmount } from '@/src/utils/money'
@@ -32,7 +33,9 @@ export function AccountEnquirySummaryCard({
   enableLiveMetal = true,
 }: Props) {
   const liveSpot = useErpLiveMetalSpotPrices()
+  const { t } = useLanguage()
   const styles = useMemo(() => createStyles(branding), [branding])
+  const totalFundsLabel = t('enquiryTotalFunds')
 
   const summary = useMemo(() => {
     if (!enquiry?.account) return null
@@ -119,8 +122,8 @@ export function AccountEnquirySummaryCard({
   if (loading) {
     return (
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Account Summary — {accountCode}</Text>
-        <Text style={styles.muted}>Loading account summary…</Text>
+        <Text style={styles.cardTitle}>{t('enquiryAccountSummary', { code: accountCode })}</Text>
+        <Text style={styles.muted}>{t('enquiryLoading')}</Text>
       </View>
     )
   }
@@ -128,8 +131,8 @@ export function AccountEnquirySummaryCard({
   if (!enquiry?.account || !summary) {
     return (
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Account Summary — {accountCode}</Text>
-        <Text style={styles.muted}>Could not load account summary. Try ledger drilldown.</Text>
+        <Text style={styles.cardTitle}>{t('enquiryAccountSummary', { code: accountCode })}</Text>
+        <Text style={styles.muted}>{t('enquiryLoadFailed')}</Text>
       </View>
     )
   }
@@ -160,14 +163,14 @@ export function AccountEnquirySummaryCard({
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>Account Summary — {accountCode}</Text>
+        <Text style={styles.cardTitle}>{t('enquiryAccountSummary', { code: accountCode })}</Text>
         {liveMetalOn && liveOn && hasMetalExposure ? (
-          <Text style={styles.liveBadge}>LIVE MTM</Text>
+          <Text style={styles.liveBadge}>{t('enquiryLiveMtm')}</Text>
         ) : null}
       </View>
       <Text style={styles.rowName}>{accountName}</Text>
 
-      <Text style={styles.sectionLabel}>Position</Text>
+      <Text style={styles.sectionLabel}>{t('enquiryPosition')}</Text>
       <View style={styles.positionRow}>
         <Text style={styles.posType}>XAU</Text>
         <Text style={styles.posCell}>{fmtPosition(xauBalance)} g</Text>
@@ -181,32 +184,32 @@ export function AccountEnquirySummaryCard({
         <Text style={styles.posCell}>{formatAmount(xagSpotValue, { currencyCode: 'USD' })}</Text>
       </View>
 
-      <Text style={styles.sectionLabel}>Summary</Text>
-      <SummaryRow label="Total Funds" value={fmtSigned(totalFunds, moneyCurrency)} direction={netDirection} />
-      <SummaryRow label="Revaluation" value={formatAmount(revaluation, { currencyCode: moneyCurrency })} />
-      <SummaryRow label="Net Equity" value={fmtSigned(netEquity, moneyCurrency)} />
+      <Text style={styles.sectionLabel}>{t('enquirySummary')}</Text>
+      <SummaryRow label={totalFundsLabel} value={fmtSigned(totalFunds, moneyCurrency)} direction={netDirection} showDirection />
+      <SummaryRow label={t('enquiryRevaluation')} value={formatAmount(revaluation, { currencyCode: moneyCurrency })} />
+      <SummaryRow label={t('enquiryNetEquity')} value={fmtSigned(netEquity, moneyCurrency)} />
       <SummaryRow
-        label={`Margin Amt @ ${Number(marginRatePercent).toFixed(1)}%`}
+        label={t('enquiryMarginAmt', { pct: Number(marginRatePercent).toFixed(1) })}
         value={formatAmount(marginAmount, { currencyCode: moneyCurrency })}
       />
-      <SummaryRow label="Excess" value={fmtSigned(excess, moneyCurrency)} />
+      <SummaryRow label={t('enquiryExcess')} value={fmtSigned(excess, moneyCurrency)} />
       <SummaryRow
-        label="Margin %"
+        label={t('enquiryMarginPct')}
         value={formatMarginPercent(marginPercent)}
       />
 
       <Text style={styles.footer}>
         {!liveMetalOn
           ? enquirySuppressMetalSpotMtm
-            ? 'Creditor/vendor: Total Funds uses ledger payable; revaluation uses booked unfixed metal when posted. Position prices use saved enquiry rates.'
-            : 'Summary uses ledger balances and saved enquiry rates. Position prices do not update with live spot on mobile ERP.'
+            ? t('enquiryFooterVendorSaved')
+            : t('enquiryFooterSavedRates')
           : enquirySuppressMetalSpotMtm
-            ? 'Creditor/vendor: Total Funds uses ledger payable; revaluation uses booked unfixed metal when posted, otherwise live spot on gram position.'
+            ? t('enquiryFooterVendorLive')
             : liveOn && hasMetalExposure
-              ? 'Revaluation, Net Equity, Margin, and Excess update with live spot when the account has metal exposure. Total Funds stays on the ledger balance.'
+              ? t('enquiryFooterLiveMetal')
               : liveOn && !hasMetalExposure
-                ? 'Cash-only: Total Funds stays on the ledger; Revaluation and margin rows stay at 0 while Position Price still updates with live spot.'
-                : 'Revaluation and equity update with live spot when the account has metal exposure (grams).'}
+                ? t('enquiryFooterCashOnly')
+                : t('enquiryFooterMetalDefault')}
       </Text>
     </View>
   )
@@ -216,12 +219,14 @@ function SummaryRow({
   label,
   value,
   direction,
+  showDirection,
 }: {
   label: string
   value: string
   direction?: string
+  showDirection?: boolean
 }) {
-  const suffix = direction && label === 'Total Funds' ? ` ${direction}` : ''
+  const suffix = showDirection && direction ? ` ${direction}` : ''
   return (
     <View style={summaryStyles.row}>
       <Text style={summaryStyles.label}>{label}</Text>

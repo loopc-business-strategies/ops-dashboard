@@ -9,11 +9,14 @@ export type ReportDigestPrefs = {
   includeSalesToday: boolean
   includeBankCashBalance: boolean
   includeGoldPrice: boolean
+  includeInventorySummary: boolean
+  language?: 'en' | 'ru' | 'uz'
 }
 
 export type NotificationPreferences = {
   topics: NotificationTopics
   reportDigest: ReportDigestPrefs
+  language?: 'en' | 'ru' | 'uz'
 }
 
 type PrefsResponse = {

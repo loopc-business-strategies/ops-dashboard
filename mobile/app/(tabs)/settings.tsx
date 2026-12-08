@@ -129,7 +129,7 @@ function createSettingsStyles(branding: MobileTenantBranding) {
 
 export default function SettingsScreen() {
   const { user, token, logout, changePassword } = useAuth()
-  const { t } = useLanguage()
+  const { t, langCode } = useLanguage()
   const { companyCode, branding } = useTenant()
   const styles = useBrandingStyles(createSettingsStyles)
   const switchTrack = { false: '#CBD5E1', true: branding.colors.primary } as const
@@ -189,16 +189,21 @@ export default function SettingsScreen() {
 
   const persistPrefs = useCallback(async (next: NotificationPreferences) => {
     if (!token || !sessionReady) return
-    setPrefs(next)
+    const withLang: NotificationPreferences = {
+      ...next,
+      language: langCode,
+      reportDigest: { ...next.reportDigest, language: langCode },
+    }
+    setPrefs(withLang)
     setPrefsStatus('')
     try {
-      const data = await saveNotificationPreferences(token, next)
+      const data = await saveNotificationPreferences(token, withLang)
       setPrefs(data.notificationPreferences)
       setPrefsStatus(t('saved'))
     } catch (err) {
       setPrefsStatus(err instanceof Error ? err.message : t('saveFailed'))
     }
-  }, [token, sessionReady, t])
+  }, [token, sessionReady, t, langCode])
 
   const toggleTopic = (key: string) => {
     if (!prefs) return
@@ -444,6 +449,7 @@ export default function SettingsScreen() {
             { key: 'includeExpensesToday' as const, labelKey: 'digestExpensesToday' },
             { key: 'includeBankCashBalance' as const, labelKey: 'digestBankCash' },
             { key: 'includeGoldPrice' as const, labelKey: 'digestGoldPrice' },
+            { key: 'includeInventorySummary' as const, labelKey: 'digestInventorySummary' },
           ]).map((item) => (
             <View key={item.key} style={styles.topicRow}>
               <Text style={styles.topicLabel}>{t(item.labelKey)}</Text>

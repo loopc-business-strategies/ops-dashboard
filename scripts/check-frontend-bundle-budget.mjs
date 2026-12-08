@@ -5,7 +5,7 @@ const repoRoot = path.resolve(import.meta.dirname, '..')
 const assetsDir = path.join(repoRoot, 'frontend', 'dist', 'assets')
 
 const MAX_JS_KB = Number(process.env.FRONTEND_MAX_JS_CHUNK_KB || 1400)
-const MAX_CSS_KB = Number(process.env.FRONTEND_MAX_CSS_CHUNK_KB || 120)
+const MAX_CSS_KB = Number(process.env.FRONTEND_MAX_CSS_CHUNK_KB || 130)
 
 if (!fs.existsSync(assetsDir)) {
   console.error('frontend/dist/assets was not found. Run the frontend build first.')

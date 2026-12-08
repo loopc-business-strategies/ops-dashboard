@@ -1,3 +1,5 @@
+const { normalizeDigestLanguage } = require('./reportDigestI18n')
+
 const DEFAULT_NOTIFICATION_TOPICS = {
   voucher_submitted: true,
   voucher_approved: true,
@@ -31,6 +33,7 @@ const DEFAULT_REPORT_DIGEST = {
   includeSalesToday: false,
   includeBankCashBalance: true,
   includeGoldPrice: true,
+  includeInventorySummary: true,
 }
 
 const TOPIC_ALIASES = {
@@ -57,7 +60,11 @@ function mergeNotificationPreferences(input = {}) {
     // Nexa digest no longer includes sales/receipts today.
     includeSalesToday: false,
   }
-  return { topics, reportDigest }
+  const language = normalizeDigestLanguage(
+    input.language || input.reportDigest?.language || reportDigest.language,
+  )
+  reportDigest.language = language
+  return { topics, reportDigest, language }
 }
 
 function isTopicEnabled(preferences, type) {

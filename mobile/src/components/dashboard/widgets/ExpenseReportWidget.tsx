@@ -15,6 +15,7 @@ import {
 } from '@/src/api/expenseReport'
 import { useWidgetStyles } from '@/src/components/dashboard/widgetStyles'
 import { useAuth } from '@/src/context/AuthContext'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { useTenant } from '@/src/context/TenantContext'
 import { useTenantSessionKey } from '@/src/hooks/useTenantSessionKey'
 import { useTenantSessionReady } from '@/src/hooks/useTenantSessionReady'
@@ -22,11 +23,11 @@ import { fmtMoney } from '@/src/utils/format'
 
 type PaymentFilter = NonNullable<ExpenseRegisterQuery['paymentSource']>
 
-const PAYMENT_FILTERS: { key: PaymentFilter; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'bank', label: 'Bank' },
-  { key: 'cash', label: 'Cash' },
-  { key: 'other', label: 'Other' },
+const PAYMENT_FILTERS: { key: PaymentFilter; labelKey: string }[] = [
+  { key: 'all', labelKey: 'filterAll' },
+  { key: 'bank', labelKey: 'filterBank' },
+  { key: 'cash', labelKey: 'filterCash' },
+  { key: 'other', labelKey: 'filterOther' },
 ]
 
 type Props = {
@@ -44,6 +45,7 @@ function formatExpenseDate(value?: string) {
 export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }: Props) {
   const widgetStyles = useWidgetStyles()
   const { branding } = useTenant()
+  const { t } = useLanguage()
   const { token } = useAuth()
   const sessionReady = useTenantSessionReady()
   const tenantSessionKey = useTenantSessionKey()
@@ -73,21 +75,21 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
       setTotal(Number(res.total || 0))
       setCategories(res.categories || [])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load expense report')
+      setError(err instanceof Error ? err.message : t('expenseReportLoadFailed'))
       setItems([])
       setTotal(0)
     } finally {
       setLoading(false)
     }
-  }, [token, sessionReady, paymentFilter, categoryFilter])
+  }, [token, sessionReady, paymentFilter, categoryFilter, t])
 
   useEffect(() => {
     load()
   }, [load, refreshKey, tenantSessionKey])
 
   const categoryLabel = useMemo(
-    () => (categoryFilter ? categoryFilter : 'All categories'),
-    [categoryFilter],
+    () => (categoryFilter ? categoryFilter : t('allCategories')),
+    [categoryFilter, t],
   )
 
   const localStyles = useMemo(
@@ -207,7 +209,7 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
               onPress={() => setPaymentFilter(chip.key)}
             >
               <Text style={[localStyles.chipText, active ? localStyles.chipTextActive : null]}>
-                {chip.label}
+                {t(chip.labelKey)}
               </Text>
             </Pressable>
           )
@@ -216,12 +218,12 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
 
       <Pressable style={localStyles.categoryBtn} onPress={() => setCategoryModalOpen(true)}>
         <Text style={localStyles.categoryBtnText} numberOfLines={1}>
-          Category: {categoryLabel}
+          {t('expenseCategoryLabel', { category: categoryLabel })}
         </Text>
       </Pressable>
 
       {items.length === 0 ? (
-        <Text style={widgetStyles.empty}>No expenses in this period.</Text>
+        <Text style={widgetStyles.empty}>{t('expenseEmptyPeriod')}</Text>
       ) : (
         <ScrollView style={localStyles.list} nestedScrollEnabled showsVerticalScrollIndicator>
           {items.map((item) => (
@@ -229,7 +231,7 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
               <View style={localStyles.rowTop}>
                 <View style={localStyles.rowBody}>
                   <Text style={localStyles.rowTitle} numberOfLines={2}>
-                    {item.description || item.category || 'Expense'}
+                    {item.description || item.category || t('widgetExpenses')}
                   </Text>
                   <Text style={localStyles.rowMeta}>
                     {formatExpenseDate(item.date)}
@@ -258,7 +260,7 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
 
       {total > 0 ? (
         <Text style={localStyles.footer}>
-          Showing {items.length} of {total} expense{total === 1 ? '' : 's'} (YTD)
+          {t('expenseShowingYtd', { shown: items.length, total })}
         </Text>
       ) : null}
 
@@ -271,7 +273,7 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
         <Pressable style={localStyles.modalBackdrop} onPress={() => setCategoryModalOpen(false)}>
           <Pressable style={localStyles.modalSheet} onPress={(e) => e.stopPropagation()}>
             <View style={localStyles.modalHeader}>
-              <Text style={localStyles.modalTitle}>Filter by category</Text>
+              <Text style={localStyles.modalTitle}>{t('expenseFilterByCategory')}</Text>
             </View>
             <ScrollView>
               <Pressable
@@ -281,7 +283,7 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
                   setCategoryModalOpen(false)
                 }}
               >
-                <Text style={localStyles.modalOptionText}>All categories</Text>
+                <Text style={localStyles.modalOptionText}>{t('allCategories')}</Text>
               </Pressable>
               {categories.map((cat) => (
                 <Pressable

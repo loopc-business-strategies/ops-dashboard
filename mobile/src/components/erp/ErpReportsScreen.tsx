@@ -139,7 +139,7 @@ export default function ErpReportsScreen({
       return
     }
     if (Date.now() < rateLimitCooldownUntilRef.current) {
-      setError('Too many report requests. Please wait and try again.')
+      setError(t('erpRateLimited'))
       setLoading(false)
       return
     }
@@ -221,7 +221,7 @@ export default function ErpReportsScreen({
         if (isRateLimitError(e)) {
           rateLimitCooldownUntilRef.current = Date.now() + REPORT_RATE_LIMIT_COOLDOWN_MS
         }
-        if (seq === refreshSeqRef.current) setError(e instanceof Error ? e.message : 'Failed to load report')
+        if (seq === refreshSeqRef.current) setError(e instanceof Error ? e.message : t('erpLoadFailed'))
       } finally {
         if (refreshRef.current.key === requestKey) {
           refreshRef.current = { key: '', promise: null }
@@ -306,7 +306,7 @@ export default function ErpReportsScreen({
       })
       setLedgerRows((led as { report?: unknown[] })?.report || [])
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load ledger')
+      setError(e instanceof Error ? e.message : t('erpLedgerLoadFailed'))
     }
   }, [token, allowed, reportView, selectedAccountId, dateCtx.commonRange])
 
@@ -648,7 +648,7 @@ export default function ErpReportsScreen({
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Ledger drilldown</Text>
           <TextInput
-            placeholder="Search account code or name"
+            placeholder={t('erpSearchAccount')}
             placeholderTextColor="#9CA3AF"
             value={accountQuery}
             onChangeText={setAccountQuery}
@@ -663,7 +663,7 @@ export default function ErpReportsScreen({
                   setSelectedAccountId(a._id)
                   getLedgerReport(token, { accountId: a._id, ...dateCtx.commonRange })
                     .then((led) => setLedgerRows((led as { report?: unknown[] })?.report || []))
-                    .catch((e) => setError(e instanceof Error ? e.message : 'Ledger failed'))
+                    .catch((e) => setError(e instanceof Error ? e.message : t('erpLedgerFailed')))
                 }}
                 style={[styles.accRow, selectedAccountId === a._id && styles.accRowOn]}
               >

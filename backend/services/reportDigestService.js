@@ -1,7 +1,9 @@
 const Ledger = require('../models/Ledger')
 const ChartOfAccount = require('../models/ChartOfAccount')
 const MetalRate = require('../models/MetalRate')
+const InventoryItem = require('../models/InventoryItem')
 const { mergeNotificationPreferences } = require('./notificationPreferences')
+const { digestT, normalizeDigestLanguage } = require('./reportDigestI18n')
 const { MOBILE_APP_NAME } = require('../config/mobileApp')
 const { runWithTenantConnection } = require('../db/tenantModelProxy')
 const { connectTenant } = require('../db/tenantConnections')
@@ -25,9 +27,21 @@ function fmtMoney(n, currency = 'USD') {
 
 /** Skip display-rounded USD 0.00 (and tiny float noise) from digest lines. */
 const ZERO_MONEY_EPS = 0.005
+const ZERO_QTY_EPS = 0.0005
 
 function isNonZeroMoney(n) {
   return Math.abs(Number(n) || 0) >= ZERO_MONEY_EPS
+}
+
+function isInventoryReportProduct(category) {
+  const raw = String(category || '')
+  if (raw.includes('recordType=product')) return true
+  return !raw.includes('mainStock=')
+}
+
+function fmtQty(n) {
+  const v = Number(n) || 0
+  return v.toLocaleString('en-US', { maximumFractionDigits: 3 })
 }
 
 async function withTenantModels(tenant, fn) {
@@ -38,7 +52,8 @@ async function withTenantModels(tenant, fn) {
 async function buildReportDigestText(tenant, preferences = {}) {
   const merged = mergeNotificationPreferences(preferences)
   const digest = merged.reportDigest
-  const lines = [`${MOBILE_APP_NAME} daily report`]
+  const lang = normalizeDigestLanguage(merged.language || digest.language)
+  const lines = [digestT(lang, 'title', { app: MOBILE_APP_NAME })]
 
   return withTenantModels(tenant, async () => {
     const from = startOfToday()
@@ -65,7 +80,7 @@ async function buildReportDigestText(tenant, preferences = {}) {
       }
       const expenseShown = Math.max(0, expenseTotal)
       if (isNonZeroMoney(expenseShown)) {
-        lines.push(`Expenses today: ${fmtMoney(expenseShown)}`)
+        lines.push(digestT(lang, 'expensesToday', { amount: fmtMoney(expenseShown) }))
       }
     }
 
@@ -93,7 +108,7 @@ async function buildReportDigestText(tenant, preferences = {}) {
         }
       }
       if (isNonZeroMoney(balance)) {
-        lines.push(`Bank & cash: ${fmtMoney(balance)}`)
+        lines.push(digestT(lang, 'bankCash', { amount: fmtMoney(balance) }))
       }
     }
 
@@ -101,7 +116,34 @@ async function buildReportDigestText(tenant, preferences = {}) {
       const rate = await MetalRate.findOne({}).sort({ updatedAt: -1 }).lean()
       const gold = Number(rate?.goldPrice || 0)
       const unit = String(rate?.priceUnit || 'USD/oz')
-      if (gold > 0) lines.push(`Gold: ${gold.toFixed(2)} ${unit}`)
+      if (gold > 0) {
+        lines.push(digestT(lang, 'gold', { price: gold.toFixed(2), unit }))
+      }
+    }
+
+    if (digest.includeInventorySummary) {
+      const products = await InventoryItem.find({
+        isDeleted: { $ne: true },
+      })
+        .select('name category quantity')
+        .limit(2000)
+        .lean()
+
+      let itemCount = 0
+      let grossQty = 0
+      for (const item of products) {
+        if (!isInventoryReportProduct(item.category)) continue
+        const qty = Number(item.quantity || 0)
+        if (!(qty > ZERO_QTY_EPS)) continue
+        itemCount += 1
+        grossQty += qty
+      }
+      if (itemCount > 0 && grossQty > ZERO_QTY_EPS) {
+        lines.push(digestT(lang, 'inventory', {
+          items: String(itemCount),
+          qty: fmtQty(grossQty),
+        }))
+      }
     }
 
     return lines.join('\n')
