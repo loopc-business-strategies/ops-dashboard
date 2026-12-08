@@ -438,13 +438,12 @@ export default function SettingsScreen() {
             onChangeText={setDigestTime}
             placeholder="08:00"
           />
-          {(['includeExpensesToday', 'includeSalesToday', 'includeBankCashBalance', 'includeGoldPrice'] as const).map((key) => (
+          {(['includeExpensesToday', 'includeBankCashBalance', 'includeGoldPrice'] as const).map((key) => (
             <View key={key} style={styles.topicRow}>
               <Text style={styles.topicLabel}>
                 {key === 'includeExpensesToday' ? 'Expenses today'
-                  : key === 'includeSalesToday' ? 'Sales today'
-                    : key === 'includeBankCashBalance' ? 'Bank & cash'
-                      : 'Gold price'}
+                  : key === 'includeBankCashBalance' ? 'Bank & cash'
+                    : 'Gold price'}
               </Text>
               <Switch
                 value={prefs.reportDigest[key] !== false}

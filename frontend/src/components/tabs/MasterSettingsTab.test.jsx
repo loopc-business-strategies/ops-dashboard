@@ -31,7 +31,7 @@ vi.mock('../../api/notifications', () => ({
         enabled: true,
         timeLocal: '08:00',
         includeExpensesToday: true,
-        includeSalesToday: true,
+        includeSalesToday: false,
         includeBankCashBalance: true,
         includeGoldPrice: true,
       },

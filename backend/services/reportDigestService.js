@@ -1,5 +1,4 @@
 const Ledger = require('../models/Ledger')
-const Transaction = require('../models/Transaction')
 const ChartOfAccount = require('../models/ChartOfAccount')
 const MetalRate = require('../models/MetalRate')
 const { mergeNotificationPreferences } = require('./notificationPreferences')
@@ -60,16 +59,7 @@ async function buildReportDigestText(tenant, preferences = {}) {
       lines.push(`Expenses today: ${fmtMoney(Math.max(0, expenseTotal))}`)
     }
 
-    if (digest.includeSalesToday) {
-      const sales = await Transaction.find({
-        isDeleted: { $ne: true },
-        status: 'posted',
-        type: { $in: ['sale', 'receipt'] },
-        date: { $gte: from, $lte: to },
-      }).select('amount currency type').lean()
-      const total = sales.reduce((sum, row) => sum + Number(row.amount || 0), 0)
-      lines.push(`Sales/receipts today: ${fmtMoney(total)} (${sales.length} posted)`)
-    }
+    // Sales/receipts today intentionally omitted from Nexa push digest.
 
     if (digest.includeBankCashBalance) {
       const cashBank = await ChartOfAccount.find({

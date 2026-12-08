@@ -28,7 +28,7 @@ const DEFAULT_REPORT_DIGEST = {
   enabled: true,
   timeLocal: '08:00',
   includeExpensesToday: true,
-  includeSalesToday: true,
+  includeSalesToday: false,
   includeBankCashBalance: true,
   includeGoldPrice: true,
 }
@@ -54,6 +54,8 @@ function mergeNotificationPreferences(input = {}) {
   const reportDigest = {
     ...DEFAULT_REPORT_DIGEST,
     ...(input.reportDigest && typeof input.reportDigest === 'object' ? input.reportDigest : {}),
+    // Nexa digest no longer includes sales/receipts today.
+    includeSalesToday: false,
   }
   return { topics, reportDigest }
 }

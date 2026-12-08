@@ -286,7 +286,6 @@ export default function MasterSettingsTab() {
           />
         </label>
         <SwitchToggle checked={prefs.reportDigest.includeExpensesToday !== false} onChange={() => toggleDigestFlag('includeExpensesToday')} label="Expenses today" />
-        <SwitchToggle checked={prefs.reportDigest.includeSalesToday !== false} onChange={() => toggleDigestFlag('includeSalesToday')} label="Sales / receipts today" />
         <SwitchToggle checked={prefs.reportDigest.includeBankCashBalance !== false} onChange={() => toggleDigestFlag('includeBankCashBalance')} label="Bank & cash balance" />
         <SwitchToggle checked={prefs.reportDigest.includeGoldPrice !== false} onChange={() => toggleDigestFlag('includeGoldPrice')} label="Gold price" />
       </section>
