@@ -1980,6 +1980,22 @@ router.get('/reports/dashboard', protect, reportExportLimiter, async (req, res) 
   }
 })
 
+  /** Plant-wide floor production snapshot for Nexa Home Production card. */
+  router.get('/reports/production-summary', protect, reportExportLimiter, async (req, res) => {
+    try {
+      if (!canReadErpDashboardReport(req.user)) {
+        return res.status(403).json({ success: false, message: 'Forbidden' })
+      }
+      const date = String(req.query.date || '').trim()
+      const { getPlantProductionSummary } = require('../../services/mgFloor/plantProductionSummary')
+      const summary = await getPlantProductionSummary(date ? { date } : {})
+      res.json({ success: true, ...summary })
+    } catch (err) {
+      console.error('[reports] production-summary error:', err)
+      res.status(500).json({ success: false, message: 'Internal server error' })
+    }
+  })
+
 }
 
 module.exports = {

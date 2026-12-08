@@ -5,6 +5,7 @@ const DIGEST_STRINGS = {
     bankCash: 'Bank & cash: {amount}',
     gold: 'Gold: {price} {unit}',
     inventory: 'Inventory: {parts}',
+    pnl: 'P&L (MTD): {amount}',
   },
   ru: {
     title: 'Ежедневный отчёт {app}',
@@ -12,6 +13,7 @@ const DIGEST_STRINGS = {
     bankCash: 'Банк и касса: {amount}',
     gold: 'Золото: {price} {unit}',
     inventory: 'Склад: {parts}',
+    pnl: 'P&L (с начала месяца): {amount}',
   },
   uz: {
     title: '{app} kunlik hisobot',
@@ -19,6 +21,7 @@ const DIGEST_STRINGS = {
     bankCash: 'Bank va naqd: {amount}',
     gold: 'Oltin: {price} {unit}',
     inventory: 'Ombor: {parts}',
+    pnl: 'P&L (oy boshidan): {amount}',
   },
 }
 

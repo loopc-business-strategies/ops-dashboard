@@ -34,6 +34,7 @@ const DEFAULT_REPORT_DIGEST = {
   includeBankCashBalance: true,
   includeGoldPrice: true,
   includeInventorySummary: true,
+  includeProfitLoss: true,
 }
 
 const TOPIC_ALIASES = {

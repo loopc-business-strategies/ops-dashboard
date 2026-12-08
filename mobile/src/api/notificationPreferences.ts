@@ -10,6 +10,7 @@ export type ReportDigestPrefs = {
   includeBankCashBalance: boolean
   includeGoldPrice: boolean
   includeInventorySummary: boolean
+  includeProfitLoss: boolean
   language?: 'en' | 'ru' | 'uz'
 }
 

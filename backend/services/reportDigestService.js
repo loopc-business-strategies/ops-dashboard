@@ -25,6 +25,42 @@ function endOfToday() {
   return d
 }
 
+function startOfMonth() {
+  const d = new Date()
+  d.setDate(1)
+  d.setHours(0, 0, 0, 0)
+  return d
+}
+
+async function sumAccountTypeActivity(accountTypeMatchers, from, to) {
+  const accounts = await ChartOfAccount.find({
+    isDeleted: { $ne: true },
+    accountType: { $in: accountTypeMatchers },
+  })
+    .select('_id')
+    .limit(400)
+    .lean()
+  const ids = accounts.map((a) => a._id)
+  if (!ids.length) return 0
+
+  const rows = await Ledger.find({
+    isDeleted: { $ne: true },
+    date: { $gte: from, $lte: to },
+    $or: [{ debitAccountId: { $in: ids } }, { creditAccountId: { $in: ids } }],
+  })
+    .select('amount exchangeRate debitAccountId creditAccountId')
+    .lean()
+
+  let total = 0
+  const idSet = new Set(ids.map((id) => String(id)))
+  for (const row of rows) {
+    const amt = Number(row.amount || 0) * Number(row.exchangeRate || 1)
+    if (idSet.has(String(row.debitAccountId))) total += amt
+    if (idSet.has(String(row.creditAccountId))) total -= amt
+  }
+  return total
+}
+
 function fmtMoney(n, currency = 'USD') {
   return formatMoney(n, currency)
 }
@@ -125,6 +161,18 @@ async function buildReportDigestText(tenant, preferences = {}) {
       const parts = formatInventoryMetalParts(metalRows)
       if (parts) {
         lines.push(digestT(lang, 'inventory', { parts }))
+      }
+    }
+
+    if (digest.includeProfitLoss) {
+      const monthFrom = startOfMonth()
+      // Debit-positive on expense / credit-positive on income → flip income sign for net profit.
+      const expenseMtd = await sumAccountTypeActivity(['Expense', 'expense'], monthFrom, to)
+      const incomeMtdRaw = await sumAccountTypeActivity(['Income', 'income', 'Revenue', 'revenue'], monthFrom, to)
+      const incomeMtd = -incomeMtdRaw
+      const netProfit = incomeMtd - Math.max(0, expenseMtd)
+      if (isNonZeroMoney(netProfit)) {
+        lines.push(digestT(lang, 'pnl', { amount: fmtMoney(netProfit) }))
       }
     }
 

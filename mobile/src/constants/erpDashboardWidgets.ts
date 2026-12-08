@@ -6,6 +6,7 @@ export type ErpDashWidgetId =
   | 'margins'
   | 'netting'
   | 'volume'
+  | 'production'
 
 export type ErpDashWidgetMeta = {
   id: ErpDashWidgetId
@@ -15,15 +16,15 @@ export type ErpDashWidgetMeta = {
 }
 
 /**
- * Home dashboard order (no AP/AR):
- * 1 bank/cash → 2 inventory report → 3 expenses → 4 expense report → 5 margins → 6 net position → 7 volume
+ * Home dashboard order (no AP/AR, no expense report — detail is on Transactions):
+ * bank → inventory → expenses → margins → netting → volume → production
  */
 export const ERP_DASH_WIDGETS: ErpDashWidgetMeta[] = [
   { id: 'bank', labelKey: 'widgetBank', icon: '🏦' },
   { id: 'inventoryReport', labelKey: 'widgetInventoryReport', icon: '📦' },
   { id: 'expenses', labelKey: 'widgetExpenses', icon: '📋' },
-  { id: 'expenseReport', labelKey: 'widgetExpenseReport', icon: '🧾' },
   { id: 'margins', labelKey: 'widgetMargins', icon: '📊' },
   { id: 'netting', labelKey: 'widgetNetting', icon: '📌' },
   { id: 'volume', labelKey: 'widgetVolume', icon: '📈' },
+  { id: 'production', labelKey: 'widgetProduction', icon: '🏭' },
 ]

@@ -23,7 +23,13 @@ describe('mergeNotificationPreferences digest extras', () => {
     const merged = mergeNotificationPreferences({ language: 'RU' })
     expect(merged.language).toBe('ru')
     expect(merged.reportDigest.includeInventorySummary).toBe(true)
+    expect(merged.reportDigest.includeProfitLoss).toBe(true)
     expect(merged.reportDigest.includeSalesToday).toBe(false)
     expect(merged.reportDigest.language).toBe('ru')
+  })
+
+  test('digestT localizes P&L line', () => {
+    expect(digestT('en', 'pnl', { amount: '$12.00 USD' })).toBe('P&L (MTD): $12.00 USD')
+    expect(digestT('ru', 'pnl', { amount: '$12.00 USD' })).toContain('P&L')
   })
 })

@@ -7,6 +7,7 @@ import { ExpensesWidget } from '@/src/components/dashboard/widgets/ExpensesWidge
 import { ExpenseReportWidget } from '@/src/components/dashboard/widgets/ExpenseReportWidget'
 import { InventoryReportWidget } from '@/src/components/dashboard/widgets/InventoryReportWidget'
 import { VolumeWidget } from '@/src/components/dashboard/widgets/VolumeWidget'
+import { ProductionWidget } from '@/src/components/dashboard/widgets/ProductionWidget'
 
 type Props = {
   id: ErpDashWidgetId
@@ -50,6 +51,8 @@ export function renderDashboardWidget({
       return <ExpenseReportWidget refreshKey={refreshKey} baseCurrencyCode={baseCurrencyCode} />
     case 'volume':
       return <VolumeWidget dashboard={dashboard} baseCurrencyCode={baseCurrencyCode} />
+    case 'production':
+      return <ProductionWidget refreshKey={refreshKey} />
     default:
       return null
   }

@@ -46,6 +46,11 @@ function OperationListItem({ entry, branding, onPress }: OperationListItemProps)
         <Text style={itemStyles.subtitle} numberOfLines={1}>
           {entry.subtitle || categoryLabel(entry.categoryKey)}
         </Text>
+        {entry.narration ? (
+          <Text style={itemStyles.narration} numberOfLines={2}>
+            {entry.narration}
+          </Text>
+        ) : null}
       </View>
       <View style={itemStyles.amountCol}>
         <Text style={itemStyles.amount}>{formatMoneyAmount(signed, entry.currency, true)}</Text>
@@ -80,6 +85,7 @@ function useItemStyles(b: MobileTenantBranding) {
     body: { flex: 1, minWidth: 0 },
     title: { fontSize: 15, fontWeight: '700', color: b.colors.text },
     subtitle: { fontSize: 12, color: b.colors.muted, marginTop: 2 },
+    narration: { fontSize: 12, color: b.colors.text, marginTop: 3, lineHeight: 16 },
     amountCol: { alignItems: 'flex-end', maxWidth: '42%' },
     amount: { fontSize: 14, fontWeight: '700', color: b.colors.text },
     accountRef: { fontSize: 11, color: b.colors.muted, marginTop: 2 },

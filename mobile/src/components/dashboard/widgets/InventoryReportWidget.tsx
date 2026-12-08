@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -15,7 +15,6 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { useTenant } from '@/src/context/TenantContext'
 import { useTenantSessionKey } from '@/src/hooks/useTenantSessionKey'
 import { useTenantSessionReady } from '@/src/hooks/useTenantSessionReady'
-import { buildInventoryExportPayload } from '@/src/utils/inventoryExport'
 import {
   buildInventoryReportGroups,
   formatInventoryQty,
@@ -25,6 +24,8 @@ import {
 type Props = {
   refreshKey?: number | string
 }
+
+const DEFAULT_METAL = 'gold'
 
 export function InventoryReportWidget({ refreshKey = 0 }: Props) {
   const widgetStyles = useWidgetStyles()
@@ -37,12 +38,11 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
   tenantSessionKeyRef.current = tenantSessionKey
 
   const [products, setProducts] = useState<InventoryProduct[]>([])
-  const [metalFilter, setMetalFilter] = useState('all')
-  const [includeZeroQty, setIncludeZeroQty] = useState(false)
+  const [metalFilter, setMetalFilter] = useState(DEFAULT_METAL)
+  const [metalPickerOpen, setMetalPickerOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
-  const [exportStatus, setExportStatus] = useState('')
 
   const load = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
     if (!token || !sessionReady) {
@@ -76,70 +76,53 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
   useEffect(() => {
     setProducts([])
     setError('')
-    setMetalFilter('all')
-    setIncludeZeroQty(false)
-    setExportStatus('')
+    setMetalFilter(DEFAULT_METAL)
+    setMetalPickerOpen(false)
     setLoading(true)
     void load('initial')
   }, [tenantSessionKey, load])
 
   useEffect(() => {
-    // Home pull-to-refresh bumps refreshKey — soft-reload without blanking the card.
     if (Number(refreshKey) <= 0) return
     void load(productsLenRef.current > 0 ? 'refresh' : 'initial')
   }, [refreshKey, load])
 
-  const allGroups = useMemo(
-    () => buildInventoryReportGroups(products, { includeZeroQty }),
-    [products, includeZeroQty],
-  )
+  const metalOptions = useMemo(() => {
+    const fromData = listInventoryMetalFilters(
+      buildInventoryReportGroups(products, { includeZeroQty: false }),
+    )
+    const byKey = new Map(fromData.map((m) => [m.key, m]))
+    if (!byKey.has(DEFAULT_METAL)) {
+      byKey.set(DEFAULT_METAL, { key: DEFAULT_METAL, label: 'Gold' })
+    }
+    // Prefer Gold first, then other metals alphabetically by label.
+    return [...byKey.values()].sort((a, b) => {
+      if (a.key === DEFAULT_METAL) return -1
+      if (b.key === DEFAULT_METAL) return 1
+      return a.label.localeCompare(b.label)
+    })
+  }, [products])
+
+  const selectedMetal = useMemo(() => {
+    return metalOptions.find((m) => m.key === metalFilter) || metalOptions[0] || {
+      key: DEFAULT_METAL,
+      label: 'Gold',
+    }
+  }, [metalOptions, metalFilter])
 
   const groups = useMemo(
     () =>
       buildInventoryReportGroups(products, {
-        includeZeroQty,
-        metalFilter,
+        includeZeroQty: false,
+        metalFilter: selectedMetal.key,
       }),
-    [products, includeZeroQty, metalFilter],
+    [products, selectedMetal.key],
   )
-
-  const metalChips = useMemo(() => {
-    const metals = listInventoryMetalFilters(allGroups)
-    return [{ key: 'all', label: t('inventoryFilterAll') }, ...metals]
-  }, [allGroups, t])
 
   const itemCount = useMemo(
     () => groups.reduce((sum, g) => sum + g.products.length, 0),
     [groups],
   )
-
-  const shareExport = useCallback(async () => {
-    setExportStatus('')
-    const payload = buildInventoryExportPayload(groups, {
-      title: t('widgetInventoryReport'),
-      generated: t('inventoryExportGenerated'),
-      groupedBy: t('inventoryExportGrouped'),
-      item: t('inventoryItem'),
-      pcs: t('inventoryPcs'),
-      gross: t('inventoryGross'),
-      purity: t('inventoryPurity'),
-      pure: t('inventoryPure'),
-      total: t('inventoryTotal'),
-    })
-    if (!payload) {
-      setExportStatus(t('inventoryExportEmpty'))
-      return
-    }
-    try {
-      // CSV body travels with the share sheet — Excel / Sheets open it as a spreadsheet.
-      await Share.share({
-        title: payload.fileBase,
-        message: payload.csv,
-      })
-    } catch {
-      setExportStatus(t('inventoryExportFailed'))
-    }
-  }, [groups, t])
 
   const localStyles = useMemo(
     () =>
@@ -149,50 +132,25 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
-          marginBottom: 8,
+          marginBottom: 10,
         },
-        refreshHint: { fontSize: 11, color: branding.colors.muted, fontWeight: '600' },
-        exportBtn: {
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: branding.colors.primary,
-          backgroundColor: '#FFF7ED',
-        },
-        exportBtnDisabled: { opacity: 0.5 },
-        exportBtnText: { fontSize: 11, fontWeight: '800', color: branding.colors.primary },
-        filterRow: {
+        refreshHint: { fontSize: 11, color: branding.colors.muted, fontWeight: '600', flex: 1 },
+        metalSelect: {
+          minWidth: 120,
+          maxWidth: '55%',
           flexDirection: 'row',
-          flexWrap: 'wrap',
-          gap: 6,
-          marginBottom: 8,
-        },
-        chip: {
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderRadius: 999,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderRadius: 8,
           borderWidth: 1,
           borderColor: '#E5E7EB',
           backgroundColor: '#FAFAFA',
         },
-        chipActive: {
-          borderColor: branding.colors.success,
-          backgroundColor: '#ECFDF5',
-        },
-        chipText: { fontSize: 11, fontWeight: '700', color: branding.colors.muted },
-        chipTextActive: { color: branding.colors.success },
-        zeroToggle: {
-          alignSelf: 'flex-start',
-          marginBottom: 8,
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: '#E5E7EB',
-          backgroundColor: '#F9FAFB',
-        },
-        zeroToggleText: { fontSize: 11, fontWeight: '700', color: branding.colors.text },
+        metalSelectLabel: { fontSize: 13, fontWeight: '700', color: branding.colors.text },
+        metalSelectChevron: { fontSize: 12, color: branding.colors.muted, fontWeight: '700' },
         list: { maxHeight: 420 },
         colHeader: {
           flexDirection: 'row',
@@ -230,10 +188,8 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
           borderBottomColor: '#F3F4F6',
           gap: 4,
         },
-        rowZero: { backgroundColor: '#FFFBEB' },
         rowItem: { flex: 1.4, minWidth: 0 },
         rowTitle: { fontSize: 12, fontWeight: '700', color: branding.colors.text },
-        rowZeroBadge: { fontSize: 10, fontWeight: '700', color: '#B45309', marginTop: 2 },
         cellPcs: { width: 44, fontSize: 11, color: branding.colors.muted, textAlign: 'right' },
         cellGross: { width: 64, fontSize: 11, fontWeight: '700', color: branding.colors.text, textAlign: 'right' },
         cellPurity: { width: 52, fontSize: 11, color: branding.colors.muted, textAlign: 'right' },
@@ -253,6 +209,42 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
         emptyWrap: { paddingVertical: 16, alignItems: 'center', gap: 8 },
         emptyTitle: { fontSize: 13, fontWeight: '700', color: branding.colors.text, textAlign: 'center' },
         emptyHint: { fontSize: 12, color: branding.colors.muted, textAlign: 'center', lineHeight: 18 },
+        modalBackdrop: {
+          flex: 1,
+          backgroundColor: 'rgba(0,0,0,0.45)',
+          justifyContent: 'flex-end',
+        },
+        modalCard: {
+          backgroundColor: '#FFFFFF',
+          borderTopLeftRadius: 16,
+          borderTopRightRadius: 16,
+          maxHeight: '55%',
+          paddingTop: 12,
+          paddingBottom: 20,
+        },
+        modalHeader: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 16,
+          paddingBottom: 8,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: '#E5E7EB',
+        },
+        modalTitle: { fontSize: 16, fontWeight: '700', color: '#111827' },
+        modalClose: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
+        option: {
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: '#F3F4F6',
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        },
+        optionActive: { backgroundColor: '#ECFDF5' },
+        optionLabel: { fontSize: 15, fontWeight: '600', color: '#111827' },
+        optionCheck: { fontSize: 14, fontWeight: '700', color: branding.colors.success },
       }),
     [branding.colors],
   )
@@ -279,84 +271,39 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
     )
   }
 
-  const hasFilters = metalFilter !== 'all' || includeZeroQty
-  const emptyLabel = metalFilter !== 'all' ? t('inventoryNoMatches') : t('inventoryNoItems')
-
   return (
     <View>
       <View style={localStyles.toolbar}>
         {refreshing ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
             <ActivityIndicator size="small" color={branding.colors.primary} />
             <Text style={localStyles.refreshHint}>{t('inventoryUpdating')}</Text>
           </View>
         ) : (
-          <Text style={localStyles.refreshHint}>
-            {error ? error : t('inventoryPullHint')}
-          </Text>
+          <Text style={localStyles.refreshHint}>{error ? error : t('inventoryMetal')}</Text>
         )}
         <Pressable
-          style={[localStyles.exportBtn, itemCount === 0 ? localStyles.exportBtnDisabled : null]}
-          onPress={() => void shareExport()}
-          disabled={itemCount === 0}
+          style={localStyles.metalSelect}
+          onPress={() => setMetalPickerOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t('inventoryMetal')}
         >
-          <Text style={localStyles.exportBtnText}>{t('inventoryExport')}</Text>
+          <Text style={localStyles.metalSelectLabel} numberOfLines={1}>
+            {selectedMetal.label}
+          </Text>
+          <Text style={localStyles.metalSelectChevron}>▾</Text>
         </Pressable>
       </View>
 
-      {exportStatus ? (
-        <Text style={[localStyles.refreshHint, { marginBottom: 8, color: branding.colors.danger }]}>
-          {exportStatus}
-        </Text>
-      ) : null}
-
-      <View style={localStyles.filterRow}>
-        {metalChips.map((chip) => {
-          const active = metalFilter === chip.key
-          return (
-            <Pressable
-              key={chip.key}
-              style={[localStyles.chip, active ? localStyles.chipActive : null]}
-              onPress={() => setMetalFilter(chip.key)}
-            >
-              <Text style={[localStyles.chipText, active ? localStyles.chipTextActive : null]}>
-                {chip.label}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </View>
-
-      <Pressable style={localStyles.zeroToggle} onPress={() => setIncludeZeroQty((v) => !v)}>
-        <Text style={localStyles.zeroToggleText}>
-          {includeZeroQty ? t('inventoryHideZero') : t('inventoryShowZero')}
-        </Text>
-      </Pressable>
-
       {groups.length === 0 ? (
         <View style={localStyles.emptyWrap}>
-          <Text style={localStyles.emptyTitle}>{emptyLabel}</Text>
-          <Text style={localStyles.emptyHint}>
-            {hasFilters ? t('inventoryEmptyFilterHint') : t('inventoryEmptyStockHint')}
-          </Text>
-          {hasFilters ? (
-            <Pressable
-              onPress={() => {
-                setMetalFilter('all')
-                setIncludeZeroQty(false)
-              }}
-            >
-              <Text style={{ color: branding.colors.primary, fontWeight: '700', fontSize: 13 }}>
-                {t('inventoryClearFilters')}
-              </Text>
-            </Pressable>
-          ) : (
-            <Pressable onPress={() => void load('refresh')}>
-              <Text style={{ color: branding.colors.primary, fontWeight: '700', fontSize: 13 }}>
-                {t('retry')}
-              </Text>
-            </Pressable>
-          )}
+          <Text style={localStyles.emptyTitle}>{t('inventoryNoMatches')}</Text>
+          <Text style={localStyles.emptyHint}>{t('inventoryEmptyFilterHint')}</Text>
+          <Pressable onPress={() => void load('refresh')}>
+            <Text style={{ color: branding.colors.primary, fontWeight: '700', fontSize: 13 }}>
+              {t('retry')}
+            </Text>
+          </Pressable>
         </View>
       ) : (
         <ScrollView style={localStyles.list} nestedScrollEnabled showsVerticalScrollIndicator>
@@ -373,25 +320,21 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
               <View style={localStyles.metalHeader}>
                 <Text style={localStyles.metalHeaderText}>{group.metal}</Text>
               </View>
-              {group.products.map((product) => {
-                const isZero = product.grossQty <= 0
-                return (
-                  <View key={product.id} style={[localStyles.row, isZero ? localStyles.rowZero : null]}>
-                    <View style={localStyles.rowItem}>
-                      <Text style={localStyles.rowTitle} numberOfLines={2}>
-                        {product.name}
-                      </Text>
-                      {isZero ? <Text style={localStyles.rowZeroBadge}>0 stock</Text> : null}
-                    </View>
-                    <Text style={localStyles.cellPcs}>
-                      {product.pcs == null ? '—' : formatInventoryQty(product.pcs, 0)}
+              {group.products.map((product) => (
+                <View key={product.id} style={localStyles.row}>
+                  <View style={localStyles.rowItem}>
+                    <Text style={localStyles.rowTitle} numberOfLines={2}>
+                      {product.name}
                     </Text>
-                    <Text style={localStyles.cellGross}>{formatInventoryQty(product.grossQty)}</Text>
-                    <Text style={localStyles.cellPurity}>{product.purity || '—'}</Text>
-                    <Text style={localStyles.cellPure}>{formatInventoryQty(product.pureQty)}</Text>
                   </View>
-                )
-              })}
+                  <Text style={localStyles.cellPcs}>
+                    {product.pcs == null ? '—' : formatInventoryQty(product.pcs, 0)}
+                  </Text>
+                  <Text style={localStyles.cellGross}>{formatInventoryQty(product.grossQty)}</Text>
+                  <Text style={localStyles.cellPurity}>{product.purity || '—'}</Text>
+                  <Text style={localStyles.cellPure}>{formatInventoryQty(product.pureQty)}</Text>
+                </View>
+              ))}
               <View style={localStyles.groupTotal}>
                 <Text style={localStyles.groupTotalLabel}>{t('inventoryTotal')}</Text>
                 <Text style={localStyles.cellPcs}>
@@ -411,6 +354,42 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
       {itemCount > 0 ? (
         <Text style={localStyles.footer}>{t('inventoryShowing', { count: itemCount })}</Text>
       ) : null}
+
+      <Modal
+        visible={metalPickerOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setMetalPickerOpen(false)}
+      >
+        <Pressable style={localStyles.modalBackdrop} onPress={() => setMetalPickerOpen(false)}>
+          <Pressable style={localStyles.modalCard} onPress={(e) => e.stopPropagation()}>
+            <View style={localStyles.modalHeader}>
+              <Text style={localStyles.modalTitle}>{t('inventoryMetal')}</Text>
+              <Pressable onPress={() => setMetalPickerOpen(false)}>
+                <Text style={localStyles.modalClose}>{t('close')}</Text>
+              </Pressable>
+            </View>
+            <ScrollView>
+              {metalOptions.map((option) => {
+                const active = option.key === selectedMetal.key
+                return (
+                  <Pressable
+                    key={option.key}
+                    style={[localStyles.option, active ? localStyles.optionActive : null]}
+                    onPress={() => {
+                      setMetalFilter(option.key)
+                      setMetalPickerOpen(false)
+                    }}
+                  >
+                    <Text style={localStyles.optionLabel}>{option.label}</Text>
+                    {active ? <Text style={localStyles.optionCheck}>✓</Text> : null}
+                  </Pressable>
+                )
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   )
 }

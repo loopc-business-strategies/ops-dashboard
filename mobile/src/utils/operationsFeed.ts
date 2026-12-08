@@ -11,6 +11,7 @@ import {
 } from '@/src/constants/transactionTypes'
 import {
   getTransactionDescription,
+  getTransactionNarration,
   getTransactionPartyLabel,
 } from '@/src/utils/transactionFilters'
 import { formatAmount } from '@/src/utils/money'
@@ -25,6 +26,7 @@ export type OperationEntry =
       currency: string
       title: string
       subtitle: string
+      narration: string
       accountRef: string
       isOutcome: boolean
       isIncome: boolean
@@ -40,6 +42,7 @@ export type OperationEntry =
       currency: string
       title: string
       subtitle: string
+      narration: string
       accountRef: string
       isOutcome: boolean
       isIncome: boolean
@@ -217,6 +220,8 @@ function transactionToOperation(tx: TransactionRow, baseCurrency: string): Opera
   const debitCode = tx.debitAccountId?.accountCode
   const creditCode = tx.creditAccountId?.accountCode
 
+  const title = getTransactionPartyLabel(tx)
+  const narration = getTransactionNarration(tx)
   return {
     kind: 'transaction',
     id: tx._id,
@@ -224,8 +229,9 @@ function transactionToOperation(tx: TransactionRow, baseCurrency: string): Opera
     categoryKey: transactionCategoryKey(apiType),
     amount,
     currency,
-    title: getTransactionPartyLabel(tx),
+    title,
     subtitle: apiTypeToLabel(apiType),
+    narration: narration && narration !== title ? narration : '',
     accountRef: resolveAccountRef(debitCode, creditCode),
     isOutcome: isOutcomeTransactionType(apiType),
     isIncome: isIncomeTransactionType(apiType),
@@ -239,6 +245,8 @@ function jvToOperation(voucher: GroupedJvVoucher, baseCurrency: string): Operati
   const amount = Number(voucher.totalBaseAmount || 0)
   const currency = String(baseCurrency || 'USD').trim().toUpperCase() || 'USD'
 
+  const title = voucher.voucherNo !== '—' ? voucher.voucherNo : voucher.narration
+  const narration = String(voucher.narration || '').trim()
   return {
     kind: 'jv',
     id: voucher.key,
@@ -247,8 +255,9 @@ function jvToOperation(voucher: GroupedJvVoucher, baseCurrency: string): Operati
     jvType: jvType === 'bank_jv' ? 'bank_jv' : 'journal',
     amount,
     currency,
-    title: voucher.voucherNo !== '—' ? voucher.voucherNo : voucher.narration,
+    title,
     subtitle: jvType === 'bank_jv' ? 'Bank JV' : 'Normal JV',
+    narration: narration && narration !== title ? narration : '',
     accountRef: resolveAccountRef(voucher.debitAccounts.split(',')[0], voucher.creditAccounts.split(',')[0]),
     isOutcome: true,
     isIncome: false,
@@ -264,6 +273,7 @@ function matchesSearch(entry: OperationEntry, search: string): boolean {
     const hay = [
       entry.title,
       entry.subtitle,
+      entry.narration,
       getTransactionDescription(tx),
       tx.voucherMeta?.vocNo,
       tx.voucherMeta?.refNo,

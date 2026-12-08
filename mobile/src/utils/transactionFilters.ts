@@ -38,3 +38,14 @@ export function getTransactionDescription(tx: TransactionRow): string {
     '-'
   )
 }
+
+/** Narration/description only — no voucher ref fallbacks (for list secondary line). */
+export function getTransactionNarration(tx: TransactionRow): string {
+  const fromLine = String(
+    tx.voucherMeta?.lineItems?.find((line) => String(line?.narration || '').trim())?.narration ||
+      tx.voucherMeta?.lineItems?.find((line) => String(line?.exp || '').trim())?.exp ||
+      '',
+  ).trim()
+  if (fromLine) return fromLine
+  return String(tx.description || '').trim()
+}
