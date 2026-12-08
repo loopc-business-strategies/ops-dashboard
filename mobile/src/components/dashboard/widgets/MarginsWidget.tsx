@@ -60,7 +60,9 @@ export function MarginsWidget({
         ))}
       </View>
       {rows.length === 0 ? (
-        <Text style={widgetStyles.empty}>No {tab === 'suppliers' ? 'supplier' : 'customer'} balances to show.</Text>
+        <Text style={widgetStyles.empty}>
+          No {tab === 'suppliers' ? 'supplier' : 'customer'} with a non-zero balance.
+        </Text>
       ) : (
         <>
           <View style={widgetStyles.headerRow}>

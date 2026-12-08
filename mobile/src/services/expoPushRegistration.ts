@@ -1,33 +1,33 @@
 import { AppState, type AppStateStatus, Platform } from 'react-native'
 import Constants from 'expo-constants'
 import * as Notifications from 'expo-notifications'
-import * as SecureStore from 'expo-secure-store'
 import * as authApi from '@/src/api/auth'
 import { EAS_PROJECT_ID } from '@/src/config/easProject'
+import { deleteSecureItem, getSecureItem, setSecureItem } from '@/src/utils/secureStorage'
 
 const STORED_PUSH_TOKEN_KEY = 'nexa_expo_push_token'
 const LEGACY_PUSH_TOKEN_KEY = 'mg_ops_expo_push_token'
 
 async function readStoredPushTokenKey(): Promise<string | null> {
-  const current = await SecureStore.getItemAsync(STORED_PUSH_TOKEN_KEY)
+  const current = await getSecureItem(STORED_PUSH_TOKEN_KEY)
   if (current) return String(current).trim() || null
-  const legacy = await SecureStore.getItemAsync(LEGACY_PUSH_TOKEN_KEY)
+  const legacy = await getSecureItem(LEGACY_PUSH_TOKEN_KEY)
   if (!legacy) return null
   const trimmed = String(legacy).trim()
   if (!trimmed) return null
-  await SecureStore.setItemAsync(STORED_PUSH_TOKEN_KEY, trimmed)
-  await SecureStore.deleteItemAsync(LEGACY_PUSH_TOKEN_KEY)
+  await setSecureItem(STORED_PUSH_TOKEN_KEY, trimmed)
+  await deleteSecureItem(LEGACY_PUSH_TOKEN_KEY)
   return trimmed
 }
 
 async function writeStoredPushTokenKey(token: string | null): Promise<void> {
   if (token) {
-    await SecureStore.setItemAsync(STORED_PUSH_TOKEN_KEY, token)
-    await SecureStore.deleteItemAsync(LEGACY_PUSH_TOKEN_KEY)
+    await setSecureItem(STORED_PUSH_TOKEN_KEY, token)
+    await deleteSecureItem(LEGACY_PUSH_TOKEN_KEY)
     return
   }
-  await SecureStore.deleteItemAsync(STORED_PUSH_TOKEN_KEY)
-  await SecureStore.deleteItemAsync(LEGACY_PUSH_TOKEN_KEY)
+  await deleteSecureItem(STORED_PUSH_TOKEN_KEY)
+  await deleteSecureItem(LEGACY_PUSH_TOKEN_KEY)
 }
 
 Notifications.setNotificationHandler({

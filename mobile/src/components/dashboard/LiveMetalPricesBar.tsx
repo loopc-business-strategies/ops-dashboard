@@ -8,78 +8,61 @@ function createStyles(branding: MobileTenantBranding) {
   return StyleSheet.create({
     root: {
       marginBottom: 10,
-      paddingVertical: 8,
+      paddingVertical: 6,
       paddingHorizontal: 10,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: '#BFD0E5',
       backgroundColor: '#FFFFFF',
     },
-    headerTitle: {
-      fontSize: 11,
-      fontWeight: '700',
-      color: branding.colors.primary,
-      letterSpacing: 0.3,
-      marginBottom: 6,
-    },
     line: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 12,
-      minHeight: 22,
+      gap: 8,
+      minHeight: 20,
     },
     metal: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: 4,
       flexShrink: 1,
       minWidth: 0,
-    },
-    metalGrow: {
       flex: 1,
     },
     sym: {
-      fontSize: 12,
+      fontSize: 11,
       fontWeight: '800',
       color: branding.colors.muted,
-      minWidth: 20,
     },
     price: {
-      fontSize: 14,
+      fontSize: 12,
       fontWeight: '700',
       color: branding.colors.text,
       fontVariant: ['tabular-nums'],
     },
-    secondLine: {
-      marginTop: 4,
-    },
   })
 }
 
+/** Compact one-line spot strip: Au price · Ag price · Pt price only. */
 export function LiveMetalPricesBar() {
   const styles = useBrandingStyles(createStyles)
   const { snapshot } = useLiveMetalRates()
 
   return (
     <View style={styles.root}>
-      <Text style={styles.headerTitle}>LIVE SPOT PRICES</Text>
-
       <View style={styles.line}>
         <View style={styles.metal}>
           <Text style={styles.sym}>Au</Text>
-          <Text style={styles.price}>{fmtSpot(snapshot.gold)}</Text>
+          <Text style={styles.price} numberOfLines={1}>{fmtSpot(snapshot.gold)}</Text>
         </View>
-      </View>
-
-      <View style={[styles.line, styles.secondLine]}>
-        <View style={[styles.metal, styles.metalGrow]}>
+        <View style={styles.metal}>
           <Text style={styles.sym}>Ag</Text>
-          <Text style={styles.price}>{fmtSpot(snapshot.silver)}</Text>
+          <Text style={styles.price} numberOfLines={1}>{fmtSpot(snapshot.silver)}</Text>
         </View>
-        <View style={[styles.metal, styles.metalGrow]}>
+        <View style={styles.metal}>
           <Text style={styles.sym}>Pt</Text>
-          <Text style={styles.price}>{fmtSpot(snapshot.platinum)}</Text>
+          <Text style={styles.price} numberOfLines={1}>{fmtSpot(snapshot.platinum)}</Text>
         </View>
       </View>
     </View>

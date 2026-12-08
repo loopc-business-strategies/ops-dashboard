@@ -9,11 +9,12 @@ import {
 describe('filterAndSortDashboardMarginRows', () => {
   test('hides zero equity and sorts highest first', () => {
     const rows = filterAndSortDashboardMarginRows([
-      { name: 'Zero Co', equity: 0 },
-      { name: 'Low Co', equity: -100 },
-      { name: 'High Co', equity: 500 },
-      { name: 'Tiny Co', equity: 0.002 },
+      { name: 'Zero Co', equity: 0, marginPercent: 0 },
+      { name: 'Low Co', equity: -100, marginPercent: 12 },
+      { name: 'High Co', equity: 500, marginPercent: 0 },
+      { name: 'Tiny Co', equity: 0.002, marginPercent: 0 },
     ])
+    // Keep non-zero balances even when margin % is 0; drop zero balances.
     expect(rows.map((r) => r.name)).toEqual(['High Co', 'Low Co'])
   })
 

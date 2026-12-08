@@ -247,7 +247,8 @@ export function ExpenseReportWidget({ refreshKey = 0, baseCurrencyCode = 'USD' }
                   ) : null}
                 </View>
                 <Text style={localStyles.rowAmount}>
-                  {fmtMoney(item.amount, baseCurrencyCode)}
+                  {/* Always base currency (USD for MG) — never document face UZS. */}
+                  {fmtMoney(Number(item.amount || 0), baseCurrencyCode || 'USD')}
                 </Text>
               </View>
             </View>

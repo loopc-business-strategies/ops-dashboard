@@ -1,26 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import * as SecureStore from 'expo-secure-store'
 import {
   clearSavedLoginCredentials,
   loadSavedLoginCredentials,
   saveLoginCredentials,
 } from './savedLoginCredentials'
+import * as secureStorage from '@/src/utils/secureStorage'
 
-vi.mock('expo-secure-store', () => ({
-  getItemAsync: vi.fn(),
-  setItemAsync: vi.fn(),
-  deleteItemAsync: vi.fn(),
+vi.mock('@/src/utils/secureStorage', () => ({
+  getSecureItem: vi.fn(),
+  setSecureItem: vi.fn(),
+  deleteSecureItem: vi.fn(),
 }))
 
 describe('savedLoginCredentials', () => {
   beforeEach(() => {
-    vi.mocked(SecureStore.getItemAsync).mockReset()
-    vi.mocked(SecureStore.setItemAsync).mockReset()
-    vi.mocked(SecureStore.deleteItemAsync).mockReset()
+    vi.mocked(secureStorage.getSecureItem).mockReset()
+    vi.mocked(secureStorage.setSecureItem).mockReset()
+    vi.mocked(secureStorage.deleteSecureItem).mockReset()
   })
 
   it('returns empty when remember flag is not set', async () => {
-    vi.mocked(SecureStore.getItemAsync).mockResolvedValue(null)
+    vi.mocked(secureStorage.getSecureItem).mockResolvedValue(null)
     await expect(loadSavedLoginCredentials()).resolves.toEqual({
       remember: false,
       companyCode: '',
@@ -29,7 +29,7 @@ describe('savedLoginCredentials', () => {
   })
 
   it('loads saved company and username without password', async () => {
-    vi.mocked(SecureStore.getItemAsync).mockImplementation(async (key) => {
+    vi.mocked(secureStorage.getSecureItem).mockImplementation(async (key) => {
       if (key === 'nexa_remember_login') return '1'
       if (key === 'nexa_saved_company_code') return 'mg'
       if (key === 'nexa_saved_username') return 'admin'
@@ -44,7 +44,7 @@ describe('savedLoginCredentials', () => {
   })
 
   it('removes legacy saved password on load', async () => {
-    vi.mocked(SecureStore.getItemAsync).mockImplementation(async (key) => {
+    vi.mocked(secureStorage.getSecureItem).mockImplementation(async (key) => {
       if (key === 'nexa_remember_login') return '1'
       if (key === 'nexa_saved_company_code') return 'mg'
       if (key === 'nexa_saved_username') return 'admin'
@@ -52,19 +52,19 @@ describe('savedLoginCredentials', () => {
       return null
     })
     await loadSavedLoginCredentials()
-    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('nexa_saved_password')
+    expect(secureStorage.deleteSecureItem).toHaveBeenCalledWith('nexa_saved_password')
   })
 
   it('persists company and username only', async () => {
     await saveLoginCredentials({ companyCode: 'mg', name: 'user' })
-    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('nexa_remember_login', '1')
-    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('nexa_saved_company_code', 'mg')
-    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('nexa_saved_username', 'user')
-    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('nexa_saved_password')
+    expect(secureStorage.setSecureItem).toHaveBeenCalledWith('nexa_remember_login', '1')
+    expect(secureStorage.setSecureItem).toHaveBeenCalledWith('nexa_saved_company_code', 'mg')
+    expect(secureStorage.setSecureItem).toHaveBeenCalledWith('nexa_saved_username', 'user')
+    expect(secureStorage.deleteSecureItem).toHaveBeenCalledWith('nexa_saved_password')
   })
 
   it('clears all saved credential keys', async () => {
     await clearSavedLoginCredentials()
-    expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(4)
+    expect(secureStorage.deleteSecureItem).toHaveBeenCalledTimes(4)
   })
 })

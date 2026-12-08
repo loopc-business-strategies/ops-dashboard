@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Platform } from 'react-native'
 import * as Linking from 'expo-linking'
 import { useRouter } from 'expo-router'
 import { useAuth } from '@/src/context/AuthContext'
@@ -44,25 +45,29 @@ export function useDeepLinkNavigation() {
       handleIncomingUrl(router, url, isAuthenticated)
     })
 
-    const pushSub = Notifications.addNotificationResponseReceivedListener((response) => {
-      if (!isAuthenticated) return
-      const payload = expoNotificationToPayload(response.notification)
-      const target = notificationPayloadToDeepLink(payload)
-      if (target) navigateDeepLink(router, target)
-    })
-
-    if (isAuthenticated) {
-      void Notifications.getLastNotificationResponseAsync().then((response) => {
-        if (!active || !response?.notification) return
-        const target = notificationPayloadToDeepLink(expoNotificationToPayload(response.notification))
+    // expo-notifications deep-link helpers are native-only.
+    let pushSub: { remove: () => void } | null = null
+    if (Platform.OS !== 'web') {
+      pushSub = Notifications.addNotificationResponseReceivedListener((response) => {
+        if (!isAuthenticated) return
+        const payload = expoNotificationToPayload(response.notification)
+        const target = notificationPayloadToDeepLink(payload)
         if (target) navigateDeepLink(router, target)
       })
+
+      if (isAuthenticated) {
+        void Notifications.getLastNotificationResponseAsync().then((response) => {
+          if (!active || !response?.notification) return
+          const target = notificationPayloadToDeepLink(expoNotificationToPayload(response.notification))
+          if (target) navigateDeepLink(router, target)
+        })
+      }
     }
 
     return () => {
       active = false
       sub.remove()
-      pushSub.remove()
+      pushSub?.remove()
     }
   }, [isAuthenticated, isLoading, router])
 }

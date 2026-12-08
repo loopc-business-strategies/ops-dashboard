@@ -86,6 +86,13 @@ describe('operationsFeed', () => {
           currency: 'UZS',
           exchangeRate: 0.00008,
         }),
+        tx({
+          _id: 't2',
+          type: 'payment',
+          amount: 264.45,
+          currency: 'USD',
+          exchangeRate: 1,
+        }),
       ],
       [
         jv({
@@ -97,10 +104,12 @@ describe('operationsFeed', () => {
       ],
       'USD',
     )
-    expect(entries[0].amount).toBeCloseTo(400, 5)
-    expect(entries[0].currency).toBe('USD')
-    expect(entries[1].amount).toBe(12.4)
-    expect(entries[1].currency).toBe('USD')
+    expect(entries.find((e) => e.id === 't1')?.amount).toBeCloseTo(400, 5)
+    expect(entries.find((e) => e.id === 't1')?.currency).toBe('USD')
+    expect(entries.find((e) => e.id === 't2')?.amount).toBeCloseTo(264.45, 5)
+    expect(entries.find((e) => e.id === 't2')?.currency).toBe('USD')
+    expect(entries.find((e) => e.id === 'j1')?.amount).toBe(12.4)
+    expect(entries.find((e) => e.id === 'j1')?.currency).toBe('USD')
   })
 
   test('filterOperationEntries by operation key and account', () => {

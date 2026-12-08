@@ -1,6 +1,6 @@
 import Constants from 'expo-constants'
-import * as SecureStore from 'expo-secure-store'
 import { normalizeTenantKey, TENANT_KEYS } from '@/src/config/tenantBranding'
+import { deleteSecureItem, getSecureItem, setSecureItem } from '@/src/utils/secureStorage'
 
 export const COMPANY_CODE_STORAGE_KEY = 'nexa_company_code'
 export const SESSION_TOKEN_KEY = 'nexa_session_token'
@@ -69,7 +69,7 @@ export function decodeTenantFromJwt(token: string | null | undefined): string | 
 }
 
 export async function loadStoredCompanyCode(): Promise<string | null> {
-  const stored = await SecureStore.getItemAsync(COMPANY_CODE_STORAGE_KEY)
+  const stored = await getSecureItem(COMPANY_CODE_STORAGE_KEY)
   const normalized = normalizeTenantKey(stored)
   if (normalized) {
     activeTenant = normalized
@@ -79,23 +79,23 @@ export async function loadStoredCompanyCode(): Promise<string | null> {
 }
 
 export async function readSessionTokenFromSecureStore(): Promise<string | null> {
-  const current = await SecureStore.getItemAsync(SESSION_TOKEN_KEY)
+  const current = await getSecureItem(SESSION_TOKEN_KEY)
   if (current) return current
-  const legacy = await SecureStore.getItemAsync(LEGACY_SESSION_TOKEN_KEY)
+  const legacy = await getSecureItem(LEGACY_SESSION_TOKEN_KEY)
   if (!legacy) return null
-  await SecureStore.setItemAsync(SESSION_TOKEN_KEY, legacy)
-  await SecureStore.deleteItemAsync(LEGACY_SESSION_TOKEN_KEY)
+  await setSecureItem(SESSION_TOKEN_KEY, legacy)
+  await deleteSecureItem(LEGACY_SESSION_TOKEN_KEY)
   return legacy
 }
 
 export async function writeSessionTokenToSecureStore(token: string | null): Promise<void> {
   if (token) {
-    await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token)
-    await SecureStore.deleteItemAsync(LEGACY_SESSION_TOKEN_KEY)
+    await setSecureItem(SESSION_TOKEN_KEY, token)
+    await deleteSecureItem(LEGACY_SESSION_TOKEN_KEY)
     return
   }
-  await SecureStore.deleteItemAsync(SESSION_TOKEN_KEY)
-  await SecureStore.deleteItemAsync(LEGACY_SESSION_TOKEN_KEY)
+  await deleteSecureItem(SESSION_TOKEN_KEY)
+  await deleteSecureItem(LEGACY_SESSION_TOKEN_KEY)
 }
 
 /** Prefer JWT company, then stored company code, then build default. */
@@ -111,7 +111,7 @@ export async function bootstrapTenantFromStorage(sessionToken?: string | null): 
     return fromJwt
   }
 
-  const stored = await SecureStore.getItemAsync(COMPANY_CODE_STORAGE_KEY)
+  const stored = await getSecureItem(COMPANY_CODE_STORAGE_KEY)
   const fromStore = normalizeTenantKey(stored)
   if (fromStore) {
     activeTenant = fromStore
@@ -124,12 +124,12 @@ export async function bootstrapTenantFromStorage(sessionToken?: string | null): 
 
 export async function persistCompanyCode(tenant: string): Promise<string> {
   const normalized = setTenant(tenant)
-  await SecureStore.setItemAsync(COMPANY_CODE_STORAGE_KEY, normalized)
+  await setSecureItem(COMPANY_CODE_STORAGE_KEY, normalized)
   return normalized
 }
 
 export async function clearStoredCompanyCode(): Promise<void> {
-  await SecureStore.deleteItemAsync(COMPANY_CODE_STORAGE_KEY)
+  await deleteSecureItem(COMPANY_CODE_STORAGE_KEY)
 }
 
 /** Sync active tenant from JWT company claim (no signature verify). */

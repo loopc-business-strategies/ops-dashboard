@@ -6,13 +6,23 @@ export const MARGIN_PERCENT_DISPLAY_LIMIT = 100000
 
 /** Treat display-rounded 0.00 as zero equity (hide from Home margins card). */
 export const DASHBOARD_ZERO_EQUITY_EPS = 0.005
+/** Treat display-rounded 0.0% as zero margin. */
+export const DASHBOARD_ZERO_MARGIN_EPS = 0.05
 
 export function hasNonZeroEquity(row: { equity?: number } | null | undefined, eps = DASHBOARD_ZERO_EQUITY_EPS) {
   return Math.abs(Number(row?.equity || 0)) >= eps
 }
 
+export function hasNonZeroMargin(
+  row: { marginPercent?: number } | null | undefined,
+  eps = DASHBOARD_ZERO_MARGIN_EPS,
+) {
+  return Math.abs(Number(row?.marginPercent || 0)) >= eps
+}
+
 /**
- * Home Margins card: drop zero-equity parties, sort by equity, show all remaining MG parties.
+ * Home Margins card: show all MG customers/suppliers with a real balance.
+ * Hide zero balance (equity ≈ 0). Zero margin alone does not hide a non-zero balance.
  */
 export function filterAndSortDashboardMarginRows<T extends { equity?: number; name?: string }>(
   rows: T[] | null | undefined,

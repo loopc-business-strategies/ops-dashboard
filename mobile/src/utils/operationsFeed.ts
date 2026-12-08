@@ -188,8 +188,23 @@ export function categoryLabel(categoryKey: string): string {
   return categoryKey
 }
 
-function toBaseAmount(faceAmount: number, exchangeRate?: number): number {
+function normalizeCurrencyCode(value = ''): string {
+  const code = String(value || '').trim().toUpperCase()
+  if (['SOM', 'SOMS', 'SUM'].includes(code)) return 'UZS'
+  return code
+}
+
+/** Convert document face amount → company base (USD). amount × exchangeRate when currencies differ. */
+function toBaseAmount(
+  faceAmount: number,
+  exchangeRate: number | undefined,
+  documentCurrency: string | undefined,
+  baseCurrency: string,
+): number {
   const face = Number(faceAmount || 0)
+  const doc = normalizeCurrencyCode(documentCurrency)
+  const base = normalizeCurrencyCode(baseCurrency) || 'USD'
+  if (doc && doc === base) return face
   const rate = Number(exchangeRate)
   if (Number.isFinite(rate) && rate > 0) return face * rate
   return face
@@ -197,8 +212,8 @@ function toBaseAmount(faceAmount: number, exchangeRate?: number): number {
 
 function transactionToOperation(tx: TransactionRow, baseCurrency: string): OperationEntry {
   const apiType = String(tx.type || '').toLowerCase()
-  const amount = toBaseAmount(Number(tx.amount || 0), tx.exchangeRate)
   const currency = String(baseCurrency || 'USD').trim().toUpperCase() || 'USD'
+  const amount = toBaseAmount(Number(tx.amount || 0), tx.exchangeRate, tx.currency, currency)
   const debitCode = tx.debitAccountId?.accountCode
   const creditCode = tx.creditAccountId?.accountCode
 

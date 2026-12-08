@@ -1,6 +1,7 @@
 import { Modal, Pressable, Text } from 'react-native'
 import { apiTypeToLabel } from '@/src/constants/transactionTypes'
 import type { OperationEntry } from '@/src/utils/operationsFeed'
+import { formatMoneyAmount } from '@/src/utils/operationsFeed'
 import { getTransactionDescription, getTransactionPartyLabel } from '@/src/utils/transactionFilters'
 import type { OperationsStyles } from '@/src/components/transactions/operationsStyles'
 
@@ -51,7 +52,7 @@ function TransactionDetail({
       </Text>
       <Text style={styles.detailLine}>
         <Text style={styles.detailLabel}>Amount: </Text>
-        {tx.currency} {Number(tx.amount || 0).toLocaleString()}
+        {formatMoneyAmount(entry.amount, entry.currency || 'USD', true)}
       </Text>
       <Text style={styles.detailLine}>
         <Text style={styles.detailLabel}>Party: </Text>
