@@ -194,10 +194,13 @@ describe('alloy mix floor bridge', () => {
     expect(serializeJob(jobs[0]).canUpdateMix).toBe(true)
     // Prefer remain grams in the finished bar (target 80; consume 85 → metal loss scaled).
     const inputs = serializeJob(jobs[0]).inputComponents
-    expect(inputs).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'Gold 24K Bar', gross: 47.059 }),
-      expect.objectContaining({ name: 'Fine Silver', gross: 32.941 }),
-    ]))
+    const goldIn = inputs.find((row) => row.name === 'Gold 24K Bar')
+    const silverIn = inputs.find((row) => row.name === 'Fine Silver')
+    expect(goldIn).toBeTruthy()
+    expect(silverIn).toBeTruthy()
+    // 80 g target × karat split — tolerate 4-dp rounding (47.0588 / 32.9412).
+    expect(Number(goldIn.gross)).toBeCloseTo(47.059, 2)
+    expect(Number(silverIn.gross)).toBeCloseTo(32.941, 2)
 
     const lots = await ProductionStockLot.find({ inventoryItemId: finished._id })
     expect(lots).toHaveLength(1)

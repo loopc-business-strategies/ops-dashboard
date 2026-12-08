@@ -782,7 +782,9 @@ function createAlloyMixService({
         Number(m.change) > 0 || /—\s*receive\b/i.test(String(m.reason || ''))
       ))
 
-      // Guard: finished product must still hold the received qty (in-session sum).
+      // Guard: finished product must still hold enough stock to reverse.
+      // Metal Out / Updated Mix may already have shrunk on-hand below the original
+      // receive (e.g. 99.78 after a 0.22 g floor loss) — reverse what remains.
       for (const receive of receiveMoves) {
         const finished = await withSession(InventoryItem.findById(receive.itemId), session)
         if (!finished || finished.isDeleted) {
@@ -791,11 +793,11 @@ function createAlloyMixService({
         const onHand = (allMoves || [])
           .filter((move) => String(move.itemId) === String(receive.itemId) && !move.isDeleted)
           .reduce((acc, move) => acc + Number(move.change || 0), 0)
-        const removeQty = Math.abs(Number(receive.change) || 0)
-        if (onHand + QTY_EPS < removeQty) {
+        const requested = Math.abs(Number(receive.change) || 0)
+        if (onHand + QTY_EPS < requested && onHand + QTY_EPS <= 0) {
           throw httpError(
             400,
-            `Cannot reverse mix: ${finished.name} on hand ${toQty(onHand)} g is less than received ${toQty(removeQty)} g`,
+            `Cannot reverse mix: ${finished.name} on hand ${toQty(onHand)} g is less than received ${toQty(requested)} g`,
           )
         }
       }
@@ -807,10 +809,13 @@ function createAlloyMixService({
         const onHand = (allMoves || [])
           .filter((move) => String(move.itemId) === String(receive.itemId) && !move.isDeleted)
           .reduce((acc, move) => acc + Number(move.change || 0), 0)
-        const removeQty = Math.abs(Number(receive.change) || 0)
+        const requested = Math.abs(Number(receive.change) || 0)
+        const removeQty = Math.min(requested, Math.max(0, onHand))
         const nextQty = toQty(onHand - removeQty)
         if (receive.carriesValue || Number(receive.valueDelta) > 0) {
-          const removeValue = Number(receive.valueDelta || 0)
+          const removeValue = requested > QTY_EPS
+            ? Number(receive.valueDelta || 0) * (removeQty / requested)
+            : Number(receive.valueDelta || 0)
           const currentValue = onHand * Number(finished.unitCost || 0)
           finished.unitCost = nextQty > 0
             ? toMoney(Math.max(0, (currentValue - removeValue) / nextQty))

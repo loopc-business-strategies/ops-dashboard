@@ -63,6 +63,19 @@ const ALLOWLIST = Object.freeze({
   // VB ops wipe; intentional production VB use with I_UNDERSTAND + --apply (staging via --staging).
   'backend/scripts/wipe-vb-ops-data.js':
     'VB ops hard-wipe (tx/ledgers/movements); gated by I_UNDERSTAND=WIPE-VB-OPS-DATA + --apply.',
+  // Employee code / archive maintenance scripts; production-capable with I_UNDERSTAND + --apply.
+  'backend/scripts/mark-floor-only-shadow-users.js':
+    'Mark floor-only shadow users; gated by I_UNDERSTAND=MARK-FLOOR-ONLY + --apply.',
+  'backend/scripts/release-archived-employee-codes.js':
+    'Release archived EMP codes; gated by I_UNDERSTAND=RELEASE-ARCHIVED-EMPLOYEE-CODES + --apply.',
+  'backend/scripts/remap-oversized-employee-codes.js':
+    'Remap oversized employee codes; gated by I_UNDERSTAND=REMAP-OVERSIZED-EMPLOYEE-CODES + --apply.',
+  'backend/scripts/restore-employee-xalilova-emp024.js':
+    'Restore XALILOVA EMP-024; gated by I_UNDERSTAND=RESTORE-XALILOVA-EMP-024 + --apply.',
+  'backend/scripts/soft-delete-duplicate-employees.js':
+    'Soft-delete duplicate employees; gated by I_UNDERSTAND=SOFT-DELETE-DUPLICATE-EMPLOYEES + --apply.',
+  'backend/scripts/verify-mg-emp-code-reuse.js':
+    'Verify MG EMP code reuse readiness; gated by script-owned I_UNDERSTAND / dry-run semantics.',
 })
 
 function toPosix(relPath) {

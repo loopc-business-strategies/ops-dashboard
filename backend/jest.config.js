@@ -4,6 +4,8 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/tests/jestMongoConnectSetup.js'],
   /** Package id (not an absolute path) — avoids Windows `testRunner` resolution failures on some Jest versions. */
   testRunner: 'jest-circus/runner',
+  // Pure node:test suites live as *.node.test.js and are run via `node --test`, not Jest.
+  testPathIgnorePatterns: ['/node_modules/', '\\.node\\.test\\.js$'],
   collectCoverageFrom: [
     'routes/compliance.js',
     'routes/training.js',

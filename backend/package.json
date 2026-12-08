@@ -50,7 +50,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongo-sanitize": "^1.1.0",
     "mongodb": "7.8.0",
-    "mongoose": "^9.11.4",
+    "mongoose": "^9.13.2",
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
     "nodemailer": "^10.3.1",
@@ -70,6 +70,7 @@
     "socket.io-parser": "^4.2.7",
     "ip-address": "^10.3.1",
     "mongodb": "7.8.0",
-    "body-parser": "^2.3.0"
+    "body-parser": "^2.3.0",
+    "ws": "^8.23.0"
   }
 }

@@ -1,12 +1,10 @@
-const { describe, it } = require('node:test')
-const assert = require('node:assert/strict')
 const {
   summarizeDayEntries,
   alloyBatchMetals,
 } = require('../services/mgFloor/plantProductionSummary')
 
 describe('plantProductionSummary Gold Alloy collapse', () => {
-  it('alloyBatchMetals counts Post Mix IN once and sums floor loss only', () => {
+  test('alloyBatchMetals counts Post Mix IN once and sums floor loss only', () => {
     const rows = [
       {
         source: 'gold_alloy',
@@ -59,18 +57,18 @@ describe('plantProductionSummary Gold Alloy collapse', () => {
     ]
 
     const metals = alloyBatchMetals(rows)
-    assert.equal(metals.metalIn, 552)
-    assert.equal(metals.metalLoss, 0.49)
-    assert.equal(metals.metalOut, 551.51)
+    expect(metals.metalIn).toBe(552)
+    expect(metals.metalLoss).toBe(0.49)
+    expect(metals.metalOut).toBe(551.51)
 
     const day = summarizeDayEntries(rows)
-    assert.equal(day.metalProcessed, 552)
-    assert.equal(day.metalLoss, 0.49)
+    expect(day.metalProcessed).toBe(552)
+    expect(day.metalLoss).toBe(0.49)
     // Naive sum would be 552+552+551.61+551.61 ≈ 2207
-    assert.ok(day.metalProcessed < 600)
+    expect(day.metalProcessed).toBeLessThan(600)
   })
 
-  it('prefers latest Updated Mix vault weight for metal IN', () => {
+  test('prefers latest Updated Mix vault weight for metal IN', () => {
     const rows = [
       {
         source: 'gold_alloy',
@@ -105,11 +103,11 @@ describe('plantProductionSummary Gold Alloy collapse', () => {
       },
     ]
     const metals = alloyBatchMetals(rows)
-    assert.equal(metals.metalIn, 480)
-    assert.equal(metals.metalLoss, 1)
+    expect(metals.metalIn).toBe(480)
+    expect(metals.metalLoss).toBe(1)
   })
 
-  it('still sums non-alloy floor rows without collapsing across batches', () => {
+  test('still sums non-alloy floor rows without collapsing across batches', () => {
     const rows = [
       {
         source: 'mg_floor',
@@ -135,9 +133,9 @@ describe('plantProductionSummary Gold Alloy collapse', () => {
       },
     ]
     const day = summarizeDayEntries(rows)
-    assert.equal(day.metalProcessed, 150)
-    assert.equal(day.metalLoss, 1.5)
-    assert.equal(day.timeMinutes, 90)
-    assert.equal(day.timedBatches, 2)
+    expect(day.metalProcessed).toBe(150)
+    expect(day.metalLoss).toBe(1.5)
+    expect(day.timeMinutes).toBe(90)
+    expect(day.timedBatches).toBe(2)
   })
 })

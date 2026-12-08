@@ -50,7 +50,8 @@
     "node-forge": "^1.4.2",
     "decode-uri-component": "^0.5.1",
     "image-size": "^2.0.3",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "ws": "^8.23.0"
   },
   "scripts": {
     "check": "npm run typecheck && npm run test",
