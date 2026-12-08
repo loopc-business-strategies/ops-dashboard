@@ -154,11 +154,13 @@ export function MarginsWidget({
             showsVerticalScrollIndicator
           >
             {rows.map((row, i) => (
-              <View key={`${row.name}-${i}`} style={[widgetStyles.row, i === rows.length - 1 && widgetStyles.rowLast]}>
+              <View key={`${row.accountCode || row.name}-${i}`} style={[widgetStyles.row, i === rows.length - 1 && widgetStyles.rowLast]}>
                 <View style={{ flex: 1.4 }}>
                   <Text style={widgetStyles.rowLabel} numberOfLines={1}>{row.name}</Text>
-                  <Text style={widgetStyles.rowSub}>
-                    Au {fmtPosition(row.goldPosition)} · Ag {fmtPosition(row.silverPosition)}
+                  <Text style={widgetStyles.rowSub} numberOfLines={1}>
+                    {[row.accountCode, `Au ${fmtPosition(row.goldPosition)}`, `Ag ${fmtPosition(row.silverPosition)}`]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
                 </View>
                 <Text

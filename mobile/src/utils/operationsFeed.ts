@@ -3,6 +3,7 @@ import type { GroupedJvVoucher } from '@/src/utils/jvLedgerGrouping'
 import {
   apiTypeToLabel,
   isIncomeTransactionType,
+  isNexaVisibleTransactionType,
   isOutcomeTransactionType,
   jvCategoryKey,
   operationKeyMatchesCategory,
@@ -321,7 +322,9 @@ export function buildOperationEntries(
   jvVouchers: GroupedJvVoucher[],
   baseCurrency: string,
 ): OperationEntry[] {
-  const txnOps = transactions.map((tx) => transactionToOperation(tx, baseCurrency))
+  const txnOps = transactions
+    .filter((tx) => isNexaVisibleTransactionType(String(tx.type || '')))
+    .map((tx) => transactionToOperation(tx, baseCurrency))
   const jvOps = jvVouchers.map((v) => jvToOperation(v, baseCurrency))
   return [...txnOps, ...jvOps].sort((a, b) => {
     const aTs = new Date(a.date || 0).getTime()

@@ -43,7 +43,15 @@ describe('resolveMobileNotificationRoute', () => {
     }))).toEqual({ screen: 'erp', erpSubTab: 'enquiry', account: '1000' })
   })
 
-  it('returns null for unknown notification types', () => {
-    expect(resolveMobileNotificationRoute(baseItem({ type: 'report_digest' }))).toBeNull()
+  it('routes report digest to Settings', () => {
+    expect(resolveMobileNotificationRoute(baseItem({ type: 'report_digest' }))).toEqual({
+      screen: 'settings',
+    })
+  })
+
+  it('routes gold price alert to Home', () => {
+    expect(resolveMobileNotificationRoute(baseItem({ type: 'gold_price_alert' }))).toEqual({
+      screen: 'home',
+    })
   })
 })

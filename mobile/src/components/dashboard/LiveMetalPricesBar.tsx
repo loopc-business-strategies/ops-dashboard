@@ -63,7 +63,7 @@ function createStyles(branding: MobileTenantBranding) {
   })
 }
 
-/** Compact one-line spot strip: Au · Ag · Pt. Header variant sits in the orange tab header. */
+/** Compact one-line spot strip: Au · Ag. Header variant sits in the orange tab header. */
 export function LiveMetalPricesBar({ variant = 'card' }: { variant?: Variant }) {
   const styles = useBrandingStyles(createStyles)
   const { snapshot } = useLiveMetalRates()
@@ -81,10 +81,6 @@ export function LiveMetalPricesBar({ variant = 'card' }: { variant?: Variant }) 
         <View style={styles.metal}>
           <Text style={symStyle}>Ag</Text>
           <Text style={priceStyle} numberOfLines={1}>{fmtSpot(snapshot.silver)}</Text>
-        </View>
-        <View style={styles.metal}>
-          <Text style={symStyle}>Pt</Text>
-          <Text style={priceStyle} numberOfLines={1}>{fmtSpot(snapshot.platinum)}</Text>
         </View>
       </View>
     </View>

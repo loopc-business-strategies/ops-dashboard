@@ -5,6 +5,8 @@ export type MarginRow = {
   customerName?: string
   supplierName?: string
   name?: string
+  accountCode?: string
+  description?: string
   equity?: number
   netCashFlow?: number
   marginAmount?: number

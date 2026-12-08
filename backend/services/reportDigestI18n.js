@@ -5,29 +5,22 @@ const DIGEST_STRINGS = {
     bankCash: 'Bank & cash: {amount}',
     gold: 'Gold: {price} {unit}',
     inventory: 'Inventory: {parts}',
-    pnl: 'P&L (MTD): {amount}',
+    pnl: 'P&L (YTD): {amount}',
   },
-  ru: {
-    title: 'Ежедневный отчёт {app}',
-    expensesToday: 'Расходы сегодня: {amount}',
-    bankCash: 'Банк и касса: {amount}',
-    gold: 'Золото: {price} {unit}',
-    inventory: 'Склад: {parts}',
-    pnl: 'P&L (с начала месяца): {amount}',
-  },
-  uz: {
-    title: '{app} kunlik hisobot',
-    expensesToday: 'Bugungi xarajatlar: {amount}',
-    bankCash: 'Bank va naqd: {amount}',
-    gold: 'Oltin: {price} {unit}',
-    inventory: 'Ombor: {parts}',
-    pnl: 'P&L (oy boshidan): {amount}',
+  ar: {
+    title: 'التقرير اليومي لـ {app}',
+    expensesToday: 'مصروفات اليوم: {amount}',
+    bankCash: 'البنك والنقد: {amount}',
+    gold: 'الذهب: {price} {unit}',
+    inventory: 'المخزون: {parts}',
+    pnl: 'الأرباح والخسائر (منذ بداية السنة): {amount}',
   },
 }
 
 function normalizeDigestLanguage(raw) {
   const code = String(raw || '').trim().toLowerCase()
-  if (code === 'ru' || code === 'uz' || code === 'en') return code
+  if (code === 'ar' || code === 'en') return code
+  if (code === 'ru' || code === 'uz') return 'en'
   return 'en'
 }
 

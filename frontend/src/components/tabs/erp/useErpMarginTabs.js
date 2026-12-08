@@ -160,7 +160,14 @@ export function useErpCustomerMargin({
         }
       })
       .filter((row) => hasNonZeroEquity(row))
-      .filter((row) => (!query ? true : row.customerName.toLowerCase().includes(query)))
+      .filter((row) => {
+        if (!query) return true
+        return (
+          row.customerName.toLowerCase().includes(query)
+          || String(row.accountCode || '').toLowerCase().includes(query)
+          || String(row.description || '').toLowerCase().includes(query)
+        )
+      })
     return sortMarginRows(rows, customerMarginSort, 'customerName')
   }, [activeTab, customers, customerMarginSearch, customerMarginSort, goldPriceUSD, silverPriceUSD, liveRecalcEnabled])
 
@@ -277,7 +284,14 @@ export function useErpSupplierMargin({
         }
       })
       .filter((row) => hasNonZeroEquity(row))
-      .filter((row) => (!query ? true : row.supplierName.toLowerCase().includes(query)))
+      .filter((row) => {
+        if (!query) return true
+        return (
+          row.supplierName.toLowerCase().includes(query)
+          || String(row.accountCode || '').toLowerCase().includes(query)
+          || String(row.description || '').toLowerCase().includes(query)
+        )
+      })
     return sortMarginRows(rows, supplierMarginSort, 'supplierName')
   }, [activeTab, vendors, supplierMarginSearch, supplierMarginSort, goldPriceUSD, silverPriceUSD, liveRecalcEnabled])
 

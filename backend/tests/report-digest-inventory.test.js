@@ -32,6 +32,6 @@ describe('reportDigestInventory', () => {
     ])
     expect(parts).toBe('Gold 1,234.5 g · Silver 890.1 g')
     expect(digestT('en', 'inventory', { parts })).toBe('Inventory: Gold 1,234.5 g · Silver 890.1 g')
-    expect(digestT('ru', 'inventory', { parts })).toContain('Склад:')
+    expect(digestT('ar', 'inventory', { parts })).toContain('المخزون:')
   })
 })

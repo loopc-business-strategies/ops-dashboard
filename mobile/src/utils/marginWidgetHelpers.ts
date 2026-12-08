@@ -66,6 +66,7 @@ export function formatMarginPercent(value: number | null | undefined, decimals =
 
 export type MappedMarginRow = {
   name: string
+  accountCode: string
   equity: number
   marginPercent: number
   goldPosition: number
@@ -127,8 +128,15 @@ export function mapMarginRow(
       ? (Math.abs(net) / marginAmount) * 100
       : 0
 
+  const partyName = String(row?.[nameKey] || row?.name || '').trim()
+  const accountName = String(row?.description || '').trim()
+  const accountCode = String(row?.accountCode || '').trim()
+  // Prefer ledger account name so codes like 1323 / "UZ EMP ADVANCE" are findable.
+  const name = accountName || partyName || '-'
+
   return {
-    name: String(row?.[nameKey] || row?.name || '-'),
+    name,
+    accountCode,
     equity: net,
     marginPercent: resolvedMarginPercent,
     goldPosition,

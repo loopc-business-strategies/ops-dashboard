@@ -76,7 +76,14 @@ function MarginsWidget({
 
   const modalRows = (() => {
     const q = modalSearch.trim().toLowerCase()
-    const rows = activeRows.filter(c => !q || c.name.toLowerCase().includes(q))
+    const rows = activeRows.filter((c) => {
+      if (!q) return true
+      return (
+        String(c.name || '').toLowerCase().includes(q)
+        || String(c.accountCode || '').toLowerCase().includes(q)
+        || String(c.description || '').toLowerCase().includes(q)
+      )
+    })
     if (modalSort === 'equity-asc') {
       rows.sort((a, b) => Number(a.equity || 0) - Number(b.equity || 0))
     } else if (modalSort === 'equity-desc') {

@@ -213,11 +213,19 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
     if (!target) return
     setNotifModalOpen(false)
     if (target.screen === 'chat') {
-      router.push({ pathname: '/chat/[chatId]' as never, params: { chatId: target.chatId } })
+      navigateDeepLink(router, { screen: 'chat', chatId: target.chatId })
       return
     }
     if (target.screen === 'transactions') {
-      router.push('/(tabs)/transactions' as never)
+      navigateDeepLink(router, { screen: 'transactions' })
+      return
+    }
+    if (target.screen === 'settings') {
+      navigateDeepLink(router, { screen: 'settings' })
+      return
+    }
+    if (target.screen === 'home') {
+      navigateDeepLink(router, { screen: 'home' })
       return
     }
     navigateDeepLink(router, {

@@ -32,6 +32,13 @@ function startOfMonth() {
   return d
 }
 
+function startOfYear() {
+  const d = new Date()
+  d.setMonth(0, 1)
+  d.setHours(0, 0, 0, 0)
+  return d
+}
+
 async function sumAccountTypeActivity(accountTypeMatchers, from, to) {
   const accounts = await ChartOfAccount.find({
     isDeleted: { $ne: true },
@@ -165,12 +172,12 @@ async function buildReportDigestText(tenant, preferences = {}) {
     }
 
     if (digest.includeProfitLoss) {
-      const monthFrom = startOfMonth()
+      const yearFrom = startOfYear()
       // Debit-positive on expense / credit-positive on income → flip income sign for net profit.
-      const expenseMtd = await sumAccountTypeActivity(['Expense', 'expense'], monthFrom, to)
-      const incomeMtdRaw = await sumAccountTypeActivity(['Income', 'income', 'Revenue', 'revenue'], monthFrom, to)
-      const incomeMtd = -incomeMtdRaw
-      const netProfit = incomeMtd - Math.max(0, expenseMtd)
+      const expenseYtd = await sumAccountTypeActivity(['Expense', 'expense'], yearFrom, to)
+      const incomeYtdRaw = await sumAccountTypeActivity(['Income', 'income', 'Revenue', 'revenue'], yearFrom, to)
+      const incomeYtd = -incomeYtdRaw
+      const netProfit = incomeYtd - Math.max(0, expenseYtd)
       if (isNonZeroMoney(netProfit)) {
         lines.push(digestT(lang, 'pnl', { amount: fmtMoney(netProfit) }))
       }

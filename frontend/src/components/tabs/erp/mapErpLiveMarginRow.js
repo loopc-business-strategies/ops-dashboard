@@ -67,8 +67,13 @@ export function mapErpLiveMarginRow(row, nameKey, options = {}) {
   marginPercent = Number.isFinite(Number(rawMargin)) ? Number(rawMargin) : (marginAmount > 0 ? (net / marginAmount) * 100 : 0)
 
   const currencyCode = options.baseCurrencyCode || options.currencyCode || ''
+  const partyName = String(row?.[nameKey] || row?.name || '').trim()
+  const accountName = String(row?.description || '').trim()
+  const accountCode = String(row?.accountCode || '').trim()
   return {
-    name: String(row?.[nameKey] || row?.name || '-'),
+    name: accountName || partyName || '-',
+    accountCode,
+    description: accountName || partyName || '',
     equity: net,
     equityFmt: fmtSigned(net, currencyCode),
     status,

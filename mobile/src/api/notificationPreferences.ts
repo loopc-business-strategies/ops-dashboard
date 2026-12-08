@@ -11,13 +11,13 @@ export type ReportDigestPrefs = {
   includeGoldPrice: boolean
   includeInventorySummary: boolean
   includeProfitLoss: boolean
-  language?: 'en' | 'ru' | 'uz'
+  language?: 'en' | 'ar'
 }
 
 export type NotificationPreferences = {
   topics: NotificationTopics
   reportDigest: ReportDigestPrefs
-  language?: 'en' | 'ru' | 'uz'
+  language?: 'en' | 'ar'
 }
 
 type PrefsResponse = {

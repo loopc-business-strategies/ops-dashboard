@@ -16,6 +16,14 @@ export function notificationPayloadToDeepLink(payload: NotificationPayload): Mob
     return { screen: 'transactions' }
   }
 
+  if (route.screen === 'settings') {
+    return { screen: 'settings' }
+  }
+
+  if (route.screen === 'home') {
+    return { screen: 'home' }
+  }
+
   return {
     screen: 'erp',
     erpSubTab: route.erpSubTab,

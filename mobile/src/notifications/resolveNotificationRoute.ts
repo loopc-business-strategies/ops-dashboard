@@ -3,6 +3,8 @@ import type { AppNotificationItem } from '@/src/notifications/notificationMap'
 export type MobileNotificationRoute =
   | { screen: 'chat'; chatId: string }
   | { screen: 'transactions' }
+  | { screen: 'home' }
+  | { screen: 'settings' }
   | { screen: 'erp'; account?: string; view?: string; erpSubTab?: string }
   | null
 
@@ -68,6 +70,29 @@ export function resolveMobileNotificationRoute(item: AppNotificationItem): Mobil
   if (type === 'account_balance_sign_changed' && accountCode) {
     return { screen: 'erp', erpSubTab: 'enquiry', account: accountCode }
   }
+
+  if (type === 'jv_posted') {
+    return { screen: 'transactions' }
+  }
+
+  if (type === 'report_digest') {
+    return { screen: 'settings' }
+  }
+
+  if (type === 'gold_price_alert' || type === 'mt4_feed_alert') {
+    return { screen: 'home' }
+  }
+
+  if (type === 'task_due' || type === 'task_overdue') {
+    return { screen: 'home' }
+  }
+
+  if (type === 'vendor_due' || type === 'vendor_overdue') {
+    return { screen: 'erp', erpSubTab: 'reports' }
+  }
+
+  // Fallback: open Home so taps always land somewhere useful.
+  if (type) return { screen: 'home' }
 
   return null
 }

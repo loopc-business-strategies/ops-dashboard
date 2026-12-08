@@ -203,6 +203,12 @@ async function startServer() {
       console.warn('[startup] MT4 feed watch job not started:', e.message)
     }
     try {
+      const { startGoldPriceAlertJob } = require('./jobs/goldPriceAlertJob')
+      startGoldPriceAlertJob()
+    } catch (e) {
+      console.warn('[startup] gold price alert job not started:', e.message)
+    }
+    try {
       const { startUploadVolumeMigrationJob } = require('./jobs/uploadVolumeMigrationJob')
       startUploadVolumeMigrationJob()
     } catch (e) {
