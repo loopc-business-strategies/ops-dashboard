@@ -68,14 +68,14 @@ export default function HomeScreen() {
       setRefreshKey((k) => k + 1)
     } catch (err) {
       if (sessionAtStart !== tenantSessionKeyRef.current) return
-      setError(err instanceof Error ? err.message : 'Failed to load dashboard')
+      setError(err instanceof Error ? err.message : t('homeLoadFailed'))
     } finally {
       if (sessionAtStart === tenantSessionKeyRef.current) {
         setLoading(false)
         setRefreshing(false)
       }
     }
-  }, [token, sessionReady, tenantSessionKey, refreshLiveMetalRates])
+  }, [token, sessionReady, tenantSessionKey, refreshLiveMetalRates, t])
 
   useFocusEffect(
     useCallback(() => {
@@ -88,10 +88,12 @@ export default function HomeScreen() {
   if (!sessionReady) {
     return (
       <View style={styles.center}>
-        <Text style={[styles.emptyState, { color: branding.colors.muted }]}>Preparing your company session…</Text>
+        <Text style={[styles.emptyState, { color: branding.colors.muted }]}>{t('preparingSession')}</Text>
       </View>
     )
   }
+
+  const showDashboard = !loading || refreshing || Boolean(dashboard)
 
   return (
     <ScrollView
@@ -101,17 +103,28 @@ export default function HomeScreen() {
     >
       <LiveMetalPricesBar />
 
-      {loading && !refreshing ? (
+      {loading && !refreshing && !dashboard ? (
         <View style={styles.centerInline}>
           <ActivityIndicator color={branding.colors.primary} />
+          <Text style={[styles.emptyState, { color: branding.colors.muted, marginTop: 12 }]}>
+            {t('homeLoading')}
+          </Text>
         </View>
       ) : null}
 
-      {error ? <Text style={[styles.error, { color: branding.colors.danger }]}>{error}</Text> : null}
+      {error ? (
+        <View style={styles.errorBox}>
+          <Text style={[styles.error, { color: branding.colors.danger }]}>{error}</Text>
+          <Text style={[styles.emptyState, { color: branding.colors.muted }]}>{t('homeEmptyRetryHint')}</Text>
+        </View>
+      ) : null}
 
-      {!loading || refreshing ? (
+      {showDashboard ? (
         <>
           <Text style={[styles.section, { color: branding.colors.muted }]}>{t('myDashboard')}</Text>
+          {refreshing ? (
+            <Text style={[styles.refreshHint, { color: branding.colors.muted }]}>{t('homeUpdating')}</Text>
+          ) : null}
           {ERP_DASH_WIDGETS.map((widget) => (
             <DashboardWidgetCard key={widget.id} icon={widget.icon} title={t(widget.labelKey)}>
               {renderDashboardWidget({
@@ -126,6 +139,12 @@ export default function HomeScreen() {
             </DashboardWidgetCard>
           ))}
         </>
+      ) : null}
+
+      {!loading && !refreshing && error && !dashboard ? (
+        <Text style={[styles.emptyState, { color: branding.colors.muted, marginTop: 8 }]}>
+          {t('homePullToRetry')}
+        </Text>
       ) : null}
     </ScrollView>
   )
@@ -145,5 +164,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
-  error: { marginBottom: 10 },
+  error: { marginBottom: 4, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  errorBox: { marginBottom: 12, gap: 4 },
+  refreshHint: { fontSize: 11, fontWeight: '600', marginBottom: 8 },
 })
