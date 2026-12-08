@@ -1,0 +1,128 @@
+{
+  "tenant": "mg",
+  "mode": "APPLY",
+  "generatedAt": "2026-12-08T09:21:21.607Z",
+  "reason": "Remap seven-digit EMP codes to free EMP-NNN for MG HR",
+  "sourceNote": "Seven-digit EMP codes come from max+1 allocation after a large numeric code entered the sequence; this remap assigns free EMP-001..999 without truncating.",
+  "mapping": [
+    {
+      "id": "6b0faec4b032f5eb87cf35f6",
+      "name": "XASANOV XUDOYBERDI",
+      "from": "EMP-5184154",
+      "to": "EMP-003",
+      "fromSuffix": 5184154,
+      "joiningDate": "2026-11-16T00:00:00.000Z",
+      "createdAt": "2026-12-02T05:38:12.715Z",
+      "applied": true
+    },
+    {
+      "id": "6b0ecdc602a7c43ac992a1ee",
+      "name": "KAXAROVA NODIRAXON",
+      "from": "EMP-5184152",
+      "to": "EMP-028",
+      "fromSuffix": 5184152,
+      "joiningDate": "2026-11-17T00:00:00.000Z",
+      "createdAt": "2026-12-01T13:38:14.307Z",
+      "applied": true
+    },
+    {
+      "id": "6b1137cca4030dd9b038c97f",
+      "name": "MIRZAAKBAROV YUSUFOSIMIY",
+      "from": "EMP-5184163",
+      "to": "EMP-038",
+      "fromSuffix": 5184163,
+      "joiningDate": "2026-11-30T00:00:00.000Z",
+      "createdAt": "2026-12-03T09:35:08.366Z",
+      "applied": true
+    },
+    {
+      "id": "6b0fa89402a7c43ac992a5f2",
+      "name": "JALOLDINOVA DURDONA",
+      "from": "EMP-5184153",
+      "to": "EMP-041",
+      "fromSuffix": 5184153,
+      "joiningDate": "2026-12-01T00:00:00.000Z",
+      "createdAt": "2026-12-02T05:11:48.534Z",
+      "applied": true
+    },
+    {
+      "id": "6b11501f4eeb0356722f1076",
+      "name": "XOSHIMOV AXATXON",
+      "from": "EMP-5184164",
+      "to": "EMP-057",
+      "fromSuffix": 5184164,
+      "joiningDate": "2026-12-01T00:00:00.000Z",
+      "createdAt": "2026-12-03T11:18:55.017Z",
+      "applied": true
+    },
+    {
+      "id": "6b1111a2d5035ca0115b0f62",
+      "name": "SODIQJONOV OSIM",
+      "from": "EMP-5184159",
+      "to": "EMP-058",
+      "fromSuffix": 5184159,
+      "joiningDate": "2026-12-02T00:00:00.000Z",
+      "createdAt": "2026-12-03T06:52:18.405Z",
+      "applied": true
+    },
+    {
+      "id": "6b111236d5035ca0115b0f99",
+      "name": "ISROILOV BARKAMOL",
+      "from": "EMP-5184160",
+      "to": "EMP-059",
+      "fromSuffix": 5184160,
+      "joiningDate": "2026-12-02T00:00:00.000Z",
+      "createdAt": "2026-12-03T06:54:46.583Z",
+      "applied": true
+    },
+    {
+      "id": "6b11160fd5035ca0115b0ff7",
+      "name": "SATTAROV ANASXON",
+      "from": "EMP-5184161",
+      "to": "EMP-060",
+      "fromSuffix": 5184161,
+      "joiningDate": "2026-12-02T00:00:00.000Z",
+      "createdAt": "2026-12-03T07:11:11.056Z",
+      "applied": true
+    },
+    {
+      "id": "6b1116b8d5035ca0115b0fff",
+      "name": "NUMONOV ISLOMXOJA",
+      "from": "EMP-5184162",
+      "to": "EMP-061",
+      "fromSuffix": 5184162,
+      "joiningDate": "2026-12-02T00:00:00.000Z",
+      "createdAt": "2026-12-03T07:14:00.132Z",
+      "applied": true
+    },
+    {
+      "id": "6b11514d4eeb0356722f1158",
+      "name": "XASANOV ISLOMJON",
+      "from": "EMP-5184165",
+      "to": "EMP-062",
+      "fromSuffix": 5184165,
+      "joiningDate": "2026-12-03T00:00:00.000Z",
+      "createdAt": "2026-12-03T11:23:57.071Z",
+      "applied": true
+    },
+    {
+      "id": "6b11579182b1428e0f2c65db",
+      "name": "ABDULLAYEV MUXRIDDIN",
+      "from": "EMP-5184166",
+      "to": "EMP-063",
+      "fromSuffix": 5184166,
+      "joiningDate": "2026-12-03T00:00:00.000Z",
+      "createdAt": "2026-12-03T11:50:41.474Z",
+      "applied": true
+    }
+  ],
+  "skipped": [],
+  "counts": {
+    "totalEmployees": 67,
+    "oversizedActive": 11,
+    "mapped": 11,
+    "skipped": 0,
+    "freeSlotsRemainingAfterPlan": 936
+  },
+  "appliedAt": "2026-12-08T09:21:25.564Z"
+}

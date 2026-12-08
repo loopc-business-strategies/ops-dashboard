@@ -667,6 +667,7 @@ describe('HR employees routes', () => {
       .delete(`/api/hr/employees/${emp56._id}`)
       .set('Authorization', `Bearer ${token}`)
     expect(deleted.status).toBe(200)
+    expect(deleted.body.archivedEmployeeCode).toMatch(/^ARCH-EMP-056-/i)
 
     const archived = await TenantEmployee.findById(emp56._id).lean()
     expect(archived.isDeleted).toBe(true)
@@ -696,6 +697,69 @@ describe('HR employees routes', () => {
     expect(stillArchived).toBeTruthy()
     expect(stillArchived.isDeleted).toBe(true)
     expect(Number(stillArchived.salaryAgreed)).toBe(1000)
+  })
+
+  test('five-step: create EMP-056, soft-delete, recreate EMP-056, then EMP-057', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const token = tokenFor(hrHead)
+    const TenantEmployee = await Employee.getTenantModel(TEST_TENANT)
+
+    for (let n = 1; n <= 55; n += 1) {
+      await TenantEmployee.create({
+        name: `Seed ${n}`,
+        idNumber: `ID-SEED-${n}`,
+        employeeCode: `EMP-${String(n).padStart(3, '0')}`,
+        department: 'hr',
+      })
+    }
+
+    const first56 = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Fifty Six Original',
+        idNumber: 'ID-56-ORIG',
+        phoneNumber: '+998901110056',
+        department: 'hr',
+      })
+    expect(first56.status).toBe(201)
+    expect(first56.body.employee.employeeCode).toBe('EMP-056')
+    const oldId = String(first56.body.employee._id)
+
+    const deleted = await request(app)
+      .delete(`/api/hr/employees/${oldId}`)
+      .set('Authorization', `Bearer ${token}`)
+    expect(deleted.status).toBe(200)
+    expect(deleted.body.archivedEmployeeCode).toMatch(/^ARCH-EMP-056-/i)
+
+    const reused = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Fifty Six Reused',
+        idNumber: 'ID-56-NEW',
+        phoneNumber: '+998901110057',
+        department: 'hr',
+      })
+    expect(reused.status).toBe(201)
+    expect(reused.body.employee.employeeCode).toBe('EMP-056')
+    expect(String(reused.body.employee._id)).not.toBe(oldId)
+
+    const next57 = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Fifty Seven',
+        idNumber: 'ID-57-NEW',
+        phoneNumber: '+998901110058',
+        department: 'hr',
+      })
+    expect(next57.status).toBe(201)
+    expect(next57.body.employee.employeeCode).toBe('EMP-057')
+
+    const archived = await TenantEmployee.findById(oldId).lean()
+    expect(archived.isDeleted).toBe(true)
+    expect(String(archived.employeeCode)).toMatch(/^ARCH-EMP-056-/i)
   })
 
   test('allocate fills EMP-003 gap when 001/002/004 exist', async () => {

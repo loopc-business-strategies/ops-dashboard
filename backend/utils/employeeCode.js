@@ -118,13 +118,15 @@ async function resolveEmployeeCodeForCreate(Model, requestedCode, excludeId = nu
 }
 
 /**
- * Free EMP-NNN on soft-delete by renaming to ARCH-… (history stays on the same _id).
+ * Free EMP codes on soft-delete by renaming to ARCH-… (history stays on the same _id).
+ * Archives any non-ARCH code (canonical EMP-NNN and oversized EMP-518415x alike).
  * Returns the new archived code, or null if no rename was needed.
  */
 async function releaseEmployeeCodeOnArchive(Model, employee) {
   if (!employee?._id) return null
   const current = String(employee.employeeCode || '').trim()
-  if (!isCanonicalEmployeeCode(current)) return null
+  if (!current) return null
+  if (/^ARCH-/i.test(current)) return null
 
   let archived = archiveEmployeeCodeLabel(current, employee._id)
   let attempts = 0
