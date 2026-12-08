@@ -1,0 +1,53 @@
+{
+  "tenant": "mg",
+  "mode": "APPLY",
+  "generatedAt": "2026-12-08T09:33:57.982Z",
+  "reason": "Release EMP-NNN held by soft-deleted MG employees for reuse",
+  "sourceNote": "Soft-deleted employees deleted before ARCH rename still hold EMP-NNN; renaming frees codes for smallest-available allocation without changing active staff or Mongo _ids.",
+  "nextAllocateBefore": "EMP-065",
+  "mapping": [
+    {
+      "id": "6ae8728b4d4daaabe5538057",
+      "name": "ODILJANOV MURODXON",
+      "from": "EMP-018",
+      "to": "ARCH-EMP-018-538057",
+      "deletedAt": "2026-11-17T05:46:31.133Z",
+      "action": "arch-rename",
+      "applied": true
+    },
+    {
+      "id": "6ae96ac208d2af76d2049b79",
+      "name": "XALILOVA MUNOJAT",
+      "from": "EMP-024",
+      "to": "ARCH-EMP-024-049b79",
+      "deletedAt": "2026-12-01T05:10:16.505Z",
+      "action": "arch-rename",
+      "applied": true
+    },
+    {
+      "id": "6b0514c58bd8c9f82262ca9b",
+      "name": "TOJIBOYEV ABDUJALIL",
+      "from": "EMP-044",
+      "to": "ARCH-EMP-044-62ca9b",
+      "deletedAt": "2026-11-26T05:04:05.200Z",
+      "action": "arch-rename",
+      "applied": true
+    }
+  ],
+  "smokeHardDeletes": [
+    {
+      "id": "6b17cc758fcff96d211674e5",
+      "name": "EMP-REUSE-SMOKE mxehrbil",
+      "from": "EMP-064",
+      "action": "hard-delete-smoke",
+      "applied": true
+    }
+  ],
+  "counts": {
+    "stuckCanonical": 4,
+    "toRename": 3,
+    "smokeHardDeletes": 1
+  },
+  "appliedAt": "2026-12-08T09:33:59.203Z",
+  "nextAllocateAfter": "EMP-018"
+}

@@ -87,4 +87,51 @@ describe('employeeCode', () => {
     }
     await expect(allocateNextEmployeeCode(Model)).resolves.toBe('EMP-001')
   })
+
+  test('soft-deleted EMP-NNN still occupies pool until ARCH-renamed', async () => {
+    const before = {
+      find: () => ({
+        select: () => ({
+          lean: async () => [
+            { employeeCode: 'EMP-001' },
+            { employeeCode: 'EMP-018' }, // soft-deleted but not renamed
+            { employeeCode: 'EMP-019' },
+          ],
+        }),
+      }),
+    }
+    await expect(allocateNextEmployeeCode(before)).resolves.toBe('EMP-002')
+
+    const after = {
+      find: () => ({
+        select: () => ({
+          lean: async () => [
+            { employeeCode: 'EMP-001' },
+            { employeeCode: 'ARCH-EMP-018-abc123' },
+            { employeeCode: 'EMP-019' },
+          ],
+        }),
+      }),
+    }
+    await expect(allocateNextEmployeeCode(after)).resolves.toBe('EMP-002')
+  })
+
+  test('after releasing 018/024/044 gaps, allocate returns EMP-018', async () => {
+    const occupied = []
+    for (let n = 1; n <= 64; n += 1) {
+      if (n === 18 || n === 24 || n === 44) continue
+      occupied.push({ employeeCode: `EMP-${String(n).padStart(3, '0')}` })
+    }
+    occupied.push({ employeeCode: 'ARCH-EMP-018-x' })
+    occupied.push({ employeeCode: 'ARCH-EMP-024-x' })
+    occupied.push({ employeeCode: 'ARCH-EMP-044-x' })
+    const Model = {
+      find: () => ({
+        select: () => ({
+          lean: async () => occupied,
+        }),
+      }),
+    }
+    await expect(allocateNextEmployeeCode(Model)).resolves.toBe('EMP-018')
+  })
 })
