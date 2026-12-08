@@ -9,7 +9,6 @@ import hrAPI from '../../api/hr'
 import attendanceAPI from '../../api/attendance'
 import { useLanguage } from '../../context/LanguageContext'
 import { useDashboardModuleSubTab } from '../../hooks/useDashboardModuleSubTab'
-import { usePermissions } from '../../hooks/usePermissions'
 import { ErpSubTabButton, ModuleTabColumn } from '../layout/ModuleTabChrome'
 import { isStructuredPayrollEnabled } from '../../config/tenantBranding'
 import EmployeeProfileDrawer from './hr/EmployeeProfileDrawer'
@@ -25,13 +24,6 @@ import {
   BulkEmployeeQrModal,
   QrAttendanceScanModal,
 } from './hr/EmployeeQrModal'
-import { canViewHrSubTab as canViewHrSubTabForUser } from '../../utils/hrSecurityPermissions'
-
-const LOCKED_SALARY = (
-  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400" title="Requires Admin permission">
-    🔒
-  </span>
-)
 
 function getHRSubTabs(t) {
   return [
@@ -365,10 +357,6 @@ function EmployeeForm({
   nextEmployeeCode = '',
 }) {
   const { t } = useLanguage()
-  const { canViewSalaryField } = usePermissions()
-  const canSeeSalaryAgreed = canViewSalaryField('salaryAgreed')
-  const canSeeRebate = canViewSalaryField('rebate')
-  const canSeeSalaryCard = canViewSalaryField('salaryCardNumber')
   const isEdit = Boolean(initialEmployee?._id)
   const [form, setForm] = useState(() => employeeToForm(initialEmployee, { nextCode: nextEmployeeCode }))
   const [loading, setLoading] = useState(false)
@@ -595,36 +583,24 @@ function EmployeeForm({
                 <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: '14px' }}>
                   <div>
                     <FieldLabel>{t('salaryAgreed')}</FieldLabel>
-                    {canSeeSalaryAgreed ? (
-                      <input type="number" min="0" step="0.01" value={form.salaryAgreed} onChange={set('salaryAgreed')} placeholder={t('salaryPlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
-                    ) : (
-                      <p className="text-xs text-slate-400" style={{ margin: '8px 0 0' }}>🔒 Requires Admin permission</p>
-                    )}
+                    <input type="number" min="0" step="0.01" value={form.salaryAgreed} onChange={set('salaryAgreed')} placeholder={t('salaryPlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                   </div>
                   <div>
                     <FieldLabel>{t('rebate')}</FieldLabel>
-                    {canSeeRebate ? (
-                      <input type="number" min="0" step="0.01" value={form.rebate} onChange={set('rebate')} placeholder={t('rebatePlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
-                    ) : (
-                      <p className="text-xs text-slate-400" style={{ margin: '8px 0 0' }}>🔒 Requires Admin permission</p>
-                    )}
+                    <input type="number" min="0" step="0.01" value={form.rebate} onChange={set('rebate')} placeholder={t('rebatePlaceholder')} className={DRAWER_INPUT} style={{ padding: '10px 14px' }} />
                   </div>
                   <div className="sm:col-span-2">
                     <FieldLabel>{t('salaryCardNumber')}</FieldLabel>
-                    {canSeeSalaryCard ? (
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={40}
-                        value={form.salaryCardNumber}
-                        onChange={set('salaryCardNumber')}
-                        placeholder={t('salaryCardNumberPlaceholder')}
-                        className={DRAWER_INPUT}
-                        style={{ padding: '10px 14px' }}
-                      />
-                    ) : (
-                      <p className="text-xs text-slate-400" style={{ margin: '8px 0 0' }}>🔒 Requires Admin permission</p>
-                    )}
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={40}
+                      value={form.salaryCardNumber}
+                      onChange={set('salaryCardNumber')}
+                      placeholder={t('salaryCardNumberPlaceholder')}
+                      className={DRAWER_INPUT}
+                      style={{ padding: '10px 14px' }}
+                    />
                   </div>
                 </div>
               </section>
@@ -1023,22 +999,6 @@ function PermanentDeleteModal({
 // ── Employee List sub-tab ────────────────────────
 function EmployeeList({ token, company }) {
   const { t, langCode } = useLanguage()
-  const {
-    canHrEmployeeAdd,
-    canHrEmployeeEdit,
-    canHrEmployeeDelete,
-    canHrEmployeeExport,
-    canViewSalaryField,
-    canMarkAttendance,
-  } = usePermissions()
-  const showSalaryAgreed = canViewSalaryField('salaryAgreed')
-  const showSalaryCard = canViewSalaryField('salaryCardNumber')
-  const showRebate = canViewSalaryField('rebate')
-  const showAccumulated = canViewSalaryField('accumulated')
-  const showRebateAccumulated = canViewSalaryField('rebateAccumulated')
-  const showPersonalTax = canViewSalaryField('personalTax')
-  const showSocialTax = canViewSalaryField('socialTax')
-  const showNetPayable = canViewSalaryField('netPayable')
   const monthOptions = useMonthFilterOptions(langCode)
   const now = useMemo(() => new Date(), [])
   const currentYear = now.getFullYear()
@@ -1598,66 +1558,52 @@ function EmployeeList({ token, company }) {
               <IconRefresh />
               {t('refresh')}
             </button>
-            {canHrEmployeeExport && (
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={loading || filteredPayrollRows.length === 0 || pdfBusy || excelBusy}
-                className={BTN_SECONDARY}
-                style={{ padding: '0 0.875rem' }}
-              >
-                <IconDownload />
-                {pdfBusy ? t('preparingPdf') : t('downloadPdf')}
-              </button>
-            )}
-            {canHrEmployeeExport && (
-              <button
-                type="button"
-                onClick={handleDownloadExcel}
-                disabled={loading || filteredPayrollRows.length === 0 || excelBusy || pdfBusy}
-                className={BTN_SECONDARY}
-                style={{ padding: '0 0.875rem' }}
-              >
-                <IconDownload />
-                {excelBusy ? t('preparingExcel') : t('downloadExcel')}
-              </button>
-            )}
-            {canMarkAttendance && (
-              <button
-                type="button"
-                onClick={() => setQrScanOpen(true)}
-                className={BTN_SECONDARY}
-                style={{ padding: '0 0.875rem' }}
-              >
-                QR Attendance Scan
-              </button>
-            )}
-            {canHrEmployeeEdit && (
-              <button
-                type="button"
-                onClick={handleBulkGenerateQr}
-                disabled={loading || bulkQrBusy}
-                className={BTN_SECONDARY}
-                style={{ padding: '0 0.875rem' }}
-              >
-                {bulkQrBusy ? 'Generating QRs...' : 'Generate Missing QRs'}
-              </button>
-            )}
-            {canHrEmployeeAdd ? (
-              <button
-                type="button"
-                onClick={() => setFormMode('create')}
-                className={BTN_PRIMARY}
-                style={{ background: 'var(--brand-primary, #F4510B)', color: 'var(--brand-on-primary, #ffffff)', padding: '0 1rem' }}
-              >
-                <IconPlus />
-                {t('addEmployee')}
-              </button>
-            ) : (
-              <span className="text-xs font-medium text-slate-400" title="Requires Admin permission">
-                🔒 {t('addEmployee')}
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={loading || filteredPayrollRows.length === 0 || pdfBusy || excelBusy}
+              className={BTN_SECONDARY}
+              style={{ padding: '0 0.875rem' }}
+            >
+              <IconDownload />
+              {pdfBusy ? t('preparingPdf') : t('downloadPdf')}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadExcel}
+              disabled={loading || filteredPayrollRows.length === 0 || excelBusy || pdfBusy}
+              className={BTN_SECONDARY}
+              style={{ padding: '0 0.875rem' }}
+            >
+              <IconDownload />
+              {excelBusy ? t('preparingExcel') : t('downloadExcel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setQrScanOpen(true)}
+              className={BTN_SECONDARY}
+              style={{ padding: '0 0.875rem' }}
+            >
+              QR Attendance Scan
+            </button>
+            <button
+              type="button"
+              onClick={handleBulkGenerateQr}
+              disabled={loading || bulkQrBusy}
+              className={BTN_SECONDARY}
+              style={{ padding: '0 0.875rem' }}
+            >
+              {bulkQrBusy ? 'Generating QRs...' : 'Generate Missing QRs'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFormMode('create')}
+              className={BTN_PRIMARY}
+              style={{ background: 'var(--brand-primary, #F4510B)', color: 'var(--brand-on-primary, #ffffff)', padding: '0 1rem' }}
+            >
+              <IconPlus />
+              {t('addEmployee')}
+            </button>
           </div>
         )}
       </div>
@@ -2004,21 +1950,19 @@ function EmployeeList({ token, company }) {
                       <td className={`${TD} truncate`} style={CELL_PAD} title={emp.employeeCode || ''}>{emp.employeeCode || '—'}</td>
                       <td className={`${TD} truncate`} style={CELL_PAD} title={displayPhone(emp)}>{displayPhone(emp)}</td>
                       <td className={TD} style={CELL_PAD}>{formatDateDisplay(emp.joiningDate)}</td>
-                      <td className={TD_MONEY} style={CELL_PAD}>{showSalaryAgreed ? formatMoney(emp.salaryAgreed) : LOCKED_SALARY}</td>
-                      <td className={`${TD} truncate font-mono tabular-nums`} style={CELL_PAD} title={showSalaryCard ? (emp.salaryCardNumber || '') : ''}>
-                        {showSalaryCard ? (emp.salaryCardNumber || '—') : LOCKED_SALARY}
-                      </td>
-                      <td className={TD} style={CELL_PAD}>{showSalaryAgreed ? formatDateDisplay(emp.lastIncrement) : LOCKED_SALARY}</td>
-                      <td className={TD_RIGHT} style={CELL_PAD}>{showRebate ? formatMoney(emp.rebate) : LOCKED_SALARY}</td>
+                      <td className={TD_MONEY} style={CELL_PAD}>{formatMoney(emp.salaryAgreed)}</td>
+                      <td className={`${TD} truncate font-mono tabular-nums`} style={CELL_PAD} title={emp.salaryCardNumber || ''}>{emp.salaryCardNumber || '—'}</td>
+                      <td className={TD} style={CELL_PAD}>{formatDateDisplay(emp.lastIncrement)}</td>
+                      <td className={TD_RIGHT} style={CELL_PAD}>{formatMoney(emp.rebate)}</td>
                       <td className={TD_MONEY} style={CELL_PAD}>
-                        {showRebate ? (collected ? formatMoney(row.rebateCollectedAmount) : '—') : LOCKED_SALARY}
+                        {collected ? formatMoney(row.rebateCollectedAmount) : '—'}
                       </td>
                       <td className={TD_RIGHT} style={CELL_PAD}>{row.workedDays}</td>
-                      <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{showAccumulated ? formatMoney(row.accumulated) : LOCKED_SALARY}</td>
-                      <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{showRebateAccumulated ? formatMoney(row.rebateAccumulated) : LOCKED_SALARY}</td>
-                      <td className={TD_RIGHT} style={CELL_PAD}>{showPersonalTax ? formatMoney(row.personalTax) : LOCKED_SALARY}</td>
-                      <td className={TD_RIGHT} style={CELL_PAD}>{showSocialTax ? formatMoney(row.socialTax) : LOCKED_SALARY}</td>
-                      <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{showNetPayable ? formatMoney(row.netPayable) : LOCKED_SALARY}</td>
+                      <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{formatMoney(row.accumulated)}</td>
+                      <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{formatMoney(row.rebateAccumulated)}</td>
+                      <td className={TD_RIGHT} style={CELL_PAD}>{formatMoney(row.personalTax)}</td>
+                      <td className={TD_RIGHT} style={CELL_PAD}>{formatMoney(row.socialTax)}</td>
+                      <td className={`${TD_MONEY} font-semibold text-slate-900`} style={CELL_PAD}>{formatMoney(row.netPayable)}</td>
                       <td className="align-middle text-center" style={CELL_PAD}>
                         <span
                           className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold"
@@ -2033,89 +1977,77 @@ function EmployeeList({ token, company }) {
                         </span>
                       </td>
                       <td className="align-middle text-center" style={CELL_PAD}>
-                        {canHrEmployeeEdit && showRebate ? (
-                          <label className="inline-flex items-center justify-center gap-1.5 text-[11px] text-slate-600">
-                            <input
-                              type="checkbox"
-                              checked={collected}
-                              disabled={!rebateEnabled || rebateBusyId === emp._id}
-                              onChange={(e) => handleToggleRebateCollected(emp, e.target.checked)}
-                              title={rebateEnabled ? t('markRebateCollected') : t('noRebateAmount')}
-                              className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-                              aria-label={interpolate(t('rebateCollectedFor'), { name: emp.name })}
-                            />
-                            <span className="sr-only">{t('rebateCollected')}</span>
-                          </label>
-                        ) : LOCKED_SALARY}
+                        <label className="inline-flex items-center justify-center gap-1.5 text-[11px] text-slate-600">
+                          <input
+                            type="checkbox"
+                            checked={collected}
+                            disabled={!rebateEnabled || rebateBusyId === emp._id}
+                            onChange={(e) => handleToggleRebateCollected(emp, e.target.checked)}
+                            title={rebateEnabled ? t('markRebateCollected') : t('noRebateAmount')}
+                            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                            aria-label={interpolate(t('rebateCollectedFor'), { name: emp.name })}
+                          />
+                          <span className="sr-only">{t('rebateCollected')}</span>
+                        </label>
                       </td>
                       <td className="align-middle text-center" style={CELL_PAD}>
-                        {canHrEmployeeEdit && showSalaryAgreed ? (
-                          <div className="inline-flex items-center justify-center gap-2 whitespace-nowrap">
-                            {[
-                              { value: 'paid', label: t('salaryStatusPaid') },
-                              { value: 'unpaid', label: t('salaryStatusUnpaid') },
-                            ].map((opt) => (
-                              <label
-                                key={opt.value}
-                                className="inline-flex items-center gap-1 text-[11px] text-slate-600"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={salaryStatus === opt.value}
-                                  disabled={Boolean(row.upcoming) || salaryBusy}
-                                  onChange={() => {
-                                    if (salaryStatus === opt.value) return
-                                    persistSalaryStatus(emp, opt.value)
-                                  }}
-                                  title={interpolate(t('setSalaryStatusFor'), { status: opt.label, name: emp.name })}
-                                  className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-                                  aria-label={interpolate(t('setSalaryStatusFor'), { status: opt.label, name: emp.name })}
-                                />
-                                {opt.label}
-                              </label>
-                            ))}
-                          </div>
-                        ) : LOCKED_SALARY}
+                        <div className="inline-flex items-center justify-center gap-2 whitespace-nowrap">
+                          {[
+                            { value: 'paid', label: t('salaryStatusPaid') },
+                            { value: 'unpaid', label: t('salaryStatusUnpaid') },
+                          ].map((opt) => (
+                            <label
+                              key={opt.value}
+                              className="inline-flex items-center gap-1 text-[11px] text-slate-600"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={salaryStatus === opt.value}
+                                disabled={Boolean(row.upcoming) || salaryBusy}
+                                onChange={() => {
+                                  if (salaryStatus === opt.value) return
+                                  persistSalaryStatus(emp, opt.value)
+                                }}
+                                title={interpolate(t('setSalaryStatusFor'), { status: opt.label, name: emp.name })}
+                                className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                                aria-label={interpolate(t('setSalaryStatusFor'), { status: opt.label, name: emp.name })}
+                              />
+                              {opt.label}
+                            </label>
+                          ))}
+                        </div>
                       </td>
                       <td className={`${TD} align-middle`} style={CELL_PAD}>
                         <div className="flex items-center justify-center gap-1 whitespace-nowrap">
-                          {canHrEmployeeEdit && (
-                            <button
-                              type="button"
-                              onClick={() => handleGenerateEmployeeQr(emp)}
-                              disabled={qrBusyId === emp._id}
-                              className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 text-[10px] font-bold px-1.5`}
-                              aria-label={`QR badge for ${emp.name}`}
-                              title="Generate / view personal QR badge"
-                            >
-                              {qrBusyId === emp._id ? '...' : 'QR'}
-                            </button>
-                          )}
-                          {canHrEmployeeExport && showNetPayable && (
-                            <button
-                              type="button"
-                              onClick={() => setPayslipRow(row)}
-                              className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 text-[10px] font-bold px-1.5`}
-                              aria-label={interpolate(t('viewPayslipAria'), { name: emp.name })}
-                              title={t('viewPayslip')}
-                            >
-                              {t('payslipShort')}
-                            </button>
-                          )}
-                          {canHrEmployeeEdit ? (
-                            <button
-                              type="button"
-                              onClick={() => setFormMode(emp)}
-                              className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900`}
-                              aria-label={interpolate(t('editEmployeeAria'), { name: emp.name })}
-                              title={t('edit')}
-                            >
-                              <IconPencil className="h-3.5 w-3.5" />
-                            </button>
-                          ) : (
-                            <span className="text-[10px] text-slate-400" title="Requires Admin permission">🔒</span>
-                          )}
-                          {structured && canHrEmployeeEdit && (
+                          <button
+                            type="button"
+                            onClick={() => handleGenerateEmployeeQr(emp)}
+                            disabled={qrBusyId === emp._id}
+                            className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 text-[10px] font-bold px-1.5`}
+                            aria-label={`QR badge for ${emp.name}`}
+                            title="Generate / view personal QR badge"
+                          >
+                            {qrBusyId === emp._id ? '...' : 'QR'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPayslipRow(row)}
+                            className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 text-[10px] font-bold px-1.5`}
+                            aria-label={interpolate(t('viewPayslipAria'), { name: emp.name })}
+                            title={t('viewPayslip')}
+                          >
+                            {t('payslipShort')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFormMode(emp)}
+                            className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900`}
+                            aria-label={interpolate(t('editEmployeeAria'), { name: emp.name })}
+                            title={t('edit')}
+                          >
+                            <IconPencil className="h-3.5 w-3.5" />
+                          </button>
+                          {structured && (
                             <button
                               type="button"
                               onClick={() => setProfileId(emp._id)}
@@ -2126,17 +2058,15 @@ function EmployeeList({ token, company }) {
                               <IconUser className="h-3.5 w-3.5" />
                             </button>
                           )}
-                          {canHrEmployeeDelete && (
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(emp._id)}
-                              className={`${ACTION_BTN} border-red-100 bg-white text-red-600 hover:border-red-200 hover:bg-red-50`}
-                              aria-label={interpolate(t('deleteEmployeeAria'), { name: emp.name })}
-                              title={t('delete')}
-                            >
-                              <IconTrash className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(emp._id)}
+                            className={`${ACTION_BTN} border-red-100 bg-white text-red-600 hover:border-red-200 hover:bg-red-50`}
+                            aria-label={interpolate(t('deleteEmployeeAria'), { name: emp.name })}
+                            title={t('delete')}
+                          >
+                            <IconTrash className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -2219,33 +2149,19 @@ function CurrentUpdates() {
 }
 
 export default function HRTab({ embedded = false } = {}) {
-  const { token, company, user } = useAuth()
+  const { token, company } = useAuth()
   const { t } = useLanguage()
-  const HR_SUB_TABS = useMemo(
-    () => getHRSubTabs(t).filter((tab) => canViewHrSubTabForUser(user, tab.id)),
-    [t, user],
-  )
+  const HR_SUB_TABS = getHRSubTabs(t)
   const allowedSubIds = useMemo(() => HR_SUB_TABS.map((tab) => tab.id), [HR_SUB_TABS])
-  const defaultSub = allowedSubIds.includes('employee_list')
-    ? 'employee_list'
-    : (allowedSubIds[0] || 'employee_list')
   const { subTab, buildSubHref, handleSubTabClick } = useDashboardModuleSubTab(
     'hr',
-    allowedSubIds.length ? allowedSubIds : ['employee_list'],
-    defaultSub,
+    allowedSubIds,
+    'employee_list',
     company,
     { embedded },
   )
-  const subAllowed = allowedSubIds.length === 0 || allowedSubIds.includes(subTab)
 
   const renderSubTab = () => {
-    if (!subAllowed) {
-      return (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-6 text-sm text-amber-900">
-          Access denied. This HR section requires Admin permission.
-        </div>
-      )
-    }
     switch (subTab) {
       case 'attendance_log': return <AttendanceLogPanel token={token} />
       case 'employee_list': return <EmployeeList token={token} company={company} />

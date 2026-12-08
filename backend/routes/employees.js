@@ -27,12 +27,7 @@ const { Joi, validateBody, validateParams } = require('../middleware/validate')
 const { auditLog } = require('../middleware/audit')
 const { requireStructuredPayroll } = require('../middleware/structuredPayrollGate')
 const {
-  canHrEmployeeAdd,
-  canHrEmployeeEdit,
-  canHrEmployeeDelete,
-  canHrEmployeeExport,
-  canViewHrSubTab,
-  sanitizeEmployeeSalaryFields,
+  canManageEmployees,
   canWriteFinanceModule,
   buildEmployeeReadFilter,
   normalize,
@@ -294,9 +289,6 @@ async function sendDuplicateKeyResponse(res, err, TenantEmployee = null) {
 router.get('/', protect, async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
-    if (!canViewHrSubTab(req.user, 'employee_list') && !canViewHrSubTab(req.user, 'attendance_log') && !canViewHrSubTab(req.user, 'remarks')) {
-      return res.status(403).json({ success: false, message: 'Access denied.' })
-    }
     const filter = buildEmployeeReadFilter(req.user)
     if (filter === null) {
       return res.status(403).json({ success: false, message: 'Access denied.' })
@@ -323,15 +315,14 @@ router.get('/', protect, async (req, res) => {
       TenantEmployee.find(listFilter).select('-__v').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
       TenantEmployee.countDocuments(listFilter),
     ])
-    const safeEmployees = employees.map((row) => sanitizeEmployeeSalaryFields(req.user, row))
     res.json({
       success: true,
-      count: safeEmployees.length,
+      count: employees.length,
       total,
       page,
       limit,
       asOf: asOf || null,
-      employees: safeEmployees,
+      employees,
     })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
@@ -342,9 +333,6 @@ router.get('/', protect, async (req, res) => {
 // GET /api/hr/employees/activity — who added / edited / deleted employees (and related HR actions)
 router.get('/activity', protect, async (req, res) => {
   try {
-    if (!canViewHrSubTab(req.user, 'activity_log')) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
-    }
     const readFilter = buildEmployeeReadFilter(req.user)
     if (readFilter === null) {
       return res.status(403).json({ success: false, message: 'Access denied.' })
@@ -416,8 +404,8 @@ router.get('/activity', protect, async (req, res) => {
 router.get('/next-code', protect, async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
-    if (!canHrEmployeeAdd(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'Access denied.' })
     }
     const employeeCode = await allocateNextEmployeeCode(TenantEmployee)
     res.json({ success: true, employeeCode })
@@ -429,9 +417,9 @@ router.get('/next-code', protect, async (req, res) => {
 // Create a time-limited public payslip PDF share link (Telegram / WhatsApp)
 router.post('/payslip-shares', protect, payslipShareUpload.single('pdf'), async (req, res) => {
   try {
-    if (!canHrEmployeeExport(req.user)) {
+    if (buildEmployeeReadFilter(req.user) === null) {
       discardUploadedTempFile(req.file)
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+      return res.status(403).json({ success: false, message: 'Access denied.' })
     }
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'PDF file is required.' })
@@ -511,7 +499,7 @@ router.get('/:id', protect, validateParams(employeeIdParam), async (req, res) =>
 
     const employee = await TenantEmployee.findOne(q).lean()
     if (!employee) return res.status(404).json({ success: false, message: 'Employee not found.' })
-    res.json({ success: true, employee: sanitizeEmployeeSalaryFields(req.user, employee) })
+    res.json({ success: true, employee })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
   }
@@ -521,8 +509,8 @@ router.get('/:id', protect, validateParams(employeeIdParam), async (req, res) =>
 router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
-    if (!canHrEmployeeAdd(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only super admin or HR department head can create employees.' })
     }
 
     const payload = pickEmployeePayload(req.body)
@@ -586,11 +574,7 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
         changes: snapshotEmployeeFields(employee),
       })
 
-      return res.status(200).json({
-        success: true,
-        reactivated: true,
-        employee: sanitizeEmployeeSalaryFields(req.user, employee),
-      })
+      return res.status(200).json({ success: true, reactivated: true, employee })
     }
 
     const maxAttempts = 5
@@ -612,7 +596,7 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
         })
         return res.status(201).json({
           success: true,
-          employee: sanitizeEmployeeSalaryFields(req.user, employee),
+          employee,
           qrToken: rawQrToken,
           qrDataUrl,
           qrIssuedAt: qrIssuedAt.toISOString(),
@@ -646,8 +630,8 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
 router.post('/:id/reactivate', protect, validateParams(employeeIdParam), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
-    if (!canHrEmployeeEdit(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only super admin or HR department head can reactivate employees.' })
     }
 
     const employee = await TenantEmployee.findById(req.params.id)
@@ -676,7 +660,7 @@ router.post('/:id/reactivate', protect, validateParams(employeeIdParam), async (
       changes: snapshotEmployeeFields(employee),
     })
 
-    res.json({ success: true, employee: sanitizeEmployeeSalaryFields(req.user, employee) })
+    res.json({ success: true, employee })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error.' })
   }
@@ -686,8 +670,8 @@ router.post('/:id/reactivate', protect, validateParams(employeeIdParam), async (
 router.put('/:id', protect, validateParams(employeeIdParam), validateBody(updateEmployeeSchema), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
-    if (!canHrEmployeeEdit(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only super admin or HR department head can update employees.' })
     }
 
     const existingEmployee = await TenantEmployee.findById(req.params.id)
@@ -712,7 +696,7 @@ router.put('/:id', protect, validateParams(employeeIdParam), validateBody(update
       changes,
     })
 
-    res.json({ success: true, employee: sanitizeEmployeeSalaryFields(req.user, employee) })
+    res.json({ success: true, employee })
   } catch (err) {
     if (isDuplicateKeyError(err)) {
       const TenantEmployee = await Employee.getTenantModel(req.tenant)
@@ -728,8 +712,8 @@ const permanentDeleteBody = Joi.object({
 })
 
 async function assertCanPermanentlyDeleteEmployee(req, employeeLike) {
-  if (!canHrEmployeeDelete(req.user)) {
-    const err = new Error('Access denied. This action requires Admin permission.')
+  if (!canManageEmployees(req.user)) {
+    const err = new Error('Only super admin or HR department head can delete employees.')
     err.status = 403
     throw err
   }
@@ -806,8 +790,8 @@ router.post(
 router.delete('/:id', protect, validateParams(employeeIdParam), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
-    if (!canHrEmployeeDelete(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only super admin or HR department head can delete employees.' })
     }
 
     const employee = await TenantEmployee.findById(req.params.id)
@@ -896,8 +880,8 @@ router.patch(
   async (req, res) => {
     try {
       const TenantEmployee = await Employee.getTenantModel(req.tenant)
-      if (!canHrEmployeeEdit(req.user)) {
-        return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+      if (!canManageEmployees(req.user)) {
+        return res.status(403).json({ success: false, message: 'Only super admin or HR staff can update rebate status.' })
       }
 
       const employee = await TenantEmployee.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
@@ -943,7 +927,7 @@ router.patch(
         },
       })
 
-      res.json({ success: true, employee: sanitizeEmployeeSalaryFields(req.user, employee) })
+      res.json({ success: true, employee })
     } catch (err) {
       res.status(500).json({ success: false, message: 'Server error.' })
     }
@@ -959,8 +943,8 @@ router.patch(
   async (req, res) => {
     try {
       const TenantEmployee = await Employee.getTenantModel(req.tenant)
-      if (!canHrEmployeeEdit(req.user)) {
-        return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+      if (!canManageEmployees(req.user)) {
+        return res.status(403).json({ success: false, message: 'Only super admin or HR staff can update salary paid status.' })
       }
 
       const employee = await TenantEmployee.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
@@ -1010,7 +994,7 @@ router.patch(
         },
       })
 
-      res.json({ success: true, employee: sanitizeEmployeeSalaryFields(req.user, employee) })
+      res.json({ success: true, employee })
     } catch (err) {
       res.status(500).json({ success: false, message: 'Server error.' })
     }
@@ -1021,9 +1005,6 @@ router.patch(
 
 router.get('/:id/remarks', protect, validateParams(employeeIdParam), async (req, res) => {
   try {
-    if (!canViewHrSubTab(req.user, 'remarks')) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
-    }
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
     const filter = buildEmployeeReadFilter(req.user)
     if (filter === null) {
@@ -1051,12 +1032,8 @@ router.get('/:id/remarks', protect, validateParams(employeeIdParam), async (req,
 
 router.post('/:id/remarks', protect, validateParams(employeeIdParam), validateBody(remarkBodySchema), async (req, res) => {
   try {
-    if (!canViewHrSubTab(req.user, 'remarks') || !canHrEmployeeEdit(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
-    }
-    const remarksSub = req.user?.modulePermissions?.hr?.subs?.remarks
-    if (remarksSub && remarksSub.add === false && remarksSub.edit === false) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only super admin or HR department head can add remarks.' })
     }
 
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
@@ -1096,7 +1073,7 @@ router.post('/:id/remarks', protect, validateParams(employeeIdParam), validateBo
 router.get('/:id/salary-assignment', protect, validateParams(employeeIdParam), async (req, res) => {
   if (!requireStructuredPayroll(req, res)) return
   try {
-    if (!canHrEmployeeEdit(req.user) && !canWriteFinanceModule(req.user)) {
+    if (!canManageEmployees(req.user) && !canWriteFinanceModule(req.user)) {
       return res.status(403).json({ success: false, message: 'Access denied.' })
     }
     const TenantAssignment = await EmployeeSalaryAssignment.getTenantModel(req.tenant)
@@ -1114,7 +1091,7 @@ router.get('/:id/salary-assignment', protect, validateParams(employeeIdParam), a
 router.put('/:id/salary-assignment', protect, validateParams(employeeIdParam), validateBody(salaryAssignmentBody), async (req, res) => {
   if (!requireStructuredPayroll(req, res)) return
   try {
-    if (!canHrEmployeeEdit(req.user) && !canWriteFinanceModule(req.user)) {
+    if (!canManageEmployees(req.user) && !canWriteFinanceModule(req.user)) {
       return res.status(403).json({ success: false, message: 'Access denied.' })
     }
 
@@ -1188,8 +1165,8 @@ const bulkQrBodySchema = Joi.object({
 // POST /api/hr/employees/qr/bulk-generate — generate QR badges for all active employees (default: only those without one)
 router.post('/qr/bulk-generate', protect, validateBody(bulkQrBodySchema), async (req, res) => {
   try {
-    if (!canHrEmployeeEdit(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'You do not have permission to generate employee QR badges.' })
     }
     const { onlyMissing = true } = req.body || {}
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
@@ -1241,8 +1218,8 @@ router.post('/qr/bulk-generate', protect, validateBody(bulkQrBodySchema), async 
 // POST /api/hr/employees/:id/qr — generate (or regenerate) a single employee's QR badge
 router.post('/:id/qr', protect, validateParams(employeeIdParam), async (req, res) => {
   try {
-    if (!canHrEmployeeEdit(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'You do not have permission to generate employee QR badges.' })
     }
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
     const emp = await TenantEmployee.findOne({ _id: req.params.id, isDeleted: { $ne: true } })
@@ -1283,8 +1260,8 @@ router.post('/:id/qr', protect, validateParams(employeeIdParam), async (req, res
 // DELETE /api/hr/employees/:id/qr — revoke a single employee's QR badge
 router.delete('/:id/qr', protect, validateParams(employeeIdParam), async (req, res) => {
   try {
-    if (!canHrEmployeeEdit(req.user)) {
-      return res.status(403).json({ success: false, message: 'Access denied. This action requires Admin permission.' })
+    if (!canManageEmployees(req.user)) {
+      return res.status(403).json({ success: false, message: 'You do not have permission to revoke employee QR badges.' })
     }
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
     const emp = await TenantEmployee.findOne({ _id: req.params.id, isDeleted: { $ne: true } })

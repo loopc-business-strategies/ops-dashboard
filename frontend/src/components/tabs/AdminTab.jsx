@@ -6,7 +6,6 @@ import departmentStateAPI from '../../api/department-state'
 import { useLanguage } from '../../context/LanguageContext'
 import { useDashboardModuleSubTab } from '../../hooks/useDashboardModuleSubTab'
 import { isPrimaryNavClick } from '../../utils/dashboardNavigation'
-import HrSecurityTab from './admin/HrSecurityTab'
 
 const ROLES = [
   { value: 'super_admin', label: 'Super Admin', desc: 'Full access + user management' },
@@ -1397,10 +1396,10 @@ function AdminTab() {
     && (company === 'loopc' || user.company === 'loopc'),
   )
   const adminSubIds = useMemo(() => {
-    if (!user) return ['users', 'permissions', 'hr-security', 'settings']
+    if (!user) return ['users', 'permissions', 'settings']
     return isPlatformAdmin
-      ? ['users', 'permissions', 'hr-security', 'tenants', 'settings']
-      : ['users', 'permissions', 'hr-security', 'settings']
+      ? ['users', 'permissions', 'tenants', 'settings']
+      : ['users', 'permissions', 'settings']
   }, [isPlatformAdmin, user])
   const { subTab, setSubTab, buildSubHref, handleSubTabClick } = useDashboardModuleSubTab(
     'admin',
@@ -1434,12 +1433,11 @@ function AdminTab() {
 
   useEffect(() => { loadUsers() }, [loadUsers])
 
-  const needsUsers = subTab === 'users' || subTab === 'permissions' || subTab === 'hr-security'
+  const needsUsers = subTab === 'users' || subTab === 'permissions'
 
   const tabs = [
     { id: 'users', label: 'Users', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg> },
     { id: 'permissions', label: 'Permissions', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> },
-    { id: 'hr-security', label: 'HR Security & Permissions', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg> },
     ...(isPlatformAdmin ? [{ id: 'tenants', label: 'Tenants', icon: <span style={{ fontSize: '0.9rem' }}>🏢</span> }] : []),
     { id: 'settings', label: t('settings') || 'Settings', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg> },
   ]
@@ -1475,9 +1473,6 @@ function AdminTab() {
       )}
       {subTab === 'permissions' && (
         <PermissionsTab users={users} token={token} initialUserId={selectedPermUserId} onRefresh={loadUsers} usersLoading={usersLoading} />
-      )}
-      {subTab === 'hr-security' && (
-        <HrSecurityTab users={users} token={token} usersLoading={usersLoading} onRefresh={loadUsers} />
       )}
       {subTab === 'tenants' && isPlatformAdmin && <TenantsTab />}
       {subTab === 'settings' && <SettingsTab />}
