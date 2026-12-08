@@ -9,7 +9,6 @@ import {
 } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { DashboardWidgetCard } from '@/src/components/dashboard/DashboardWidgetCard'
-import { LiveMetalPricesBar } from '@/src/components/dashboard/LiveMetalPricesBar'
 import { renderDashboardWidget } from '@/src/components/dashboard/renderDashboardWidget'
 import { ERP_DASH_WIDGETS } from '@/src/constants/erpDashboardWidgets'
 import { useAuth } from '@/src/context/AuthContext'
@@ -101,8 +100,6 @@ export default function HomeScreen() {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
     >
-      <LiveMetalPricesBar />
-
       {loading && !refreshing && !dashboard ? (
         <View style={styles.centerInline}>
           <ActivityIndicator color={branding.colors.primary} />

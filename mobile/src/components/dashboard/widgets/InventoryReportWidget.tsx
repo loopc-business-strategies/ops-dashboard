@@ -6,7 +6,6 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import { fetchInventoryProducts, type InventoryProduct } from '@/src/api/inventoryReport'
@@ -39,7 +38,6 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
 
   const [products, setProducts] = useState<InventoryProduct[]>([])
   const [metalFilter, setMetalFilter] = useState('all')
-  const [search, setSearch] = useState('')
   const [includeZeroQty, setIncludeZeroQty] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -78,7 +76,6 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
   useEffect(() => {
     setProducts([])
     setError('')
-    setSearch('')
     setMetalFilter('all')
     setIncludeZeroQty(false)
     setExportStatus('')
@@ -102,9 +99,8 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
       buildInventoryReportGroups(products, {
         includeZeroQty,
         metalFilter,
-        search,
       }),
-    [products, includeZeroQty, metalFilter, search],
+    [products, includeZeroQty, metalFilter],
   )
 
   const metalChips = useMemo(() => {
@@ -166,17 +162,6 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
         },
         exportBtnDisabled: { opacity: 0.5 },
         exportBtnText: { fontSize: 11, fontWeight: '800', color: branding.colors.primary },
-        search: {
-          borderWidth: 1,
-          borderColor: '#E5E7EB',
-          borderRadius: 8,
-          paddingHorizontal: 10,
-          paddingVertical: 8,
-          fontSize: 13,
-          color: branding.colors.text,
-          backgroundColor: '#FAFAFA',
-          marginBottom: 8,
-        },
         filterRow: {
           flexDirection: 'row',
           flexWrap: 'wrap',
@@ -294,10 +279,8 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
     )
   }
 
-  const hasFilters = Boolean(search.trim()) || metalFilter !== 'all' || includeZeroQty
-  const emptyLabel = search.trim() || metalFilter !== 'all'
-    ? t('inventoryNoMatches')
-    : t('inventoryNoItems')
+  const hasFilters = metalFilter !== 'all' || includeZeroQty
+  const emptyLabel = metalFilter !== 'all' ? t('inventoryNoMatches') : t('inventoryNoItems')
 
   return (
     <View>
@@ -326,17 +309,6 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
           {exportStatus}
         </Text>
       ) : null}
-
-      <TextInput
-        style={localStyles.search}
-        value={search}
-        onChangeText={setSearch}
-        placeholder={t('inventorySearch')}
-        placeholderTextColor={branding.colors.muted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        clearButtonMode="while-editing"
-      />
 
       <View style={localStyles.filterRow}>
         {metalChips.map((chip) => {
@@ -370,7 +342,6 @@ export function InventoryReportWidget({ refreshKey = 0 }: Props) {
           {hasFilters ? (
             <Pressable
               onPress={() => {
-                setSearch('')
                 setMetalFilter('all')
                 setIncludeZeroQty(false)
               }}

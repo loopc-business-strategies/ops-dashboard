@@ -20,6 +20,7 @@ import {
   fetchNotificationPreferences,
   saveNotificationPreferences,
 } from '@/src/api/notificationPreferences'
+import { LiveMetalPricesBar } from '@/src/components/dashboard/LiveMetalPricesBar'
 import { navigateDeepLink } from '@/src/navigation/deepLinkRouter'
 import { resolveMobileNotificationRoute } from '@/src/notifications/resolveNotificationRoute'
 
@@ -86,11 +87,19 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
           flex: 1,
           alignItems: 'center',
           justifyContent: 'center',
+          paddingHorizontal: 4,
+          minWidth: 0,
         },
         titleText: {
           color: '#FFFFFF',
           fontWeight: '700',
           fontSize: 17,
+        },
+        livePriceCenter: {
+          flex: 1,
+          minWidth: 0,
+          justifyContent: 'center',
+          paddingHorizontal: 2,
         },
         headerIconWrap: {
           width: 40,
@@ -192,6 +201,7 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
 
   const titleKey = resolveTitleKey(route.name)
   const title = titleKey ? t(titleKey) : String(options.title ?? '').trim() || route.name
+  const showLivePricesInHeader = route.name === 'home'
   const { unreadCount: chatUnreadCount } = useChat()
   const { items, unreadCount, markRead, markAllRead } = useNotifications()
   const [notifModalOpen, setNotifModalOpen] = useState(false)
@@ -252,10 +262,16 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
   return (
     <View style={styles.wrap}>
       <View style={[styles.titleRow, { paddingTop: insets.top }]}>
-        <View style={styles.sideSlot} />
-        <View style={styles.titleCenter}>
-          <Text style={styles.titleText}>{title || ' '}</Text>
-        </View>
+        {showLivePricesInHeader ? null : <View style={styles.sideSlot} />}
+        {showLivePricesInHeader ? (
+          <View style={styles.livePriceCenter}>
+            <LiveMetalPricesBar variant="header" />
+          </View>
+        ) : (
+          <View style={styles.titleCenter}>
+            <Text style={styles.titleText}>{title || ' '}</Text>
+          </View>
+        )}
         <View style={[styles.sideSlot, styles.sideSlotRight]}>
           <Pressable
             accessibilityLabel={t('language')}
