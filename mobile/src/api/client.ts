@@ -1,4 +1,4 @@
-import { API_URL, getTenant, syncTenantFromJwt } from '@/src/config/tenant'
+import { getApiUrl, getTenant, syncTenantFromJwt } from '@/src/config/tenant'
 import { notifyUnauthorized } from '@/src/api/sessionEvents'
 
 type RequestOptions = {
@@ -23,7 +23,7 @@ export function getAuthToken() {
 }
 
 function buildUrl(path: string, params?: RequestOptions['params']) {
-  const base = `${API_URL.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`
+  const base = `${getApiUrl().replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`
   if (!params) return base
   const search = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {

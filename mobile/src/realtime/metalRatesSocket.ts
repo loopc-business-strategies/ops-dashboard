@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 import { io, type Socket } from 'socket.io-client'
-import { getTenant, API_URL } from '@/src/config/tenant'
+import { getTenant, getApiUrl } from '@/src/config/tenant'
 
 const trimApiSuffix = (value: string) =>
   String(value || '')
@@ -8,7 +8,7 @@ const trimApiSuffix = (value: string) =>
     .replace(/\/api$/i, '')
 
 export function buildMetalRatesSocketUrl(): string {
-  const base = trimApiSuffix(API_URL)
+  const base = trimApiSuffix(getApiUrl())
   return base ? `${base}/metal-rates` : '/metal-rates'
 }
 

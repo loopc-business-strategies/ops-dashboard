@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
-import { API_URL, getTenant } from '@/src/config/tenant'
+import { getApiUrl, getTenant } from '@/src/config/tenant'
 
 const trimApiBase = (value: string) =>
   String(value || '')
@@ -8,7 +8,7 @@ const trimApiBase = (value: string) =>
     .replace(/\/api$/i, '')
 
 function buildRealtimeEventsUrl(): string {
-  const base = trimApiBase(API_URL)
+  const base = trimApiBase(getApiUrl())
   return `${base}/api/realtime/events`
 }
 

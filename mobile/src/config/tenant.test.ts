@@ -57,17 +57,30 @@ describe('tenant config (Nexa mobile API / tenant)', () => {
     await expect(import('./tenant')).rejects.toThrow(/Missing API URL/)
   })
 
-  it('allows production profile fallback to prod API when extra/env unset', async () => {
+  it('production uses tenant portal host instead of shared api.* DNS', async () => {
     mockState.extra = { tenant: 'loopc', easBuildProfile: 'production' }
-    const { getTenant, API_URL } = await import('./tenant')
+    const { getTenant, getApiUrl, setTenant } = await import('./tenant')
     expect(getTenant()).toBe('loopc')
-    expect(API_URL).toBe('https://api.loopcstrategies.com')
+    expect(getApiUrl()).toBe('https://loopc.loopcstrategies.com')
+    setTenant('mg')
+    expect(getApiUrl()).toBe('https://mg.loopcstrategies.com')
+  })
+
+  it('ignores shared prod api override and still routes via portal host', async () => {
+    mockState.extra = {
+      tenant: 'mg',
+      easBuildProfile: 'production',
+      apiUrl: 'https://api.loopcstrategies.com',
+    }
+    const { getApiUrl } = await import('./tenant')
+    expect(getApiUrl()).toBe('https://mg.loopcstrategies.com')
   })
 
   it('respects expo extra tenant and apiUrl when provided', async () => {
     mockState.extra = { tenant: 'cg', apiUrl: 'https://api.example.test' }
-    const { getTenant, API_URL } = await import('./tenant')
+    const { getTenant, getApiUrl, API_URL } = await import('./tenant')
     expect(getTenant()).toBe('cg')
+    expect(getApiUrl()).toBe('https://api.example.test')
     expect(API_URL).toBe('https://api.example.test')
   })
 
@@ -82,7 +95,8 @@ describe('tenant config (Nexa mobile API / tenant)', () => {
   it('EXPO_PUBLIC_API_URL overrides default API when extra.apiUrl missing', async () => {
     mockState.extra = { tenant: 'mg' }
     process.env.EXPO_PUBLIC_API_URL = 'https://staging.example.test'
-    const { API_URL } = await import('./tenant')
+    const { getApiUrl, API_URL } = await import('./tenant')
+    expect(getApiUrl()).toBe('https://staging.example.test')
     expect(API_URL).toBe('https://staging.example.test')
   })
 

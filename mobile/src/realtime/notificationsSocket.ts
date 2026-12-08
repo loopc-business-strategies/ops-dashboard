@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 import { io, type Socket } from 'socket.io-client'
-import { API_URL, getTenant } from '@/src/config/tenant'
+import { getApiUrl, getTenant } from '@/src/config/tenant'
 
 const trimApiSuffix = (value: string) =>
   String(value || '')
@@ -9,7 +9,7 @@ const trimApiSuffix = (value: string) =>
 
 /** Same base resolution as web `realtimeSocket.js` — namespace path is appended to API origin. */
 export function buildNotificationsSocketUrl(): string {
-  const base = trimApiSuffix(API_URL)
+  const base = trimApiSuffix(getApiUrl())
   return base ? `${base}/notifications` : '/notifications'
 }
 

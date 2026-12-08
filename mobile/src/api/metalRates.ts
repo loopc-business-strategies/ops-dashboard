@@ -1,4 +1,4 @@
-import { API_URL, getTenant } from '@/src/config/tenant'
+import { getApiUrl, getTenant } from '@/src/config/tenant'
 import { METAL_RATES_LIVE_PATH, METAL_RATES_SAVED_PATH } from '@/src/api/metalRates.paths'
 
 export { METAL_RATES_LIVE_PATH, METAL_RATES_SAVED_PATH } from '@/src/api/metalRates.paths'
@@ -43,7 +43,7 @@ export class MetalRatesHttpError extends Error {
 }
 
 function buildUrl(path: string) {
-  return `${API_URL.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`
+  return `${getApiUrl().replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`
 }
 
 async function metalRatesRequest<T>(path: string, token: string, tenant?: string): Promise<T> {

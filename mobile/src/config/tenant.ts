@@ -1,5 +1,5 @@
 import Constants from 'expo-constants'
-import { normalizeTenantKey, TENANT_KEYS } from '@/src/config/tenantBranding'
+import { getTenantBranding, normalizeTenantKey, TENANT_KEYS } from '@/src/config/tenantBranding'
 import { deleteSecureItem, getSecureItem, setSecureItem } from '@/src/utils/secureStorage'
 
 export const COMPANY_CODE_STORAGE_KEY = 'nexa_company_code'
@@ -7,31 +7,59 @@ export const SESSION_TOKEN_KEY = 'nexa_session_token'
 export const LEGACY_SESSION_TOKEN_KEY = 'mg_ops_session_token'
 
 const PROD_API_URL = 'https://api.loopcstrategies.com'
-
-function resolveApiUrl(): string {
-  const fromExtra = String(Constants.expoConfig?.extra?.apiUrl || '').trim()
-  if (fromExtra) return fromExtra
-
-  const fromEnv = String(process.env.EXPO_PUBLIC_API_URL || '').trim()
-  if (fromEnv) return fromEnv
-
-  const easProfile = String(Constants.expoConfig?.extra?.easBuildProfile || process.env.EAS_BUILD_PROFILE || '').trim()
-  const isProductionProfile = easProfile === 'production'
-  // Fail closed outside production: never silently talk to prod API.
-  if (!isProductionProfile) {
-    throw new Error(
-      'Missing API URL: set expo.extra.apiUrl or EXPO_PUBLIC_API_URL for non-production builds',
-    )
-  }
-  return PROD_API_URL
-}
-
-export const API_URL = resolveApiUrl()
+const SHARED_PROD_API_RE = /^https:\/\/api\.loopcstrategies\.com\/?$/i
 
 const buildDefaultTenant = () =>
   normalizeTenantKey((Constants.expoConfig?.extra?.tenant as string) || '') || 'loopc'
 
 let activeTenant = buildDefaultTenant()
+
+function trimTrailingSlash(url: string) {
+  return url.replace(/\/$/, '')
+}
+
+function configuredApiOverride(): string {
+  const fromExtra = String(Constants.expoConfig?.extra?.apiUrl || '').trim()
+  if (fromExtra) return fromExtra
+  return String(process.env.EXPO_PUBLIC_API_URL || '').trim()
+}
+
+function assertApiConfiguredOutsideProduction(override: string) {
+  const easProfile = String(
+    Constants.expoConfig?.extra?.easBuildProfile || process.env.EAS_BUILD_PROFILE || '',
+  ).trim()
+  const isProductionProfile = easProfile === 'production'
+  if (!override && !isProductionProfile) {
+    throw new Error(
+      'Missing API URL: set expo.extra.apiUrl or EXPO_PUBLIC_API_URL for non-production builds',
+    )
+  }
+}
+
+/**
+ * API base for the active company.
+ * Production uses the tenant portal host (Vercel → Railway rewrite) so phones only
+ * need to resolve mg/cg/loopc/vb.loopcstrategies.com — not api.* on Railway DNS.
+ * Staging / custom overrides still win unless they are the shared prod api host.
+ */
+export function getApiUrl(): string {
+  const override = configuredApiOverride()
+  assertApiConfiguredOutsideProduction(override)
+
+  if (override && !SHARED_PROD_API_RE.test(override)) {
+    return trimTrailingSlash(override)
+  }
+
+  const portalHost = getTenantBranding(activeTenant)?.portalHost
+  if (portalHost) return `https://${portalHost}`
+
+  return PROD_API_URL
+}
+
+/** @deprecated Prefer getApiUrl() — static snapshot; may miss tenant portal routing. */
+export const API_URL = configuredApiOverride() || PROD_API_URL
+// Fail closed for non-production at module load (same as previous resolveApiUrl).
+assertApiConfiguredOutsideProduction(configuredApiOverride())
 
 export function getTenant(): string {
   return activeTenant

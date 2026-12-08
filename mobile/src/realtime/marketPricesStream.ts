@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
-import { API_URL, getTenant } from '@/src/config/tenant'
+import { getApiUrl, getTenant } from '@/src/config/tenant'
 import { TOPBAR_MARKET_PARAMS } from '@/src/utils/liveMetalRates'
 
 const trimApiBase = (value: string) =>
@@ -9,7 +9,7 @@ const trimApiBase = (value: string) =>
     .replace(/\/api$/i, '')
 
 function buildMarketPricesStreamUrl(tenant: string): string {
-  const base = trimApiBase(API_URL)
+  const base = trimApiBase(getApiUrl())
   const tenantKey = encodeURIComponent(tenant || getTenant())
   const params = new URLSearchParams({
     currency: TOPBAR_MARKET_PARAMS.currency,
