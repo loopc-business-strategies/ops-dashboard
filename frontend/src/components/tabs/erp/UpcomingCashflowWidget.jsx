@@ -64,7 +64,9 @@ function UpcomingCashflowWidget({ token, baseCurrencyCode = 'USD', onNavigate })
 
   const muted = '#6B7280'
   const ink = '#111827'
-  const currency = data?.baseCurrency || baseCurrencyCode
+  // Card always labels/sums in tenant base currency (MG = USD). API amounts are already converted.
+  const currency = String(data?.baseCurrency || baseCurrencyCode || 'USD').trim().toUpperCase() || 'USD'
+  const money = (amount) => formatMoney(Number(amount) || 0, currency)
 
   if (!token) {
     return <p style={{ fontSize: '0.82rem', color: '#9CA3AF', textAlign: 'center', padding: '1.5rem 0' }}>{t('signInToLoadExpenses')}</p>
@@ -94,7 +96,7 @@ function UpcomingCashflowWidget({ token, baseCurrencyCode = 'USD', onNavigate })
             {t('upcomingCashflowHint')}
           </p>
           <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 700, color: ink, whiteSpace: 'nowrap' }}>
-            {formatMoney(data?.totalDue || 0, currency)}
+            {money(data?.totalDue)}
           </p>
         </div>
 
@@ -118,7 +120,7 @@ function UpcomingCashflowWidget({ token, baseCurrencyCode = 'USD', onNavigate })
                 }}
               >
                 {chip.label}
-                {chip.total != null ? ` · ${formatMoney(chip.total, currency)}` : ''}
+                {chip.total != null ? ` · ${money(chip.total)}` : ''}
               </button>
             )
           })}
@@ -155,7 +157,7 @@ function UpcomingCashflowWidget({ token, baseCurrencyCode = 'USD', onNavigate })
 
         {activeMonth && (
           <p style={{ margin: '0 0 6px', fontSize: '0.7rem', color: muted, textAlign: 'right' }}>
-            {activeMonth.monthLabel}: {formatMoney(monthTotal, currency)}
+            {activeMonth.monthLabel}: {money(monthTotal)}
           </p>
         )}
 
@@ -205,7 +207,7 @@ function UpcomingCashflowWidget({ token, baseCurrencyCode = 'USD', onNavigate })
                       ) : null}
                     </div>
                     <p style={{ margin: 0, fontSize: '0.78rem', fontWeight: 700, color: '#BE123C', whiteSpace: 'nowrap' }}>
-                      {formatMoney(row.amount, row.currency || currency)}
+                      {money(row.amount)}
                     </p>
                   </div>
                 </div>
