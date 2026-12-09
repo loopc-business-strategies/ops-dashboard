@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   FlatList,
   Modal,
@@ -203,9 +203,16 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
   const title = titleKey ? t(titleKey) : String(options.title ?? '').trim() || route.name
   const showLivePricesInHeader = route.name === 'home'
   const { unreadCount: chatUnreadCount } = useChat()
-  const { items, unreadCount, markRead, markAllRead, refreshInbox } = useNotifications()
+  const { items, unreadCount, markRead, markAllRead, refreshInbox, inboxOpenNonce } = useNotifications()
   const [notifModalOpen, setNotifModalOpen] = useState(false)
   const [langModalOpen, setLangModalOpen] = useState(false)
+
+  // OS push tap → open Notifications list (newest first); row tap still deep-links.
+  useEffect(() => {
+    if (!inboxOpenNonce) return
+    setNotifModalOpen(true)
+    void refreshInbox()
+  }, [inboxOpenNonce, refreshInbox])
 
   const handleNotificationPress = (item: AppNotificationItem) => {
     markRead(item.id)

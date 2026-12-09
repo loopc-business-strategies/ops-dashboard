@@ -60,6 +60,9 @@ type NotificationsContextValue = {
   markRead: (id: string) => void
   markAllRead: () => void
   refreshInbox: () => Promise<void>
+  /** Bumped when an OS push is tapped — header opens the bell list (newest first). */
+  inboxOpenNonce: number
+  requestOpenInbox: () => void
 }
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(null)
@@ -69,6 +72,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   const { companyCode } = useTenant()
   const sessionReady = useTenantSessionReady()
   const [items, setItems] = useState<AppNotificationItem[]>([])
+  const [inboxOpenNonce, setInboxOpenNonce] = useState(0)
   const seenPushIdsRef = useRef<Set<string>>(new Set())
   const pushBootstrapRef = useRef(false)
   const tokenRef = useRef(token)
@@ -88,6 +92,11 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       /* keep local/live items if inbox fetch fails */
     }
   }, [])
+
+  const requestOpenInbox = useCallback(() => {
+    setInboxOpenNonce((n) => n + 1)
+    void refreshInbox()
+  }, [refreshInbox])
 
   useEffect(() => {
     if (!token || !user || !sessionReady) {
@@ -166,8 +175,10 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       markRead,
       markAllRead,
       refreshInbox,
+      inboxOpenNonce,
+      requestOpenInbox,
     }),
-    [items, unreadCount, markRead, markAllRead, refreshInbox],
+    [items, unreadCount, markRead, markAllRead, refreshInbox, inboxOpenNonce, requestOpenInbox],
   )
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>

@@ -1,14 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import * as Linking from 'expo-linking'
 import { useRouter } from 'expo-router'
 import { useAuth } from '@/src/context/AuthContext'
+import { useNotifications } from '@/src/context/NotificationsContext'
 import { parseIncomingDeepLink } from './dashboardDeepLink'
 import { consumePendingDeepLink, setPendingDeepLink } from './pendingDeepLink'
 import { navigateDeepLink } from './deepLinkRouter'
-import { notificationPayloadToDeepLink } from '@/src/notifications/notificationNavigation'
 import * as Notifications from 'expo-notifications'
-import { expoNotificationToPayload } from '@/src/context/NotificationsContext'
 
 function handleIncomingUrl(router: ReturnType<typeof useRouter>, rawUrl: string, isAuthenticated: boolean) {
   const target = parseIncomingDeepLink(rawUrl)
@@ -23,9 +22,15 @@ function handleIncomingUrl(router: ReturnType<typeof useRouter>, rawUrl: string,
   navigateDeepLink(router, target)
 }
 
+/**
+ * URL deep links keep screen routing.
+ * OS push taps open the header Notifications list (newest first); row tap then deep-links.
+ */
 export function useDeepLinkNavigation() {
   const router = useRouter()
   const { isAuthenticated, isLoading } = useAuth()
+  const { requestOpenInbox } = useNotifications()
+  const didCheckColdPushRef = useRef(false)
 
   useEffect(() => {
     if (isLoading) return undefined
@@ -45,21 +50,26 @@ export function useDeepLinkNavigation() {
       handleIncomingUrl(router, url, isAuthenticated)
     })
 
+    const openBellFromPush = () => {
+      if (!isAuthenticated) return
+      // Ensure tabs header (bell modal) is mounted.
+      router.navigate('/(tabs)/home')
+      requestOpenInbox()
+    }
+
     // expo-notifications deep-link helpers are native-only.
     let pushSub: { remove: () => void } | null = null
     if (Platform.OS !== 'web') {
-      pushSub = Notifications.addNotificationResponseReceivedListener((response) => {
-        if (!isAuthenticated) return
-        const payload = expoNotificationToPayload(response.notification)
-        const target = notificationPayloadToDeepLink(payload)
-        if (target) navigateDeepLink(router, target)
+      pushSub = Notifications.addNotificationResponseReceivedListener(() => {
+        openBellFromPush()
       })
 
-      if (isAuthenticated) {
+      if (isAuthenticated && !didCheckColdPushRef.current) {
+        didCheckColdPushRef.current = true
         void Notifications.getLastNotificationResponseAsync().then((response) => {
           if (!active || !response?.notification) return
-          const target = notificationPayloadToDeepLink(expoNotificationToPayload(response.notification))
-          if (target) navigateDeepLink(router, target)
+          // Cold start from a push — open bell list, not a direct screen jump.
+          openBellFromPush()
         })
       }
     }
@@ -69,5 +79,5 @@ export function useDeepLinkNavigation() {
       sub.remove()
       pushSub?.remove()
     }
-  }, [isAuthenticated, isLoading, router])
+  }, [isAuthenticated, isLoading, router, requestOpenInbox])
 }
