@@ -16,17 +16,17 @@ export function useEnquiryDeepLinkEffects({
 }) {
   useEffect(() => {
     if (!jumpToEnquiryAccountCode || typeof onJumpToEnquiryConsumed !== 'function') return undefined
+    const code = String(jumpToEnquiryAccountCode || '').trim()
+    if (!code) {
+      onJumpToEnquiryConsumed()
+      return undefined
+    }
+    // Switch tab immediately; enquiry fetch fills the modal as soon as data arrives.
+    setActiveTabGuarded('enquiry')
     let cancelled = false
-    ;(async () => {
-      try {
-        const code = String(jumpToEnquiryAccountCode || '').trim()
-        if (!code) return
-        setActiveTabGuarded('enquiry')
-        await fetchAccountEnquiryByCode(code, { openModal: true })
-      } finally {
-        if (!cancelled) onJumpToEnquiryConsumed()
-      }
-    })()
+    void Promise.resolve(fetchAccountEnquiryByCode(code, { openModal: true })).finally(() => {
+      if (!cancelled) onJumpToEnquiryConsumed()
+    })
     return () => {
       cancelled = true
     }

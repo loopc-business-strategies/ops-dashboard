@@ -60,6 +60,7 @@ export default function VoucherTab({
   loadReportBranding = null,
   pendingOpenTransactionId = null,
   pendingOpenTransactionType = null,
+  pendingOpenNonce = null,
   onPendingOpenTransactionConsumed = null,
   erpAdvancedListFiltersEnabled = false,
 }) {
@@ -771,11 +772,13 @@ export default function VoucherTab({
   useVoucherPendingOpen({
     pendingOpenTransactionId,
     pendingOpenTransactionType,
+    pendingOpenNonce,
     onPendingOpenTransactionConsumed,
     canView,
     token,
     enabledVoucherTypes,
     sortVouchers,
+    vouchers,
     setError,
     setVoucherType,
     setVouchers,

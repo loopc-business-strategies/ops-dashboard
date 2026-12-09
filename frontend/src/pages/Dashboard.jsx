@@ -901,14 +901,16 @@ function Dashboard() {
   const consumeErpJvJump = useCallback(() => setPendingErpJvJump(null), [])
   const handleOpenErpVoucher = useCallback((voucher) => {
     if (!voucher?.id) return
-    navigateToTab('erp', { erpSub: 'vouchers', sub: null })
     setPendingErpJumpTransactionId(null)
     setPendingErpEnquiryAccountCode(null)
     setPendingErpJvJump(null)
     setPendingErpVoucherJump({
       id: voucher.id,
       type: voucher.type || 'payment',
+      _t: Date.now(),
     })
+    prefetchTabChunk('vouchers')
+    navigateToTab('erp', { erpSub: 'vouchers', sub: null })
   }, [navigateToTab])
   const chatTabRealtimeProps = useMemo(
     () => ({
@@ -1097,6 +1099,13 @@ function Dashboard() {
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
+  }, [notifOpen])
+
+  // Warm ERP/voucher chunks while the bell is open so a click opens instantly.
+  useEffect(() => {
+    if (!notifOpen) return
+    prefetchTabChunk('erp')
+    prefetchTabChunk('vouchers')
   }, [notifOpen])
 
   useEffect(() => {
@@ -1319,11 +1328,12 @@ function Dashboard() {
     if (erpEnquiryAccountCode) {
       markBellItemRead(n.id)
       setNotifOpen(false)
-      navigateToTab('erp', { erpSub: 'enquiry', sub: null })
       setPendingErpJumpTransactionId(null)
       setPendingErpVoucherJump(null)
       setPendingErpJvJump(null)
       setPendingErpEnquiryAccountCode(erpEnquiryAccountCode)
+      prefetchTabChunk('erp')
+      navigateToTab('erp', { erpSub: 'enquiry', sub: null })
       return
     }
     {
@@ -1363,7 +1373,7 @@ function Dashboard() {
       markBellItemRead(n.id)
       setNotifOpen(false)
       const sub = erpJumpSubTab === 'vouchers' ? 'vouchers' : 'transactions'
-      navigateToTab('erp', { erpSub: sub, sub: null })
+      const jumpAt = Date.now()
       setPendingErpEnquiryAccountCode(null)
       setPendingErpJvJump(null)
       if (sub === 'vouchers') {
@@ -1371,11 +1381,15 @@ function Dashboard() {
         setPendingErpVoucherJump({
           id: erpTransactionId,
           type: erpTransactionType || 'payment',
+          _t: jumpAt,
         })
+        prefetchTabChunk('vouchers')
       } else {
         setPendingErpVoucherJump(null)
-        setPendingErpJumpTransactionId(erpTransactionId)
+        setPendingErpJumpTransactionId({ id: erpTransactionId, _t: jumpAt })
       }
+      prefetchTabChunk('erp')
+      navigateToTab('erp', { erpSub: sub, sub: null })
       return
     }
     if (erpHomeJump || erpJumpSubTab === 'dashboard' || erpJumpSubTab === 'reports') {

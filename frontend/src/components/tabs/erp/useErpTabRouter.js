@@ -58,6 +58,8 @@ export function useErpTabRouter({
   }
 
   useEffect(() => {
+    // Wait until a list is present so a bell jump selection is not wiped before load finishes.
+    if (!Array.isArray(transactions) || transactions.length === 0) return
     setSelectedTransactionIds((prev) => {
       const next = prev.filter((id) => transactions.some((tx) => tx._id === id))
       if (next.length === prev.length && next.every((id, idx) => id === prev[idx])) {

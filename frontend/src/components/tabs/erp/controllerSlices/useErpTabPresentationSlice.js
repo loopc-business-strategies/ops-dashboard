@@ -328,21 +328,25 @@ export function useErpTabPresentationSlice(scope) {
   })
 
   useEffect(() => {
-    if (!jumpToTransactionId || typeof onJumpToTransactionConsumed !== 'function') return undefined
+    const jumpId = typeof jumpToTransactionId === 'object' && jumpToTransactionId
+      ? jumpToTransactionId.id
+      : jumpToTransactionId
+    if (!jumpId || typeof onJumpToTransactionConsumed !== 'function') return undefined
     let cancelled = false
-    ;(async () => {
-      try {
-        await handleJumpToTransaction(jumpToTransactionId)
-      } finally {
-        if (!cancelled) onJumpToTransactionConsumed()
-      }
-    })()
+    // Navigate + select immediately; list refresh runs in the background inside handleJumpToTransaction.
+    void Promise.resolve(handleJumpToTransaction(jumpId)).finally(() => {
+      if (!cancelled) onJumpToTransactionConsumed()
+    })
     return () => {
       cancelled = true
     }
-    // handleJumpToTransaction is stable enough for this one-shot deep link; omit to avoid re-running on every render.
+    // One-shot deep link from notification bell — key on id + nonce.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jumpToTransactionId, onJumpToTransactionConsumed])
+  }, [
+    typeof jumpToTransactionId === 'object' ? jumpToTransactionId?.id : jumpToTransactionId,
+    typeof jumpToTransactionId === 'object' ? jumpToTransactionId?._t : jumpToTransactionId,
+    onJumpToTransactionConsumed,
+  ])
 
   useEffect(() => {
     if (!jumpToJv || typeof onJumpToJvConsumed !== 'function') return undefined

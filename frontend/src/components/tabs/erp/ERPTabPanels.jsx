@@ -1254,6 +1254,7 @@ export default function ERPTabPanels({
             erpAdvancedListFiltersEnabled={erpAdvancedListFiltersEnabled}
             pendingOpenTransactionId={jumpToVoucher?.id || null}
             pendingOpenTransactionType={jumpToVoucher?.type || null}
+            pendingOpenNonce={jumpToVoucher?._t || null}
             onPendingOpenTransactionConsumed={onJumpToVoucherConsumed}
           />
         </LazyChunkGate>
