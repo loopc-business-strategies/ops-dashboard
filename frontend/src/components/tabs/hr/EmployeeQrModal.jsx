@@ -45,7 +45,7 @@ function openPrintWindow(title, badges) {
 const MODAL_OVERLAY = {
   position: 'fixed',
   inset: 0,
-  zIndex: 60,
+  zIndex: 980,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',

@@ -243,7 +243,7 @@ function IconQrCode({ className = 'h-4 w-4' }) {
       <rect x="3" y="3" width="7" height="7" rx="1" />
       <rect x="14" y="3" width="7" height="7" rx="1" />
       <rect x="3" y="14" width="7" height="7" rx="1" />
-      <path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20v.01" />
+      <path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" />
     </svg>
   )
 }
@@ -982,10 +982,19 @@ function EmployeeList({ token, company }) {
   const structured = isStructuredPayrollEnabled(company)
 
   const handleGenerateEmployeeQr = async (emp) => {
+    if (!hrWritable) {
+      setError('HR module is locked. Unlock HR to generate or view QR badges.')
+      return
+    }
+    if (!emp?._id || qrBusyId) return
     setQrBusyId(emp._id)
     setError('')
     try {
       const res = await hrAPI.generateEmployeeQr(token, emp._id)
+      if (!res?.qrToken && !res?.qrDataUrl) {
+        setError('QR badge response was empty. Please try again.')
+        return
+      }
       setQrBadgeModal(res)
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to generate employee QR badge.')
@@ -1806,7 +1815,7 @@ function EmployeeList({ token, company }) {
                 <col style={{ width: 88 }} />
                 <col style={{ width: 108 }} />
                 <col style={{ width: 132 }} />
-                <col style={{ width: 152 }} />
+                <col style={{ width: 188 }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-50">
                 <tr className="border-b border-slate-200 bg-slate-50">
@@ -1845,7 +1854,7 @@ function EmployeeList({ token, company }) {
                   <SortableTh label={t('salaryPaid')} sortKey="salaryPaid" tableSort={tableSort} onSort={cycleTableSort} align="center" />
                   <th
                     className={`${TH_CENTER} sticky right-0 border-l border-slate-200 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.18)]`}
-                    style={{ ...CELL_PAD, zIndex: 50, position: 'sticky', right: 0, top: 0, background: '#F8FAFC' }}
+                    style={{ ...CELL_PAD, zIndex: 55, position: 'sticky', right: 0, top: 0, background: '#F8FAFC' }}
                   >
                     {t('actions')}
                   </th>
@@ -1949,16 +1958,16 @@ function EmployeeList({ token, company }) {
                       </td>
                       <td
                         className={`${TD} sticky right-0 align-middle border-l border-slate-100 bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.14)] group-hover:bg-orange-50`}
-                        style={{ ...CELL_PAD, zIndex: 15, position: 'sticky', right: 0 }}
+                        style={{ ...CELL_PAD, zIndex: 25, position: 'sticky', right: 0, backgroundClip: 'padding-box' }}
                       >
-                        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                        <div className="relative z-10 flex items-center justify-end gap-1 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => hrWritable && handleGenerateEmployeeQr(emp)}
-                            disabled={!hrWritable || qrBusyId === emp._id}
-                            className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 disabled:opacity-50`}
+                            onClick={() => handleGenerateEmployeeQr(emp)}
+                            disabled={qrBusyId === emp._id}
+                            className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 disabled:opacity-50 ${!hrWritable ? 'opacity-50' : ''}`}
                             aria-label={`QR badge for ${emp.name}`}
-                            title={!hrWritable ? 'HR module is locked' : 'Generate / view personal QR badge'}
+                            title={!hrWritable ? 'HR module is locked — unlock to open QR badge' : 'Generate / view personal QR badge'}
                           >
                             {qrBusyId === emp._id ? (
                               <span className="text-[10px] font-bold">...</span>
