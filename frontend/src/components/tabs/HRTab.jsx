@@ -1819,7 +1819,10 @@ function EmployeeList({ token, company }) {
                   <SortableTh label={t('rebateStatus')} sortKey="rebateStatus" tableSort={tableSort} onSort={cycleTableSort} align="center" />
                   <th className={TH_CENTER} style={CELL_PAD}>{t('rebateCollected')}</th>
                   <SortableTh label={t('salaryPaid')} sortKey="salaryPaid" tableSort={tableSort} onSort={cycleTableSort} align="center" />
-                  <th className={TH_CENTER} style={CELL_PAD}>
+                  <th
+                    className={`${TH_CENTER} sticky right-0 border-l border-slate-200 bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.18)]`}
+                    style={{ ...CELL_PAD, zIndex: 50, position: 'sticky', right: 0, top: 0, background: '#F8FAFC' }}
+                  >
                     {t('actions')}
                   </th>
                 </tr>
@@ -1920,7 +1923,10 @@ function EmployeeList({ token, company }) {
                           ))}
                         </div>
                       </td>
-                      <td className={`${TD} align-middle`} style={CELL_PAD}>
+                      <td
+                        className={`${TD} sticky right-0 align-middle border-l border-slate-100 bg-white shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.14)] group-hover:bg-orange-50`}
+                        style={{ ...CELL_PAD, zIndex: 15, position: 'sticky', right: 0 }}
+                      >
                         <div className="flex items-center justify-center gap-1 whitespace-nowrap">
                           <button
                             type="button"
