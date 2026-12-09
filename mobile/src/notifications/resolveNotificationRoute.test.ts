@@ -22,18 +22,34 @@ describe('resolveMobileNotificationRoute', () => {
     }))).toEqual({ screen: 'chat', chatId: `d:${senderId}` })
   })
 
-  it('routes voucher approval to Transactions tab', () => {
+  it('routes voucher approval to Transactions with transactionId', () => {
     expect(resolveMobileNotificationRoute(baseItem({
       type: 'transaction_approved',
       data: { transactionId: '507f1f77bcf86cd799439099', type: 'payment' },
-    }))).toEqual({ screen: 'transactions' })
+    }))).toEqual({
+      screen: 'transactions',
+      transactionId: '507f1f77bcf86cd799439099',
+    })
   })
 
-  it('routes transaction chat mention to Transactions tab', () => {
+  it('routes transaction chat mention to Transactions with transactionId', () => {
     expect(resolveMobileNotificationRoute(baseItem({
       type: 'transaction_chat_mention',
       data: { transactionId: '507f1f77bcf86cd799439099' },
-    }))).toEqual({ screen: 'transactions' })
+    }))).toEqual({
+      screen: 'transactions',
+      transactionId: '507f1f77bcf86cd799439099',
+    })
+  })
+
+  it('routes jv_posted with vocNo to Transactions', () => {
+    expect(resolveMobileNotificationRoute(baseItem({
+      type: 'jv_posted',
+      data: { vocNo: 'Jv/2026/0020' },
+    }))).toEqual({
+      screen: 'transactions',
+      vocNo: 'Jv/2026/0020',
+    })
   })
 
   it('routes account balance alert to ERP enquiry with account', () => {

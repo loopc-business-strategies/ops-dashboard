@@ -4,6 +4,8 @@ export type MobileDeepLinkTarget = {
   erpSubTab?: string
   account?: string
   view?: string
+  transactionId?: string
+  vocNo?: string
 }
 
 function readTabParam(params: URLSearchParams): string | null {
@@ -43,7 +45,11 @@ export function parseIncomingDeepLink(rawUrl: string): MobileDeepLinkTarget | nu
   if (tabParam) {
     if (tabParam === 'chat') return { screen: 'chat' }
     if (tabParam === 'overview') return { screen: 'home' }
-    if (tabParam === 'erp-transactions' || tabParam === 'transactions') return { screen: 'transactions' }
+    if (tabParam === 'erp-transactions' || tabParam === 'transactions') {
+      const transactionId = String(params.get('transactionId') || '').trim() || undefined
+      const vocNo = String(params.get('vocNo') || '').trim() || undefined
+      return { screen: 'transactions', transactionId, vocNo }
+    }
     if (tabParam.startsWith('erp-')) {
       const erp = parseErpTab(tabParam)
       if (!erp) return null

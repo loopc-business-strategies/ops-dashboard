@@ -217,7 +217,11 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
       return
     }
     if (target.screen === 'transactions') {
-      navigateDeepLink(router, { screen: 'transactions' })
+      navigateDeepLink(router, {
+        screen: 'transactions',
+        transactionId: target.transactionId,
+        vocNo: target.vocNo,
+      })
       return
     }
     if (target.screen === 'settings') {

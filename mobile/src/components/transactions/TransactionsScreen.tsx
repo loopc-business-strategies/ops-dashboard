@@ -12,7 +12,11 @@ import {
 import { fetchCurrencies, resolveBaseCurrencyCode } from '@/src/api/currencies'
 import { fetchAllJvLedgerEntries } from '@/src/api/ledger'
 import { fetchAccountsForLedger, type AccountListItem } from '@/src/api/erpReports'
-import { fetchAllTransactions, type TransactionRow } from '@/src/api/transactions'
+import {
+  fetchAllTransactions,
+  fetchTransactionById,
+  type TransactionRow,
+} from '@/src/api/transactions'
 import CategoryDetailView from '@/src/components/transactions/CategoryDetailView'
 import FinancialAnalysisView from '@/src/components/transactions/FinancialAnalysisView'
 import OperationDetailModal from '@/src/components/transactions/OperationDetailModal'
@@ -41,6 +45,7 @@ import {
   filterOperationEntries,
   formatPeriodLabel,
   groupEntriesByDate,
+  transactionToOperation,
   type OperationEntry,
   type OperationsFilterState,
 } from '@/src/utils/operationsFeed'
@@ -82,7 +87,15 @@ function apiFilterKeyFrom(filters: ApiFilterState): string {
   })
 }
 
-export default function TransactionsScreen() {
+type TransactionsScreenProps = {
+  focusTransactionId?: string
+  focusVocNo?: string
+}
+
+export default function TransactionsScreen({
+  focusTransactionId = '',
+  focusVocNo = '',
+}: TransactionsScreenProps = {}) {
   const { token, user } = useAuth()
   const { branding } = useTenant()
   const { t } = useLanguage()
@@ -113,6 +126,8 @@ export default function TransactionsScreen() {
   const [selectedEntry, setSelectedEntry] = useState<OperationEntry | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const isFirstLoadRef = useRef(true)
+  const focusHandledRef = useRef('')
+  const focusWidenRef = useRef('')
   const baseCurrencyRef = useRef(baseCurrency)
   baseCurrencyRef.current = baseCurrency
 
@@ -197,6 +212,8 @@ export default function TransactionsScreen() {
     setViewMode('list')
     setInitialLoading(true)
     isFirstLoadRef.current = true
+    focusHandledRef.current = ''
+    focusWidenRef.current = ''
   }, [tenantSessionKey])
 
   useEffect(() => {
@@ -228,6 +245,91 @@ export default function TransactionsScreen() {
     () => buildOperationEntries(transactions, groupedJvs, baseCurrency),
     [transactions, groupedJvs, baseCurrency],
   )
+
+  // Open the voucher/JV from a push tap once list data (or a direct fetch) is ready.
+  useEffect(() => {
+    const focusKey = `${focusTransactionId}|${focusVocNo}`
+    if (!focusKey || focusKey === '|') return
+    if (focusHandledRef.current === focusKey) return
+    if (!token || !sessionReady || !allowed || initialLoading) return
+
+    let cancelled = false
+
+    const openFocus = async () => {
+      if (focusTransactionId) {
+        const inList = allEntries.find(
+          (e) => e.kind === 'transaction' && e.id === focusTransactionId,
+        )
+        if (inList) {
+          focusHandledRef.current = focusKey
+          setViewMode('list')
+          setSelectedEntry(inList)
+          return
+        }
+        if (!canTransactions) return
+        try {
+          const res = await fetchTransactionById(token, focusTransactionId)
+          const row = res.transaction
+          if (cancelled || !row?._id) return
+          focusHandledRef.current = focusKey
+          setViewMode('list')
+          setSelectedEntry(transactionToOperation(row, baseCurrencyRef.current))
+        } catch {
+          /* leave user on Transactions list */
+        }
+        return
+      }
+
+      if (focusVocNo) {
+        const needle = focusVocNo.toLowerCase()
+        const match = allEntries.find((e) => {
+          if (e.kind === 'jv') {
+            return String(e.voucher.voucherNo || '').toLowerCase() === needle
+              || String(e.title || '').toLowerCase() === needle
+          }
+          return String(e.row.voucherMeta?.vocNo || '').toLowerCase() === needle
+        })
+        if (match) {
+          focusHandledRef.current = focusKey
+          setViewMode('list')
+          setSelectedEntry(match)
+          return
+        }
+        // Widen once so JV outside the default month range can load, then stop.
+        if (focusWidenRef.current !== focusKey) {
+          focusWidenRef.current = focusKey
+          const widened: OperationsFilterState = {
+            ...DEFAULT_FILTERS,
+            startDate: '',
+            endDate: '',
+            search: focusVocNo,
+          }
+          setDraftFilters(widened)
+          setAppliedFilters(widened)
+          setShowSearch(true)
+          return
+        }
+        focusHandledRef.current = focusKey
+      }
+    }
+
+    void openFocus()
+    return () => {
+      cancelled = true
+    }
+  }, [
+    focusTransactionId,
+    focusVocNo,
+    token,
+    sessionReady,
+    allowed,
+    initialLoading,
+    allEntries,
+    canTransactions,
+    appliedFilters.startDate,
+    appliedFilters.endDate,
+    appliedFilters.search,
+  ])
 
   const displayEntries = useMemo(
     () => filterOperationEntries(allEntries, appliedFilters),

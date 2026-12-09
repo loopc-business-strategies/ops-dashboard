@@ -2,7 +2,7 @@ import type { AppNotificationItem } from '@/src/notifications/notificationMap'
 
 export type MobileNotificationRoute =
   | { screen: 'chat'; chatId: string }
-  | { screen: 'transactions' }
+  | { screen: 'transactions'; transactionId?: string; vocNo?: string }
   | { screen: 'home' }
   | { screen: 'settings' }
   | { screen: 'erp'; account?: string; view?: string; erpSubTab?: string }
@@ -45,8 +45,10 @@ export function resolveMobileNotificationRoute(item: AppNotificationItem): Mobil
   const chatId = resolveChatTargetId(data, type)
   if (chatId) return { screen: 'chat', chatId }
 
+  const vocNo = String(data.vocNo || '').trim()
+
   if (type === 'transaction_chat_mention' && validTx) {
-    return { screen: 'transactions' }
+    return { screen: 'transactions', transactionId: txId }
   }
 
   if (
@@ -64,7 +66,7 @@ export function resolveMobileNotificationRoute(item: AppNotificationItem): Mobil
     ].includes(type)
     && validTx
   ) {
-    return { screen: 'transactions' }
+    return { screen: 'transactions', transactionId: txId }
   }
 
   if (type === 'account_balance_sign_changed' && accountCode) {
@@ -72,7 +74,7 @@ export function resolveMobileNotificationRoute(item: AppNotificationItem): Mobil
   }
 
   if (type === 'jv_posted') {
-    return { screen: 'transactions' }
+    return { screen: 'transactions', ...(vocNo ? { vocNo } : {}) }
   }
 
   if (type === 'report_digest') {

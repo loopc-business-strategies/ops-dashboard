@@ -13,7 +13,11 @@ export function notificationPayloadToDeepLink(payload: NotificationPayload): Mob
   }
 
   if (route.screen === 'transactions') {
-    return { screen: 'transactions' }
+    return {
+      screen: 'transactions',
+      transactionId: route.transactionId,
+      vocNo: route.vocNo,
+    }
   }
 
   if (route.screen === 'settings') {

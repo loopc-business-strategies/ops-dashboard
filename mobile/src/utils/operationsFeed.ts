@@ -214,7 +214,7 @@ function toBaseAmount(
   return face
 }
 
-function transactionToOperation(tx: TransactionRow, baseCurrency: string): OperationEntry {
+export function transactionToOperation(tx: TransactionRow, baseCurrency: string): OperationEntry {
   const apiType = String(tx.type || '').toLowerCase()
   const currency = String(baseCurrency || 'USD').trim().toUpperCase() || 'USD'
   const amount = toBaseAmount(Number(tx.amount || 0), tx.exchangeRate, tx.currency, currency)

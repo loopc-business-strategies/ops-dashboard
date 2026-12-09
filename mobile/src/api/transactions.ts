@@ -116,3 +116,10 @@ export async function fetchAllTransactions(
     capped,
   }
 }
+
+export async function fetchTransactionById(token: string, id: string) {
+  return apiRequest<{ success?: boolean; transaction?: TransactionRow; message?: string }>(
+    `/api/erp-accounting/transactions/${encodeURIComponent(id)}`,
+    { token },
+  )
+}

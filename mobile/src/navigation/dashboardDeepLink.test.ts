@@ -36,6 +36,20 @@ describe('dashboardDeepLink', () => {
   it('parses transactions tab deep link', () => {
     expect(parseIncomingDeepLink('nexaops://dashboard?tab=erp-transactions')).toEqual({
       screen: 'transactions',
+      transactionId: undefined,
+      vocNo: undefined,
+    })
+  })
+
+  it('parses transactions deep link with transactionId', () => {
+    expect(
+      parseIncomingDeepLink(
+        'nexaops://dashboard?tab=transactions&transactionId=507f1f77bcf86cd799439099',
+      ),
+    ).toEqual({
+      screen: 'transactions',
+      transactionId: '507f1f77bcf86cd799439099',
+      vocNo: undefined,
     })
   })
 

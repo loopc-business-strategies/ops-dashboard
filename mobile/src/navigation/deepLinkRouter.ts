@@ -24,7 +24,13 @@ export function navigateDeepLink(router: ReturnType<typeof useRouter>, target: M
   }
 
   if (target.screen === 'transactions') {
-    router.push('/(tabs)/transactions' as never)
+    router.push({
+      pathname: '/(tabs)/transactions' as never,
+      params: {
+        transactionId: target.transactionId || '',
+        vocNo: target.vocNo || '',
+      },
+    })
     return
   }
 
