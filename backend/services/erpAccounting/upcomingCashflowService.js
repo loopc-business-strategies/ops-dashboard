@@ -2,6 +2,9 @@
  * Forward-looking cash obligations for ERP dashboard "Upcoming Cashflow".
  * Categories: payment (vendor dues), expense (pending expense vouchers),
  * salary (unpaid payroll months), other (other pending outflows).
+ *
+ * Amounts are normalized to baseCurrency. HR salaryAgreed on MG is stored in UZS
+ * when an active UZS currency exists; otherwise salaryAgreed is treated as base.
  */
 
 const { createVendorComplianceService } = require('./vendorComplianceService')
@@ -37,10 +40,49 @@ function toMoney(n) {
 }
 
 /**
+ * Currency master stores exchangeRate as base-currency units per 1 foreign unit
+ * (e.g. USD per 1 UZS). Base currency itself is 1.
+ */
+function buildRateMap(currencies = [], baseCurrency = 'USD') {
+  const base = String(baseCurrency || 'USD').toUpperCase()
+  const map = new Map([[base, 1]])
+  ;(currencies || []).forEach((row) => {
+    const code = String(row?.code || '').trim().toUpperCase()
+    if (!code) return
+    const rate = Number(row?.exchangeRate)
+    if (code === base) {
+      map.set(code, 1)
+      return
+    }
+    if (Number.isFinite(rate) && rate > 0) map.set(code, rate)
+  })
+  return map
+}
+
+function toBaseAmount(amount, currency, rateMap, baseCurrency) {
+  const code = String(currency || baseCurrency || 'USD').trim().toUpperCase() || 'USD'
+  const base = String(baseCurrency || 'USD').toUpperCase()
+  const raw = Number(amount)
+  if (!Number.isFinite(raw)) return 0
+  if (code === base) return toMoney(raw)
+  const rate = rateMap.get(code)
+  if (!Number.isFinite(rate) || rate <= 0) return toMoney(raw)
+  return toMoney(raw * rate)
+}
+
+function resolveSalaryCurrency(rateMap, baseCurrency) {
+  const base = String(baseCurrency || 'USD').toUpperCase()
+  // MG HR stores agreed salaries in UZS when UZS is on the currency master.
+  if (rateMap.has('UZS') && base !== 'UZS') return 'UZS'
+  return base
+}
+
+/**
  * @param {object} opts
  * @param {import('mongoose').Model} opts.Vendor
  * @param {import('mongoose').Model} opts.Transaction
  * @param {import('mongoose').Model} opts.Employee
+ * @param {import('mongoose').Model} [opts.Currency]
  * @param {number} [opts.horizonDays=90]
  * @param {string} [opts.baseCurrency='USD']
  */
@@ -48,6 +90,7 @@ async function buildUpcomingCashflow({
   Vendor,
   Transaction,
   Employee,
+  Currency,
   horizonDays = 90,
   baseCurrency = 'USD',
   asOf = new Date(),
@@ -57,6 +100,16 @@ async function buildUpcomingCashflow({
   const horizon = Math.min(Math.max(Number(horizonDays) || 90, 7), 180)
   const endHorizon = new Date(asOfDate)
   endHorizon.setDate(endHorizon.getDate() + horizon)
+  const base = String(baseCurrency || 'USD').toUpperCase()
+
+  let currencies = []
+  if (Currency) {
+    currencies = await Currency.find({ isActive: { $ne: false } })
+      .select('code exchangeRate baseCurrency')
+      .lean()
+  }
+  const rateMap = buildRateMap(currencies, base)
+  const salaryCurrency = resolveSalaryCurrency(rateMap, base)
 
   const items = []
 
@@ -68,7 +121,7 @@ async function buildUpcomingCashflow({
       toMoney,
       getOutstandingForAccount: async () => 0,
       getAgingForAccount: async () => ({}),
-      BASE_CURRENCY_CODE: baseCurrency,
+      BASE_CURRENCY_CODE: base,
     })
 
     const vendors = await Vendor.find({ isActive: true, deletedAt: null })
@@ -83,13 +136,17 @@ async function buildUpcomingCashflow({
       const schedule = map.get(String(vendor._id || '')) || { calendar: [] }
       ;(schedule.calendar || []).forEach((row) => {
         const dueDate = new Date(row.dueDate)
+        const sourceCurrency = String(row.currency || vendor.currency || base).toUpperCase()
+        const sourceAmount = toMoney(row.remaining ?? row.amount)
         items.push({
           id: `pay-${vendor._id}-${row.purchaseTransactionId || dueDate.toISOString()}`,
           category: 'payment',
           title: vendor.name || vendor.vendorCode || 'Vendor payment',
           detail: row.description || `Vendor ${vendor.vendorCode || ''}`.trim(),
-          amount: toMoney(row.remaining ?? row.amount),
-          currency: row.currency || vendor.currency || baseCurrency,
+          amount: toBaseAmount(sourceAmount, sourceCurrency, rateMap, base),
+          currency: base,
+          sourceAmount,
+          sourceCurrency,
           dueDate: dueDate.toISOString(),
           daysToDue: Number(row.daysToDue),
           alertLevel: row.alertLevel || classifyAlert(Number(row.daysToDue)),
@@ -118,13 +175,17 @@ async function buildUpcomingCashflow({
       const daysToDue = daysBetween(asOfDate, dueDate)
       if (daysToDue > horizon) return
       const category = tx.type === 'expense' ? 'expense' : tx.type === 'payroll' ? 'salary' : 'payment'
+      const sourceCurrency = String(tx.currency || base).toUpperCase()
+      const sourceAmount = toMoney(tx.amount)
       items.push({
         id: `tx-${tx._id}`,
         category,
         title: tx.partyLabel || tx.vocNo || String(tx.type || 'voucher'),
         detail: [tx.status, tx.description || ''].filter(Boolean).join(' · '),
-        amount: toMoney(tx.amount),
-        currency: tx.currency || baseCurrency,
+        amount: toBaseAmount(sourceAmount, sourceCurrency, rateMap, base),
+        currency: base,
+        sourceAmount,
+        sourceCurrency,
         dueDate: dueDate.toISOString(),
         daysToDue,
         alertLevel: classifyAlert(daysToDue),
@@ -139,6 +200,7 @@ async function buildUpcomingCashflow({
     const employees = await Employee.find({
       status: { $in: ['ACTIVE', 'ON_LEAVE'] },
       salaryAgreed: { $gt: 0 },
+      deletedAt: null,
     })
       .select('name salaryAgreed salaryPaidMonths')
       .lean()
@@ -157,13 +219,16 @@ async function buildUpcomingCashflow({
       employees.forEach((emp) => {
         const paid = Array.isArray(emp.salaryPaidMonths) ? emp.salaryPaidMonths.map(String) : []
         if (paid.includes(key)) return
+        const sourceAmount = toMoney(emp.salaryAgreed)
         items.push({
           id: `sal-${emp._id}-${key}`,
           category: 'salary',
           title: emp.name || 'Employee salary',
           detail: `Salary ${monthLabel(yy, mm)}`,
-          amount: toMoney(emp.salaryAgreed),
-          currency: baseCurrency,
+          amount: toBaseAmount(sourceAmount, salaryCurrency, rateMap, base),
+          currency: base,
+          sourceAmount,
+          sourceCurrency: salaryCurrency,
           dueDate: dueDate.toISOString(),
           daysToDue,
           alertLevel: classifyAlert(daysToDue),
@@ -212,7 +277,8 @@ async function buildUpcomingCashflow({
   return {
     asOf: asOfDate.toISOString(),
     horizonDays: horizon,
-    baseCurrency,
+    baseCurrency: base,
+    salaryCurrency,
     totalDue: toMoney(items.reduce((s, r) => s + Number(r.amount || 0), 0)),
     alerts,
     byCategory,
@@ -225,4 +291,7 @@ module.exports = {
   buildUpcomingCashflow,
   monthKey,
   classifyAlert,
+  buildRateMap,
+  toBaseAmount,
+  resolveSalaryCurrency,
 }

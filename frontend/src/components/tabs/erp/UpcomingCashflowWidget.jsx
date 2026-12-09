@@ -57,6 +57,11 @@ function UpcomingCashflowWidget({ token, baseCurrencyCode = 'USD', onNavigate })
     return list.filter((row) => row.category === category)
   }, [activeMonth, category])
 
+  const monthTotal = useMemo(
+    () => rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0),
+    [rows],
+  )
+
   const muted = '#6B7280'
   const ink = '#111827'
   const currency = data?.baseCurrency || baseCurrencyCode
@@ -150,7 +155,7 @@ function UpcomingCashflowWidget({ token, baseCurrencyCode = 'USD', onNavigate })
 
         {activeMonth && (
           <p style={{ margin: '0 0 6px', fontSize: '0.7rem', color: muted, textAlign: 'right' }}>
-            {activeMonth.monthLabel}: {formatMoney(activeMonth.total || 0, currency)}
+            {activeMonth.monthLabel}: {formatMoney(monthTotal, currency)}
           </p>
         )}
 

@@ -1993,6 +1993,7 @@ router.get('/reports/dashboard', protect, reportExportLimiter, async (req, res) 
         Vendor,
         Transaction,
         Employee,
+        Currency,
         horizonDays,
         baseCurrency: BASE_CURRENCY_CODE || 'USD',
       })
