@@ -50,6 +50,8 @@ export function useVoucherOpenEdit({
   setMode,
   setVouchers,
   setVoucherType,
+  setLoadingList,
+  setVoucherSearch,
   loadVouchers,
   resolveVoucherParty,
   findPartyOptionByCode,
@@ -221,7 +223,11 @@ const switchVoucherTab = async (type) => {
     await loadVouchers()
     return
   }
+  // Clear immediately so title/tab never flash the previous type's rows.
   setVoucherType(type)
+  setVouchers([])
+  setLoadingList?.(true)
+  setVoucherSearch?.('')
   setEditingId(null)
   setError('')
   setMode('list')

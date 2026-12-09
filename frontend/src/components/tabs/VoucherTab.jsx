@@ -184,6 +184,7 @@ export default function VoucherTab({
   const lastViewedIdRef = useRef(null)  // tracks the voucher open before New was clicked
   const openVoucherRef = useRef(null)
   const initialFormSnapshotRef = useRef('')
+  const voucherListRequestIdRef = useRef(0)
 
   // ─── header form ────────────────────────────────────────────────────────────
   const [header, setHeader] = useState(emptyHeader())
@@ -503,28 +504,34 @@ export default function VoucherTab({
   // ─── load vouchers ───────────────────────────────────────────────────────────
   const loadVouchers = useCallback(async ({ force = true } = {}) => {
     if (!canView) return
+    const requestedType = voucherType
+    const requestId = ++voucherListRequestIdRef.current
+    const isCurrent = () => voucherListRequestIdRef.current === requestId
     const year = normalizeFilterYear(voucherFilterYear)
     const months = normalizeFilterMonths(voucherFilterMonths)
     const query = {
-      type: voucherType,
+      type: requestedType,
       limit: 200,
       ...(year ? { year } : {}),
       ...(months.length ? { months: toMonthCsv(months) } : {}),
     }
     const applyList = (res) => {
+      if (!isCurrent()) return
       const txs = sortVouchers(
-        (res?.transactions || []).filter((t) => t.voucherMeta && t.voucherMeta.vocNo),
-        voucherType,
+        (res?.transactions || [])
+          .filter((t) => t.voucherMeta && t.voucherMeta.vocNo)
+          .filter((t) => !t.type || String(t.type).toLowerCase() === requestedType),
+        requestedType,
       )
       setVouchers(txs)
     }
     const cached = peekSharedVoucherList(token, query)
     if (!force && cached?.transactions?.length) {
       applyList(cached)
-      setLoadingList(false)
+      if (isCurrent()) setLoadingList(false)
       if (cached.listComplete !== false) return
     } else if (force || !cached) {
-      setLoadingList(true)
+      if (isCurrent()) setLoadingList(true)
     }
     try {
       const res = await loadSharedVoucherList(token, query, {
@@ -532,14 +539,15 @@ export default function VoucherTab({
         onPage: (partial) => {
           applyList(partial)
           // First page is enough to drop the spinner; older pages keep appending.
-          setLoadingList(false)
+          if (isCurrent()) setLoadingList(false)
         },
       })
       applyList(res)
     } catch (e) {
+      if (!isCurrent()) return
       setError(e.response?.data?.message || 'Failed to load vouchers')
     } finally {
-      setLoadingList(false)
+      if (isCurrent()) setLoadingList(false)
     }
   }, [voucherType, canView, sortVouchers, token, voucherFilterYear, voucherFilterMonths])
 
@@ -704,6 +712,8 @@ export default function VoucherTab({
     setMode,
     setVouchers,
     setVoucherType,
+    setLoadingList,
+    setVoucherSearch,
     loadVouchers,
     resolveVoucherParty,
     findPartyOptionByCode,
@@ -1213,6 +1223,8 @@ export default function VoucherTab({
 
   // ─── filtered list ───────────────────────────────────────────────────────────
   const filteredVouchers = useMemo(() => vouchers.filter((voucher) => {
+    const rowType = String(voucher.type || '').toLowerCase()
+    if (rowType && rowType !== String(voucherType || '').toLowerCase()) return false
     if (selectedStatus && voucher.status !== selectedStatus) return false
     const meta = voucher.voucherMeta || {}
     const searchMatched = includesSearchTerm([
