@@ -76,6 +76,28 @@ describe('operationsFeed', () => {
     expect(totals.income).toBe(300)
   })
 
+  test('computeOutcomeIncome treats payroll as outcome and ignores purchase/sale', () => {
+    const entries = buildOperationEntries(
+      [
+        tx({ _id: 't1', type: 'payroll', amount: 800 }),
+        tx({ _id: 't2', type: 'purchase', amount: 264.45 }),
+        tx({ _id: 't3', type: 'sale', amount: 500 }),
+        tx({ _id: 't4', type: 'receipt', amount: 100 }),
+        tx({ _id: 't5', type: 'expense', amount: 40 }),
+      ],
+      [jv({ key: 'j1', totalBaseAmount: 12.4 })],
+      'USD',
+    )
+    const totals = computeOutcomeIncome(entries)
+    expect(totals.outcome).toBeCloseTo(852.4, 5)
+    expect(totals.income).toBe(100)
+    expect(entries.find((e) => e.id === 't2')?.isOutcome).toBe(false)
+    expect(entries.find((e) => e.id === 't2')?.isIncome).toBe(false)
+    expect(entries.find((e) => e.id === 't3')?.isOutcome).toBe(false)
+    expect(entries.find((e) => e.id === 't3')?.isIncome).toBe(false)
+    expect(entries.find((e) => e.id === 't1')?.isOutcome).toBe(true)
+  })
+
   test('displays transaction and JV amounts in base currency', () => {
     const entries = buildOperationEntries(
       [

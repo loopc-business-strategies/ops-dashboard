@@ -135,8 +135,15 @@ export function jvCategoryKey(refType: string): string {
   return String(refType || '').toLowerCase() === 'bank_jv' ? 'jv_bank' : 'jv_journal'
 }
 
-const OUTCOME_TXN_TYPES = new Set(['payment', 'expense', 'purchase', 'metal_payment'])
-const INCOME_TXN_TYPES = new Set(['receipt', 'sale', 'metal_receipt', 'payroll'])
+/**
+ * Income/Outcome cards are cash-movement totals (base currency).
+ * - Outcome: money out (payment, expense, payroll)
+ * - Income: money in (receipt)
+ * Accrual docs (purchase/sale) stay visible in the list but do not inflate the cards —
+ * their cash side is already counted via payment/receipt (or a Normal JV expense).
+ */
+const OUTCOME_TXN_TYPES = new Set(['payment', 'expense', 'payroll', 'metal_payment'])
+const INCOME_TXN_TYPES = new Set(['receipt', 'metal_receipt'])
 
 export function isOutcomeTransactionType(apiType: string): boolean {
   return OUTCOME_TXN_TYPES.has(String(apiType || '').toLowerCase())
