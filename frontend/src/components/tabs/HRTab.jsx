@@ -1547,8 +1547,8 @@ function EmployeeList({ token, company }) {
       {/* Filters (above KPIs) */}
       {!formMode && (
         <div className="rounded-lg border border-slate-200 bg-white shadow-sm" style={{ padding: '0.625rem 0.75rem' }}>
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center">
-            <div className="relative min-w-[200px] flex-1">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative w-full max-w-[280px] shrink-0">
               <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
                 <IconSearch />
               </span>
