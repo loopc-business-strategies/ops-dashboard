@@ -1009,5 +1009,15 @@
   "payslipTotalDeductions": "Всего удержано",
   "netSalaryPayable": "К выплате",
   "field": "Поле",
-  "generated": "Сформировано"
+  "generated": "Сформировано",
+  "upcomingCashflow": "Предстоящий денежный поток",
+  "upcomingCashflowHint": "Расходы, платежи, зарплаты — по дате и месяцу",
+  "upcomingCatExpense": "Расход",
+  "upcomingCatPayment": "Платёж",
+  "upcomingCatSalary": "Зарплата",
+  "upcomingCatOther": "Другое",
+  "noUpcomingCashflow": "Нет предстоящих денежных позиций за период.",
+  "signInToLoad": "Войдите, чтобы загрузить.",
+  "failedToLoad": "Не удалось загрузить.",
+  "viewDetails": "Подробнее"
 }

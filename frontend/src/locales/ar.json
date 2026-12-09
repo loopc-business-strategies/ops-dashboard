@@ -1009,5 +1009,15 @@
   "attendancePermissionDenied": "You do not have permission to mark attendance. Use Dept. Head with department Hiring & HR (or ask a super admin).",
   "attendancePermissionBanner": "This account cannot mark attendance. Calculated salaries on Employee List stay at 0 until a Dept. Head (HR) saves present/late days for the month.",
   "payrollNeedsAttendanceHint": "All working days are 0 for this month. Mark present/late in Attendance Log for the selected year and month so calculated salary and taxes appear.",
-  "appliedBulkToSelected": "Applied status and check-in to {count} employees."
+  "appliedBulkToSelected": "Applied status and check-in to {count} employees.",
+  "upcomingCashflow": "التدفق النقدي القادم",
+  "upcomingCashflowHint": "مصروفات ومدفوعات ورواتب — حسب التاريخ والشهر",
+  "upcomingCatExpense": "مصروف",
+  "upcomingCatPayment": "دفعة",
+  "upcomingCatSalary": "راتب",
+  "upcomingCatOther": "أخرى",
+  "noUpcomingCashflow": "لا توجد بنود نقدية قادمة في هذه الفترة.",
+  "signInToLoad": "سجّل الدخول للتحميل.",
+  "failedToLoad": "تعذّر التحميل.",
+  "viewDetails": "عرض التفاصيل"
 }

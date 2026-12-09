@@ -1980,6 +1980,29 @@ router.get('/reports/dashboard', protect, reportExportLimiter, async (req, res) 
   }
 })
 
+  /** Forward-looking cash obligations (vendor dues, pending vouchers, unpaid salaries). */
+  router.get('/reports/upcoming-cashflow', protect, reportExportLimiter, async (req, res) => {
+    try {
+      if (!canReadErpDashboardReport(req.user)) {
+        return res.status(403).json({ success: false, message: 'Forbidden' })
+      }
+      const Employee = require('../../models/Employee')
+      const { buildUpcomingCashflow } = require('../../services/erpAccounting/upcomingCashflowService')
+      const horizonDays = Number(req.query.horizonDays || 90)
+      const payload = await buildUpcomingCashflow({
+        Vendor,
+        Transaction,
+        Employee,
+        horizonDays,
+        baseCurrency: BASE_CURRENCY_CODE || 'USD',
+      })
+      res.json({ success: true, ...payload })
+    } catch (err) {
+      console.error('[reports] upcoming-cashflow error:', err)
+      res.status(500).json({ success: false, message: 'Internal server error' })
+    }
+  })
+
   /** Plant-wide floor production snapshot for Nexa Home Production card. */
   router.get('/reports/production-summary', protect, reportExportLimiter, async (req, res) => {
     try {

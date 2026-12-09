@@ -13,6 +13,7 @@ import { formatAmount, formatMoney } from '../../../utils/money'
 import { ERP_TAB_COLORS } from './erpTabPresentation'
 import { filterAndSortDashboardMarginRows } from './dashboardMarginRows'
 import { cashBankBalanceSections } from './categorizeCashBankBalances'
+import UpcomingCashflowWidget from './UpcomingCashflowWidget'
 
 const ERP_LINK = ERP_TAB_COLORS.link
 const ERP_POSITIVE = ERP_TAB_COLORS.positive
@@ -727,94 +728,13 @@ function ERPDashWidgetBody({ id, dashboard, chatMessages = [], onNavigate = null
       )
 
     case 'cashflow': {
-      const cf = dashboard?.cashFlow
-      const monthly = cf?.monthly || []
-      const getInflow = (row) => Number(row?.inflow ?? row?.cashIn ?? 0)
-      const getOutflow = (row) => Number(row?.outflow ?? row?.cashOut ?? 0)
-      const mx = Math.max(...monthly.map((m) => Math.max(getInflow(m), getOutflow(m))), 1)
-      const currentNet = Number(monthly[monthly.length - 1]?.net || 0)
-      const previousNet = Number(monthly[monthly.length - 2]?.net || 0)
-      const netDelta = currentNet - previousNet
-      const hasTrendDelta = monthly.length >= 2
-      const trendDirection = netDelta > 0 ? 'up' : netDelta < 0 ? 'down' : 'flat'
-      const trendColor = trendDirection === 'up' ? '#059669' : trendDirection === 'down' ? '#DC2626' : muted
-      const trendArrow = trendDirection === 'up' ? '↑' : trendDirection === 'down' ? '↓' : '→'
-      const quality = cf?.quality || {}
-      const activity = cf?.activity || {}
-      const summaryItems = [
-        { label: t('inflow'),  val: cf?.inflow,  bg: '#DCFCE7', vc: '#059669' },
-        { label: t('outflow'), val: cf?.outflow, bg: '#FEE2E2', vc: '#DC2626' },
-        { label: t('net'),     val: cf?.net,     bg: '#E8F5EF', vc: Number(cf?.net || 0) >= 0 ? '#059669' : '#DC2626' },
-      ]
-      const activityItems = [
-        { key: 'operating', label: t('operating'), val: Number(activity?.operating?.net || 0) },
-        { key: 'investing', label: t('investing'), val: Number(activity?.investing?.net || 0) },
-        { key: 'financing', label: t('financing'), val: Number(activity?.financing?.net || 0) },
-      ]
       return (
         <div style={widgetContainerStyle}>
-          <div style={{ ...widgetScrollStyle, padding: '0.75rem' }}>
-          {monthly.length > 0 && (
-            <>
-              <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.4rem' }}>
-                {[['#22C97E', t('inflow')], ['#FCA5A5', t('outflow')], ['var(--purple)', t('net')]].map(([c, l]) => (
-                  <div key={l} style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.7rem', color: muted }}>
-                    <span style={{ width: 8, height: 8, borderRadius: '2px', background: c, display: 'inline-block' }} />{l}
-                  </div>
-                ))}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: '5px', height: '72px', marginBottom: '0.6rem' }}>
-                {monthly.map((m, i) => {
-                  const inH = Math.max((getInflow(m) / mx) * 60, 2)
-                  const outH = Math.max((getOutflow(m) / mx) * 60, 2)
-                  const netH = Math.max((Math.abs(Number(m.net || 0)) / mx) * 60, 2)
-                  return (
-                    <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                      <div style={{ display: 'flex', gap: '1px', alignItems: 'flex-end', height: '62px' }}>
-                        <div style={{ flex: 1, borderRadius: '2px 2px 0 0', background: '#22C97E', height: `${inH}px` }} />
-                        <div style={{ flex: 1, borderRadius: '2px 2px 0 0', background: '#FCA5A5', height: `${outH}px` }} />
-                        <div style={{ flex: 1, borderRadius: '2px 2px 0 0', background: 'var(--purple)', height: `${netH}px` }} />
-                      </div>
-                      <div style={{ fontSize: '0.6rem', color: muted, marginTop: '3px' }}>{m.month}</div>
-                    </div>
-                  )
-                })}
-              </div>
-            </>
-          )}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '0.5rem' }}>
-            {summaryItems.map(item => (
-              <div key={item.label} style={{ background: item.bg, borderRadius: '0.375rem', padding: '0.5rem', textAlign: 'center' }}>
-                <p style={{ fontSize: '0.67rem', color: muted, margin: '0 0 2px' }}>{item.label}</p>
-                <p style={{ fontSize: '0.82rem', fontWeight: '700', color: item.vc, margin: 0 }}>{fmtMoney(item.val, baseCurrencyCode)}</p>
-              </div>
-            ))}
-          </div>
-          {hasTrendDelta && (
-            <p style={{ margin: '0.55rem 0 0', fontSize: '0.72rem', color: trendColor, fontWeight: '600', textAlign: 'right' }}>
-              {fillTemplate(t('cashflowTrendDelta'), { arrow: trendArrow, amount: fmtMoney(netDelta, baseCurrencyCode) })}
-            </p>
-          )}
-          <div style={{ marginTop: '0.45rem', display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '0.4rem' }}>
-            {activityItems.map((item) => {
-              const isPos = item.val >= 0
-              return (
-                <div key={item.key} style={{ border: '1px solid #E5E7EB', borderRadius: '0.35rem', padding: '0.35rem 0.4rem' }}>
-                  <p style={{ margin: 0, fontSize: '0.64rem', color: muted }}>{item.label}</p>
-                  <p style={{ margin: '2px 0 0', fontSize: '0.72rem', fontWeight: '700', color: isPos ? '#059669' : '#DC2626' }}>
-                    {fmtMoney(item.val, baseCurrencyCode)}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-          <p style={{ margin: '0.45rem 0 0', fontSize: '0.7rem', color: muted, textAlign: 'right' }}>
-            {fillTemplate(t('runwayCoverage'), {
-              runway: quality?.runwayMonths == null ? '—' : `${Number(quality.runwayMonths).toFixed(1)} mo`,
-              coverage: quality?.operatingCoverage == null ? '—' : `${Number(quality.operatingCoverage).toFixed(2)}x`,
-            })}
-          </p>
-          </div>
+          <UpcomingCashflowWidget
+            token={options.token}
+            baseCurrencyCode={baseCurrencyCode}
+            onNavigate={onNavigate}
+          />
         </div>
       )
     }

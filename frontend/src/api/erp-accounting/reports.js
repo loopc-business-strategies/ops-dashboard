@@ -36,6 +36,10 @@ const getExpenseRegister = async (token, params = {}) => (
   await axios.get(`${BASE}/reports/expense-register`, getAuthConfig(token, cleanExpenseRegisterParams(params)))
 ).data
 
+const getUpcomingCashflow = async (token, params = {}) => (
+  await axios.get(`${BASE}/reports/upcoming-cashflow`, getAuthConfig(token, params))
+).data
+
 export const reportsApi = {
   getTrialBalance,
   getLedgerReport,
@@ -50,5 +54,6 @@ export const reportsApi = {
   getVendorOutstandingReport,
   getForexGainLossReport,
   getExpenseRegister,
+  getUpcomingCashflow,
   cleanExpenseRegisterParams,
 }

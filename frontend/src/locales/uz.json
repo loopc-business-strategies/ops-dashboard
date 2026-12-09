@@ -1009,5 +1009,15 @@
   "payslipTotalDeductions": "Jami ushlanma",
   "netSalaryPayable": "To'lanadigan sof maosh",
   "field": "Maydon",
-  "generated": "Yaratilgan"
+  "generated": "Yaratilgan",
+  "upcomingCashflow": "Kelgusi pul oqimi",
+  "upcomingCashflowHint": "Xarajatlar, to‘lovlar, maoshlar — sana va oy bo‘yicha",
+  "upcomingCatExpense": "Xarajat",
+  "upcomingCatPayment": "To‘lov",
+  "upcomingCatSalary": "Maosh",
+  "upcomingCatOther": "Boshqa",
+  "noUpcomingCashflow": "Bu davrda kelgusi pul pozitsiyalari yo‘q.",
+  "signInToLoad": "Yuklash uchun tizimga kiring.",
+  "failedToLoad": "Yuklab bo‘lmadi.",
+  "viewDetails": "Batafsil"
 }
