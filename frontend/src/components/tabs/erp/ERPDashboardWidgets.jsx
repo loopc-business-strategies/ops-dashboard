@@ -492,7 +492,7 @@ function FixingPositionSummaryWidget({ dashboard, onNavigate }) {
     const net = Number(p.netPosition ?? p.qty ?? 0)
     const unit = String(p.unit || 'GOZ').toUpperCase()
     return { ...row, net, unit }
-  })
+  }).filter((row) => Math.abs(row.net) >= 0.0005)
   const fmt = (n, u) => {
     const rounded = Math.abs(n) < 0.0005 ? 0 : n
     if (Math.abs(rounded) < 0.0005) return `0.000 ${u}`
@@ -503,7 +503,11 @@ function FixingPositionSummaryWidget({ dashboard, onNavigate }) {
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0, padding: '0.65rem 0.75rem 0.75rem' }}>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gap: '0.5rem', alignContent: 'start' }}>
-        {rows.map((r) => (
+        {rows.length === 0 ? (
+          <div style={{ color: '#94A3B8', fontSize: '0.78rem', fontWeight: 600, padding: '0.75rem 0.25rem' }}>
+            {t('noData') || 'No open metal positions'}
+          </div>
+        ) : rows.map((r) => (
           <div
             key={r.code}
             style={{
