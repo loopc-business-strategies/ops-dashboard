@@ -367,6 +367,7 @@ function createApp() {
   app.use('/api/auth', authRoutes)
   app.use('/api/platform', platformRoutes)
   app.use('/api/admin/tenants', adminTenantRoutes)
+  app.use('/api/hr', require('./routes/hrUnlock'))
   app.use('/api/hr/employees', employeeRoutes)
   app.use('/api/public/payslip-shares', publicPayslipSharesRoutes)
   app.use('/api/projects', taskRoutes)

@@ -37,6 +37,7 @@ beforeAll(async () => {
   process.env.RATE_LIMIT_MAX = '100000'
   process.env.AUTH_RATE_LIMIT_MAX = '100000'
   process.env.DEFAULT_TENANT = TEST_TENANT
+  process.env.HR_UNLOCK_TEST_BYPASS = '1'
 
   mongo = await startMongoMemoryServer()
   const mongoUri = mongo.getUri()

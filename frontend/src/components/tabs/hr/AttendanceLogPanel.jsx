@@ -3,6 +3,7 @@ import hrAPI from '../../../api/hr'
 import attendanceAPI from '../../../api/attendance'
 import { useLanguage } from '../../../context/LanguageContext'
 import { usePermissions } from '../../../hooks/usePermissions'
+import { useHrModuleLock } from '../../../hooks/useHrModuleLock'
 
 function isAttendanceForbidden(err) {
   return err?.response?.status === 403
@@ -208,6 +209,7 @@ function SummaryCard({ label, value, icon: Icon }) {
 export default function AttendanceLogPanel({ token }) {
   const { t, langCode } = useLanguage()
   const { canMarkAttendance } = usePermissions()
+  const { hrWritable, locked: hrLocked } = useHrModuleLock()
   const initial = parseYearMonth(todayKey())
   const [filterYear, setFilterYear] = useState(initial.year)
   const [filterMonth, setFilterMonth] = useState(initial.month)
@@ -478,7 +480,7 @@ export default function AttendanceLogPanel({ token }) {
   ]), [t, employees.length, counts])
 
   const busy = bulkSaving || savingId !== null
-  const markDisabled = busy || !canMarkAttendance
+  const markDisabled = busy || !canMarkAttendance || !hrWritable
 
   return (
     <div className="flex flex-col gap-5" style={{ paddingTop: '0.5rem' }}>
@@ -547,6 +549,15 @@ export default function AttendanceLogPanel({ token }) {
           {t('attendancePermissionBanner')}
         </div>
       )}
+      {canMarkAttendance && hrLocked && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-900"
+          style={{ padding: '0.875rem' }}
+        >
+          HR module is locked. Admin authorization is required to mark attendance.
+        </div>
+      )}
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 text-sm text-red-700" style={{ padding: '0.875rem' }}>
           {error}
@@ -595,7 +606,7 @@ export default function AttendanceLogPanel({ token }) {
             <select
               value={bulkStatus}
               onChange={(e) => setBulkStatus(e.target.value)}
-              disabled={busy}
+              disabled={markDisabled}
               className="border bg-white text-sm font-medium text-slate-800 outline-none transition-colors focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
               style={{
                 ...PILL_SELECT,
@@ -614,7 +625,7 @@ export default function AttendanceLogPanel({ token }) {
               type="time"
               value={bulkCheckIn}
               onChange={(e) => setBulkCheckIn(e.target.value)}
-              disabled={busy}
+              disabled={markDisabled}
               className="border bg-white text-sm text-slate-800 outline-none transition-colors focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
               style={PILL_CONTROL}
             />
@@ -626,7 +637,7 @@ export default function AttendanceLogPanel({ token }) {
               type="time"
               value={bulkCheckOut}
               onChange={(e) => setBulkCheckOut(e.target.value)}
-              disabled={busy}
+              disabled={markDisabled}
               className="border bg-white text-sm text-slate-800 outline-none transition-colors focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
               style={PILL_CONTROL}
             />
@@ -635,7 +646,7 @@ export default function AttendanceLogPanel({ token }) {
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             <button
               type="button"
-              disabled={busy}
+              disabled={markDisabled || selectedIds.size === 0}
               onClick={handleApplyToSelected}
               className="inline-flex h-9 items-center text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
               style={{
@@ -752,7 +763,7 @@ export default function AttendanceLogPanel({ token }) {
                           <select
                             value={row.status}
                             onChange={(e) => setRowField(emp._id, 'status', e.target.value)}
-                            disabled={busy}
+                            disabled={markDisabled}
                             className="border bg-white text-sm font-medium text-slate-800 outline-none transition-colors focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
                             style={{
                               ...PILL_SELECT,
@@ -770,7 +781,7 @@ export default function AttendanceLogPanel({ token }) {
                           type="time"
                           value={row.checkIn || ''}
                           onChange={(e) => setRowField(emp._id, 'checkIn', e.target.value)}
-                          disabled={busy}
+                          disabled={markDisabled}
                           className="border bg-white text-sm text-slate-800 outline-none transition-colors focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
                           style={PILL_CONTROL}
                         />
@@ -780,7 +791,7 @@ export default function AttendanceLogPanel({ token }) {
                           type="time"
                           value={row.checkOut || ''}
                           onChange={(e) => setRowField(emp._id, 'checkOut', e.target.value)}
-                          disabled={busy}
+                          disabled={markDisabled}
                           className="border bg-white text-sm text-slate-800 outline-none transition-colors focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
                           style={PILL_CONTROL}
                         />

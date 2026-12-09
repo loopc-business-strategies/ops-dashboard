@@ -9,6 +9,11 @@ import hrAPI from '../../api/hr'
 import attendanceAPI from '../../api/attendance'
 import { useLanguage } from '../../context/LanguageContext'
 import { useDashboardModuleSubTab } from '../../hooks/useDashboardModuleSubTab'
+import {
+  HrModuleLockProvider,
+  useHrModuleLock,
+  formatUnlockCountdown,
+} from '../../hooks/useHrModuleLock'
 import { ErpSubTabButton, ModuleTabColumn } from '../layout/ModuleTabChrome'
 import { isStructuredPayrollEnabled } from '../../config/tenantBranding'
 import EmployeeProfileDrawer from './hr/EmployeeProfileDrawer'
@@ -920,6 +925,7 @@ function comparePayrollRows(a, b, key, dir) {
 // ── Employee List sub-tab ────────────────────────
 function EmployeeList({ token, company }) {
   const { t, langCode } = useLanguage()
+  const { hrWritable, locked: hrLocked } = useHrModuleLock()
   const monthOptions = useMonthFilterOptions(langCode)
   const now = useMemo(() => new Date(), [])
   const currentYear = now.getFullYear()
@@ -1473,6 +1479,8 @@ function EmployeeList({ token, company }) {
             <button
               type="button"
               onClick={() => setQrScanOpen(true)}
+              disabled={!hrWritable}
+              title={hrLocked ? 'HR module is locked' : undefined}
               className={BTN_SECONDARY}
               style={{ padding: '0 0.875rem' }}
             >
@@ -1481,7 +1489,8 @@ function EmployeeList({ token, company }) {
             <button
               type="button"
               onClick={handleBulkGenerateQr}
-              disabled={loading || bulkQrBusy}
+              disabled={!hrWritable || loading || bulkQrBusy}
+              title={hrLocked ? 'HR module is locked' : undefined}
               className={BTN_SECONDARY}
               style={{ padding: '0 0.875rem' }}
             >
@@ -1489,9 +1498,11 @@ function EmployeeList({ token, company }) {
             </button>
             <button
               type="button"
-              onClick={() => setFormMode('create')}
+              onClick={() => hrWritable && setFormMode('create')}
+              disabled={!hrWritable}
+              title={hrLocked ? 'HR module is locked' : undefined}
               className={BTN_PRIMARY}
-              style={{ background: 'var(--brand-primary, #F4510B)', color: 'var(--brand-on-primary, #ffffff)', padding: '0 1rem' }}
+              style={{ background: 'var(--brand-primary, #F4510B)', color: 'var(--brand-on-primary, #ffffff)', padding: '0 1rem', opacity: hrWritable ? 1 : 0.55 }}
             >
               <IconPlus />
               {t('addEmployee')}
@@ -1873,9 +1884,9 @@ function EmployeeList({ token, company }) {
                           <input
                             type="checkbox"
                             checked={collected}
-                            disabled={!rebateEnabled || rebateBusyId === emp._id}
+                            disabled={!hrWritable || !rebateEnabled || rebateBusyId === emp._id}
                             onChange={(e) => handleToggleRebateCollected(emp, e.target.checked)}
-                            title={rebateEnabled ? t('markRebateCollected') : t('noRebateAmount')}
+                            title={!hrWritable ? 'HR module is locked' : (rebateEnabled ? t('markRebateCollected') : t('noRebateAmount'))}
                             className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
                             aria-label={interpolate(t('rebateCollectedFor'), { name: emp.name })}
                           />
@@ -1895,12 +1906,12 @@ function EmployeeList({ token, company }) {
                               <input
                                 type="checkbox"
                                 checked={salaryStatus === opt.value}
-                                disabled={Boolean(row.upcoming) || salaryBusy}
+                                disabled={!hrWritable || Boolean(row.upcoming) || salaryBusy}
                                 onChange={() => {
-                                  if (salaryStatus === opt.value) return
+                                  if (!hrWritable || salaryStatus === opt.value) return
                                   persistSalaryStatus(emp, opt.value)
                                 }}
-                                title={interpolate(t('setSalaryStatusFor'), { status: opt.label, name: emp.name })}
+                                title={!hrWritable ? 'HR module is locked' : interpolate(t('setSalaryStatusFor'), { status: opt.label, name: emp.name })}
                                 className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[color:var(--brand-primary,#F4510B)] focus:ring-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-40"
                                 aria-label={interpolate(t('setSalaryStatusFor'), { status: opt.label, name: emp.name })}
                               />
@@ -1913,11 +1924,11 @@ function EmployeeList({ token, company }) {
                         <div className="flex items-center justify-center gap-1 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => handleGenerateEmployeeQr(emp)}
-                            disabled={qrBusyId === emp._id}
-                            className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 text-[10px] font-bold px-1.5`}
+                            onClick={() => hrWritable && handleGenerateEmployeeQr(emp)}
+                            disabled={!hrWritable || qrBusyId === emp._id}
+                            className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 text-[10px] font-bold px-1.5 disabled:opacity-50`}
                             aria-label={`QR badge for ${emp.name}`}
-                            title="Generate / view personal QR badge"
+                            title={!hrWritable ? 'HR module is locked' : 'Generate / view personal QR badge'}
                           >
                             {qrBusyId === emp._id ? '...' : 'QR'}
                           </button>
@@ -1932,31 +1943,33 @@ function EmployeeList({ token, company }) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setFormMode(emp)}
-                            className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900`}
+                            onClick={() => hrWritable && setFormMode(emp)}
+                            disabled={!hrWritable}
+                            className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50`}
                             aria-label={interpolate(t('editEmployeeAria'), { name: emp.name })}
-                            title={t('edit')}
+                            title={!hrWritable ? 'HR module is locked' : t('edit')}
                           >
                             <IconPencil className="h-3.5 w-3.5" />
                           </button>
                           {structured && (
                             <button
                               type="button"
-                              onClick={() => setProfileId(emp._id)}
-                              className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900`}
+                              onClick={() => hrWritable && setProfileId(emp._id)}
+                              disabled={!hrWritable}
+                              className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50`}
                               aria-label={interpolate(t('openProfileAria'), { name: emp.name })}
-                              title={t('openProfile')}
+                              title={!hrWritable ? 'HR module is locked' : t('openProfile')}
                             >
                               <IconUser className="h-3.5 w-3.5" />
                             </button>
                           )}
                           <button
                             type="button"
-                            onClick={() => handleDelete(emp._id)}
-                            disabled={deleteBusyId === emp._id}
+                            onClick={() => hrWritable && handleDelete(emp._id)}
+                            disabled={!hrWritable || deleteBusyId === emp._id}
                             className={`${ACTION_BTN} border-red-100 bg-white text-red-600 hover:border-red-200 hover:bg-red-50 disabled:opacity-50`}
                             aria-label={interpolate(t('deleteEmployeeAria'), { name: emp.name })}
-                            title={t('delete')}
+                            title={!hrWritable ? 'HR module is locked' : t('delete')}
                           >
                             <IconTrash className="h-3.5 w-3.5" />
                           </button>
@@ -2031,7 +2044,189 @@ function CurrentUpdates() {
   )
 }
 
-export default function HRTab({ embedded = false } = {}) {
+function HrUnlockModal({ open, onClose }) {
+  const {
+    unlock,
+    busy,
+    error,
+    setError,
+  } = useHrModuleLock()
+  const [adminNameOrEmail, setAdminNameOrEmail] = useState('')
+  const [password, setPassword] = useState('')
+
+  useEffect(() => {
+    if (!open) {
+      setAdminNameOrEmail('')
+      setPassword('')
+      setError('')
+    }
+  }, [open, setError])
+
+  if (!open) return null
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    try {
+      await unlock({ adminNameOrEmail: adminNameOrEmail.trim(), password })
+      onClose()
+    } catch {
+      // error shown via hook
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hr-unlock-title"
+      onClick={onClose}
+    >
+      <form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
+      >
+        <h3 id="hr-unlock-title" className="text-lg font-semibold text-slate-900">
+          Unlock HR module
+        </h3>
+        <p className="mt-1.5 text-sm text-slate-500">
+          Enter a tenant super admin name or email and password. Unlock lasts 5 minutes for your session.
+        </p>
+        <label className="mt-4 flex flex-col gap-1.5 text-xs font-semibold text-slate-500">
+          Admin name or email
+          <input
+            type="text"
+            autoComplete="username"
+            value={adminNameOrEmail}
+            onChange={(e) => setAdminNameOrEmail(e.target.value)}
+            required
+            className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-800 outline-none focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
+          />
+        </label>
+        <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold text-slate-500">
+          Password
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-800 outline-none focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
+          />
+        </label>
+        {error && (
+          <p className="mt-3 text-sm text-red-600" role="alert">{error}</p>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={busy || !adminNameOrEmail.trim() || !password}
+            className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-60"
+            style={{ background: 'var(--brand-primary, #F4510B)', color: 'var(--brand-on-primary, #ffffff)' }}
+          >
+            {busy ? 'Unlocking…' : 'Unlock for 5 min'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function HrModuleLockChrome() {
+  const {
+    locked,
+    remainingMs,
+    approvedByName,
+    busy,
+    lockNow,
+    expiredNotice,
+    clearExpiredNotice,
+  } = useHrModuleLock()
+  const [modalOpen, setModalOpen] = useState(false)
+
+  useEffect(() => {
+    if (expiredNotice) {
+      // brief auto-clear after toast-like banner is seen
+      const id = setTimeout(() => clearExpiredNotice(), 6000)
+      return () => clearTimeout(id)
+    }
+    return undefined
+  }, [expiredNotice, clearExpiredNotice])
+
+  return (
+    <>
+      <div
+        className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white shadow-sm sm:flex-row sm:items-center sm:justify-between"
+        style={{ padding: '0.625rem 0.875rem' }}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${
+              locked
+                ? 'bg-slate-100 text-slate-700'
+                : 'bg-emerald-50 text-emerald-800'
+            }`}
+          >
+            {locked ? 'HR Locked' : `Unlocked ${formatUnlockCountdown(remainingMs)}`}
+          </span>
+          {!locked && approvedByName ? (
+            <span className="text-xs text-slate-500">Approved by {approvedByName}</span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {locked ? (
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-semibold text-white"
+              style={{ background: 'var(--brand-primary, #F4510B)', color: 'var(--brand-on-primary, #ffffff)' }}
+            >
+              Unlock HR
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => lockNow()}
+              disabled={busy}
+              className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-60"
+            >
+              {busy ? 'Locking…' : 'Lock Now'}
+            </button>
+          )}
+        </div>
+      </div>
+      {locked && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-900"
+          style={{ padding: '0.75rem 0.875rem' }}
+        >
+          HR module is locked. Admin authorization is required to make changes.
+        </div>
+      )}
+      {expiredNotice && (
+        <div
+          role="status"
+          className="rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700"
+          style={{ padding: '0.75rem 0.875rem' }}
+        >
+          HR unlock expired. The module is locked again.
+        </div>
+      )}
+      <HrUnlockModal open={modalOpen} onClose={() => setModalOpen(false)} />
+    </>
+  )
+}
+
+function HRTabInner({ embedded = false } = {}) {
   const { token, company } = useAuth()
   const { t } = useLanguage()
   const HR_SUB_TABS = getHRSubTabs(t)
@@ -2058,6 +2253,7 @@ export default function HRTab({ embedded = false } = {}) {
 
   return (
     <ModuleTabColumn>
+      <HrModuleLockChrome />
       <div className="flex flex-wrap gap-2">
         {HR_SUB_TABS.map((tab) => {
           const active = subTab === tab.id
@@ -2082,5 +2278,13 @@ export default function HRTab({ embedded = false } = {}) {
 
       {renderSubTab()}
     </ModuleTabColumn>
+  )
+}
+
+export default function HRTab(props) {
+  return (
+    <HrModuleLockProvider>
+      <HRTabInner {...props} />
+    </HrModuleLockProvider>
   )
 }

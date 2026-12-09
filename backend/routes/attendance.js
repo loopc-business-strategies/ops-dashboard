@@ -1,6 +1,7 @@
 const crypto = require('crypto')
 const express = require('express')
 const { protect } = require('../middleware/auth')
+const { requireHrUnlocked } = require('../middleware/requireHrUnlocked')
 const AttendanceRecord = require('../models/AttendanceRecord')
 const LeaveRequest = require('../models/LeaveRequest')
 const Employee = require('../models/Employee')
@@ -367,7 +368,7 @@ router.get('/me', protect, async (req, res) => {
   }
 })
 
-router.post('/records', protect, validateBody(attendanceRecordSchema), async (req, res) => {
+router.post('/records', protect, requireHrUnlocked, validateBody(attendanceRecordSchema), async (req, res) => {
   try {
     if (!canManageAttendance(req.user)) {
       return res.status(403).json({ success: false, message: 'You do not have permission to mark attendance.' })
@@ -444,7 +445,7 @@ function formatHHMM(d = new Date()) {
 }
 
 // POST /api/attendance/qr-scan — clock-in or clock-out an employee via their personal QR badge
-router.post('/qr-scan', protect, validateBody(qrAttendanceScanSchema), async (req, res) => {
+router.post('/qr-scan', protect, requireHrUnlocked, validateBody(qrAttendanceScanSchema), async (req, res) => {
   try {
     if (!canManageAttendance(req.user)) {
       return res.status(403).json({ success: false, message: 'You do not have permission to scan attendance.' })
@@ -604,7 +605,7 @@ router.post('/leave', protect, validateBody(leaveRequestSchema), async (req, res
   }
 })
 
-router.put('/leave/:id/decision', protect, validateParams(recordIdParam), validateBody(leaveDecisionSchema), async (req, res) => {
+router.put('/leave/:id/decision', protect, requireHrUnlocked, validateParams(recordIdParam), validateBody(leaveDecisionSchema), async (req, res) => {
   try {
     if (!canReviewLeave(req.user)) {
       return res.status(403).json({ success: false, message: 'You do not have permission to review leave requests.' })

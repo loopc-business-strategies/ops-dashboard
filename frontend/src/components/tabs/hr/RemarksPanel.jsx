@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import hrAPI from '../../../api/hr'
 import { useLanguage } from '../../../context/LanguageContext'
+import { useHrModuleLock } from '../../../hooks/useHrModuleLock'
 
 function formatRemarkWhen(value, langCode = 'en') {
   if (!value) return '—'
@@ -27,6 +28,7 @@ function interpolate(template, vars = {}) {
  */
 export default function RemarksPanel({ token }) {
   const { t, langCode } = useLanguage()
+  const { hrWritable, locked: hrLocked } = useHrModuleLock()
   const [employees, setEmployees] = useState([])
   const [employeeId, setEmployeeId] = useState('')
   const [remarks, setRemarks] = useState([])
@@ -83,6 +85,7 @@ export default function RemarksPanel({ token }) {
 
   const handleAdd = async (e) => {
     e.preventDefault()
+    if (!hrWritable) return
     const trimmed = text.trim()
     if (!employeeId || !trimmed) return
     setSaving(true)
@@ -132,6 +135,14 @@ export default function RemarksPanel({ token }) {
         </label>
       </div>
 
+      {hrLocked && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900"
+        >
+          HR module is locked. Admin authorization is required to add remarks.
+        </div>
+      )}
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
           {error}
@@ -171,14 +182,16 @@ export default function RemarksPanel({ token }) {
               onChange={(e) => setText(e.target.value)}
               rows={5}
               maxLength={2000}
-              placeholder={t('writeNotePlaceholder')}
-              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
+              disabled={!hrWritable}
+              placeholder={hrLocked ? 'HR module is locked' : t('writeNotePlaceholder')}
+              className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:var(--brand-primary)]/20 disabled:cursor-not-allowed disabled:opacity-60"
             />
             <div className="mt-3 flex items-center justify-between gap-3">
               <span className="text-xs font-medium text-slate-500">{text.trim().length}/2000</span>
               <button
                 type="submit"
-                disabled={saving || !text.trim()}
+                disabled={!hrWritable || saving || !text.trim()}
+                title={hrLocked ? 'HR module is locked' : undefined}
                 className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                 style={{ background: 'var(--brand-button-bg, var(--brand-dark))', color: 'var(--brand-on-primary, #ffffff)' }}
               >

@@ -4,6 +4,7 @@
 import axios, { API_ORIGIN } from './client'
 
 const BASE = `${API_ORIGIN}/api/hr/employees`
+const HR_ROOT = `${API_ORIGIN}/api/hr`
 
 const getEmployees = async (_token, opts = {}) => {
   const params = {}
@@ -68,6 +69,10 @@ const createPayslipShare = async ({
   return (await axios.post(`${BASE}/payslip-shares`, form)).data
 }
 
+const getHrUnlockStatus = async () => (await axios.get(`${HR_ROOT}/unlock-status`)).data
+const unlockHr = async (data) => (await axios.post(`${HR_ROOT}/unlock`, data)).data
+const lockHr = async () => (await axios.post(`${HR_ROOT}/lock`)).data
+
 const hrAPI = {
   getEmployees,
   getEmployee,
@@ -89,5 +94,8 @@ const hrAPI = {
   bulkGenerateEmployeeQr,
   getEmployeeActivity,
   createPayslipShare,
+  getHrUnlockStatus,
+  unlockHr,
+  lockHr,
 }
 export default hrAPI

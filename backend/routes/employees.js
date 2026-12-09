@@ -23,6 +23,7 @@ const EmployeeRemark = require('../models/EmployeeRemark')
 const EmployeeSalaryAssignment = require('../models/EmployeeSalaryAssignment')
 const PayslipShare = require('../models/PayslipShare')
 const { protect } = require('../middleware/auth')
+const { requireHrUnlocked } = require('../middleware/requireHrUnlocked')
 const { Joi, validateBody, validateParams } = require('../middleware/validate')
 const { auditLog } = require('../middleware/audit')
 const { requireStructuredPayroll } = require('../middleware/structuredPayrollGate')
@@ -446,7 +447,7 @@ router.get('/next-code', protect, async (req, res) => {
 })
 
 // Create a time-limited public payslip PDF share link (Telegram / WhatsApp)
-router.post('/payslip-shares', protect, payslipShareUpload.single('pdf'), async (req, res) => {
+router.post('/payslip-shares', protect, requireHrUnlocked, payslipShareUpload.single('pdf'), async (req, res) => {
   try {
     if (buildEmployeeReadFilter(req.user) === null) {
       discardUploadedTempFile(req.file)
@@ -537,7 +538,7 @@ router.get('/:id', protect, validateParams(employeeIdParam), async (req, res) =>
 })
 
 // POST create employee (archived same ID → reactivate + merge form payload)
-router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) => {
+router.post('/', protect, requireHrUnlocked, validateBody(createEmployeeSchema), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
     if (!canManageEmployees(req.user)) {
@@ -664,7 +665,7 @@ router.post('/', protect, validateBody(createEmployeeSchema), async (req, res) =
 })
 
 // Reactivate archived employee
-router.post('/:id/reactivate', protect, validateParams(employeeIdParam), async (req, res) => {
+router.post('/:id/reactivate', protect, requireHrUnlocked, validateParams(employeeIdParam), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
     if (!canManageEmployees(req.user)) {
@@ -708,7 +709,7 @@ router.post('/:id/reactivate', protect, validateParams(employeeIdParam), async (
 })
 
 // PUT update employee
-router.put('/:id', protect, validateParams(employeeIdParam), validateBody(updateEmployeeSchema), async (req, res) => {
+router.put('/:id', protect, requireHrUnlocked, validateParams(employeeIdParam), validateBody(updateEmployeeSchema), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
     if (!canManageEmployees(req.user)) {
@@ -787,6 +788,7 @@ router.get('/:id/permanent-delete-preview', protect, validateParams(employeeIdPa
 router.post(
   '/:id/permanent-delete',
   protect,
+  requireHrUnlocked,
   validateParams(employeeIdParam),
   validateBody(permanentDeleteBody),
   async (req, res) => {
@@ -828,7 +830,7 @@ router.post(
 
 // DELETE employee — soft-delete so records stay recoverable (reactivate / recreate-by-id)
 // HR UI uses permanent-delete endpoints above; this remains for API compatibility.
-router.delete('/:id', protect, validateParams(employeeIdParam), async (req, res) => {
+router.delete('/:id', protect, requireHrUnlocked, validateParams(employeeIdParam), async (req, res) => {
   try {
     const TenantEmployee = await Employee.getTenantModel(req.tenant)
     if (!canManageEmployees(req.user)) {
@@ -926,6 +928,7 @@ function parseCollectedAt(value) {
 router.patch(
   '/:id/rebate-collected',
   protect,
+  requireHrUnlocked,
   validateParams(employeeIdParam),
   validateBody(rebateCollectedSchema),
   async (req, res) => {
@@ -989,6 +992,7 @@ router.patch(
 router.patch(
   '/:id/salary-paid',
   protect,
+  requireHrUnlocked,
   validateParams(employeeIdParam),
   validateBody(salaryPaidSchema),
   async (req, res) => {
@@ -1081,7 +1085,7 @@ router.get('/:id/remarks', protect, validateParams(employeeIdParam), async (req,
   }
 })
 
-router.post('/:id/remarks', protect, validateParams(employeeIdParam), validateBody(remarkBodySchema), async (req, res) => {
+router.post('/:id/remarks', protect, requireHrUnlocked, validateParams(employeeIdParam), validateBody(remarkBodySchema), async (req, res) => {
   try {
     if (!canManageEmployees(req.user)) {
       return res.status(403).json({ success: false, message: 'Only super admin or HR department head can add remarks.' })
@@ -1139,7 +1143,7 @@ router.get('/:id/salary-assignment', protect, validateParams(employeeIdParam), a
   }
 })
 
-router.put('/:id/salary-assignment', protect, validateParams(employeeIdParam), validateBody(salaryAssignmentBody), async (req, res) => {
+router.put('/:id/salary-assignment', protect, requireHrUnlocked, validateParams(employeeIdParam), validateBody(salaryAssignmentBody), async (req, res) => {
   if (!requireStructuredPayroll(req, res)) return
   try {
     if (!canManageEmployees(req.user) && !canWriteFinanceModule(req.user)) {
@@ -1214,7 +1218,7 @@ const bulkQrBodySchema = Joi.object({
 })
 
 // POST /api/hr/employees/qr/bulk-generate — generate QR badges for all active employees (default: only those without one)
-router.post('/qr/bulk-generate', protect, validateBody(bulkQrBodySchema), async (req, res) => {
+router.post('/qr/bulk-generate', protect, requireHrUnlocked, validateBody(bulkQrBodySchema), async (req, res) => {
   try {
     if (!canManageEmployees(req.user)) {
       return res.status(403).json({ success: false, message: 'You do not have permission to generate employee QR badges.' })
@@ -1273,7 +1277,7 @@ router.post('/qr/bulk-generate', protect, validateBody(bulkQrBodySchema), async 
 })
 
 // POST /api/hr/employees/:id/qr — generate (or regenerate) a single employee's QR badge
-router.post('/:id/qr', protect, validateParams(employeeIdParam), async (req, res) => {
+router.post('/:id/qr', protect, requireHrUnlocked, validateParams(employeeIdParam), async (req, res) => {
   try {
     if (!canManageEmployees(req.user)) {
       return res.status(403).json({ success: false, message: 'You do not have permission to generate employee QR badges.' })
@@ -1315,7 +1319,7 @@ router.post('/:id/qr', protect, validateParams(employeeIdParam), async (req, res
 })
 
 // DELETE /api/hr/employees/:id/qr — revoke a single employee's QR badge
-router.delete('/:id/qr', protect, validateParams(employeeIdParam), async (req, res) => {
+router.delete('/:id/qr', protect, requireHrUnlocked, validateParams(employeeIdParam), async (req, res) => {
   try {
     if (!canManageEmployees(req.user)) {
       return res.status(403).json({ success: false, message: 'You do not have permission to revoke employee QR badges.' })
