@@ -183,6 +183,7 @@ export function useErpTabPresentationSlice(scope) {
     handleJvAccountKeyDown,
     resetJvForm: _resetJvForm,
     handleOpenJv,
+    openJvFromBellJump,
     handleEditJv,
     closeJvModal,
     openJvModal,
@@ -343,35 +344,32 @@ export function useErpTabPresentationSlice(scope) {
 
   useEffect(() => {
     if (!jumpToJv || typeof onJumpToJvConsumed !== 'function') return undefined
-    const { ledgerId, referenceId, docNo, referenceType } = jumpToJv
-    if (!ledgerId && !referenceId && !docNo) {
+    const jump = jumpToJv
+    if (!jump.ledgerId && !jump.referenceId && !jump.docNo) {
       onJumpToJvConsumed()
       return undefined
     }
-    let cancelled = false
-    ;(async () => {
-      try {
+    let alive = true
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        if (!alive) return
         setActiveTabGuarded('ledger')
-        // Wait a frame so Ledger panel mounts before opening the JV modal.
+        // Give Ledger panel a moment to mount, then open the exact VIEW JV modal.
         await new Promise((resolve) => {
-          window.setTimeout(resolve, 60)
+          window.setTimeout(resolve, 120)
         })
-        if (cancelled) return
-        const opened = await handleOpenJv({
-          _id: ledgerId || undefined,
-          referenceType: referenceType === 'bank_jv' ? 'bank_jv' : 'journal',
-          ...(referenceId ? { referenceId } : {}),
-          ...(docNo ? { description: docNo } : {}),
-        })
-        if (!opened && !cancelled && typeof showNotification === 'function') {
-          showNotification(`Could not open ${docNo || 'journal voucher'} from notification`)
+        if (!alive) return
+        const opened = await openJvFromBellJump(jump)
+        if (!alive) return
+        if (!opened && typeof showNotification === 'function') {
+          showNotification(`Could not open ${jump.docNo || 'journal voucher'} from notification`)
         }
-      } finally {
-        if (!cancelled) onJumpToJvConsumed()
-      }
-    })()
+        onJumpToJvConsumed()
+      })()
+    }, 30)
     return () => {
-      cancelled = true
+      alive = false
+      window.clearTimeout(timer)
     }
     // One-shot deep link from notification bell.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -350,6 +350,107 @@ export function useJournalVoucher(props) {
     return loadJvFromEntry(entry, { readOnly: true })
   }, [loadJvFromEntry])
 
+  /**
+   * Notification bell deep-link: resolve a real ledger row (same shape as list Open),
+   * then open the VIEW JV modal.
+   */
+  const openJvFromBellJump = useCallback(async (jump = {}) => {
+    const p = propsRef.current
+    const docNo = String(jump.docNo || '').trim()
+    const ledgerId = String(jump.ledgerId || '').trim()
+    const referenceId = String(jump.referenceId || '').trim()
+    const mode = String(jump.referenceType || '').toLowerCase() === 'bank_jv' ? 'bank_jv' : 'journal'
+    const targetAmount = Number(jump.amount)
+    const pickBest = (rows = []) => {
+      const list = Array.isArray(rows) ? rows.filter((row) => row?._id) : []
+      if (!list.length) return null
+      if (Number.isFinite(targetAmount) && targetAmount > 0) {
+        const scored = [...list].sort((a, b) => (
+          Math.abs(Number(a.amount || 0) - targetAmount) - Math.abs(Number(b.amount || 0) - targetAmount)
+        ))
+        return scored[0]
+      }
+      return list[0]
+    }
+
+    try {
+      let entries = []
+      if (referenceId && /^[a-fA-F0-9]{24}$/.test(referenceId)) {
+        const data = await p.erpAccountingAPI.getLedger(p.token, {
+          referenceType: mode,
+          referenceId,
+          limit: 300,
+          page: 1,
+        })
+        entries = Array.isArray(data?.entries) ? data.entries : []
+      }
+      if (!entries.length && ledgerId && /^[a-fA-F0-9]{24}$/.test(ledgerId)) {
+        const data = await p.erpAccountingAPI.getLedger(p.token, {
+          entryId: ledgerId,
+          limit: 5,
+          page: 1,
+        })
+        const hit = Array.isArray(data?.entries) ? data.entries[0] : null
+        if (hit) {
+          const refId = String(hit.referenceId || '').trim()
+          const hitMode = String(hit.referenceType || mode).toLowerCase() === 'bank_jv' ? 'bank_jv' : 'journal'
+          if (refId && /^[a-fA-F0-9]{24}$/.test(refId)) {
+            const batch = await p.erpAccountingAPI.getLedger(p.token, {
+              referenceType: hitMode,
+              referenceId: refId,
+              limit: 300,
+              page: 1,
+            })
+            entries = Array.isArray(batch?.entries) && batch.entries.length ? batch.entries : [hit]
+          } else {
+            entries = [hit]
+          }
+        }
+      }
+      if (!entries.length && docNo) {
+        for (const referenceType of [mode, mode === 'journal' ? 'bank_jv' : 'journal']) {
+          const data = await p.erpAccountingAPI.getLedger(p.token, {
+            referenceType,
+            docNoPrefix: docNo,
+            limit: 300,
+            page: 1,
+          })
+          const rows = Array.isArray(data?.entries) ? data.entries : []
+          if (rows.length) {
+            entries = rows
+            break
+          }
+        }
+      }
+      if (!entries.length && docNo) {
+        const data = await p.erpAccountingAPI.getLedger(p.token, {
+          search: docNo,
+          limit: 100,
+          page: 1,
+        })
+        const rows = Array.isArray(data?.entries) ? data.entries : []
+        entries = rows.filter((row) => {
+          const head = String(row?.description || '').split(/\s+[—–\-]\s+/)[0]?.trim() || ''
+          return head.toLowerCase() === docNo.toLowerCase()
+            || String(row?.description || '').toLowerCase().startsWith(docNo.toLowerCase())
+        })
+      }
+
+      const seed = pickBest(entries)
+      if (!seed) {
+        const label = docNo || ledgerId || 'journal voucher'
+        p.setError(`Could not open ${label} from notification`)
+        setJvError(`Could not open ${label}`)
+        return false
+      }
+      return loadJvFromEntry(seed, { readOnly: true })
+    } catch (e) {
+      p.setError(e?.response?.data?.message || 'Failed to open journal voucher from notification')
+      setJvError(e?.response?.data?.message || 'Failed to open journal voucher from notification')
+      return false
+    }
+  }, [loadJvFromEntry])
+
   const handleEditJv = useCallback(async (entry) => {
     await loadJvFromEntry(entry, { readOnly: false })
   }, [loadJvFromEntry])
@@ -584,6 +685,7 @@ export function useJournalVoucher(props) {
     resetJvForm,
     loadJvFromEntry,
     handleOpenJv,
+    openJvFromBellJump,
     handleEditJv,
     closeJvModal,
     openJvModal,

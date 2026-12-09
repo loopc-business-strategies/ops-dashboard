@@ -1324,15 +1324,38 @@ function Dashboard() {
       setPendingErpEnquiryAccountCode(erpEnquiryAccountCode)
       return
     }
-    if (erpJvJump && (erpJvJump.ledgerId || erpJvJump.referenceId || erpJvJump.docNo)) {
-      markBellItemRead(n.id)
-      setNotifOpen(false)
-      navigateToTab('erp', { erpSub: 'ledger', sub: null })
-      setPendingErpJumpTransactionId(null)
-      setPendingErpVoucherJump(null)
-      setPendingErpEnquiryAccountCode(null)
-      setPendingErpJvJump(erpJvJump)
-      return
+    {
+      const docNo = String(
+        erpJvJump?.docNo
+        || n?.data?.vocNo
+        || extractJvDocNo(n?.data || {}, n?.msg || '')
+        || '',
+      ).trim()
+      const isJvNotif = inferredType === 'jv_posted'
+        || Boolean(erpJvJump?.ledgerId || erpJvJump?.referenceId || erpJvJump?.docNo)
+        || /^journal posted$/i.test(String(n?.title || ''))
+      if (isJvNotif && (docNo || erpJvJump?.ledgerId || erpJvJump?.referenceId)) {
+        const amountMatch = String(n?.msg || '').match(/\$?\s*([\d,]+(?:\.\d+)?)\s*USD/i)
+        const amount = amountMatch
+          ? Number(String(amountMatch[1]).replace(/,/g, ''))
+          : Number(n?.data?.amount || 0)
+        markBellItemRead(n.id)
+        setNotifOpen(false)
+        setPendingErpJumpTransactionId(null)
+        setPendingErpVoucherJump(null)
+        setPendingErpEnquiryAccountCode(null)
+        // Set jump before navigate so Ledger mounts with the pending open payload.
+        setPendingErpJvJump({
+          ledgerId: erpJvJump?.ledgerId || n?.data?.ledgerEntryId || null,
+          referenceId: erpJvJump?.referenceId || n?.data?.referenceId || null,
+          docNo: docNo || null,
+          referenceType: erpJvJump?.referenceType || n?.data?.referenceType || 'journal',
+          amount: Number.isFinite(amount) ? amount : null,
+          _t: Date.now(),
+        })
+        navigateToTab('erp', { erpSub: 'ledger', sub: null })
+        return
+      }
     }
     if (erpTransactionId) {
       markBellItemRead(n.id)
