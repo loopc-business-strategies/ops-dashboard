@@ -73,6 +73,15 @@ const getHrUnlockStatus = async () => (await axios.get(`${HR_ROOT}/unlock-status
 const unlockHr = async (data) => (await axios.post(`${HR_ROOT}/unlock`, data)).data
 const lockHr = async () => (await axios.post(`${HR_ROOT}/lock`)).data
 
+const getHrAuthCredentials = async () => (await axios.get(`${HR_ROOT}/auth-credentials`)).data
+const putHrAuthCredentials = async (data) => (await axios.put(`${HR_ROOT}/auth-credentials`, data)).data
+const regenerateHrAuthCredentials = async (data) => (
+  await axios.post(`${HR_ROOT}/auth-credentials/regenerate`, data)
+).data
+const setHrAuthCredentialsActive = async (data) => (
+  await axios.patch(`${HR_ROOT}/auth-credentials/active`, data)
+).data
+
 const hrAPI = {
   getEmployees,
   getEmployee,
@@ -97,5 +106,9 @@ const hrAPI = {
   getHrUnlockStatus,
   unlockHr,
   lockHr,
+  getHrAuthCredentials,
+  putHrAuthCredentials,
+  regenerateHrAuthCredentials,
+  setHrAuthCredentialsActive,
 }
 export default hrAPI

@@ -30,6 +30,7 @@ const User    = require('../models/User')
 const Employee = require('../models/Employee')
 const { protect, restrictTo } = require('../middleware/auth')
 const { auditLog, auditLogForTenant } = require('../middleware/audit')
+const { revokeUnlock } = require('../services/hr/hrUnlockService')
 const { isLocalDevEnv, isProductionEnv } = require('../utils/securityEnv')
 const { timingSafeEqualString } = require('../utils/timingSafeEqualString')
 const { Joi, validateBody, validateParams } = require('../middleware/validate')
@@ -834,6 +835,11 @@ router.delete('/me/web-push-subscription', protect, validateBody(webPushDeleteSc
 })
 
 router.post('/logout', protect, async (req, res) => {
+  try {
+    if (req.user?._id) await revokeUnlock(req.user._id)
+  } catch (err) {
+    console.error('[auth logout] HR unlock revoke failed:', err.message)
+  }
   await auditLog(req, {
     resource: 'Auth',
     resourceId: req.user?._id,
@@ -858,6 +864,12 @@ router.post('/logout-all-devices', protect, async (req, res) => {
 
     user.sessionInvalidatedAt = new Date()
     await user.save({ validateBeforeSave: false })
+
+    try {
+      await revokeUnlock(req.user._id)
+    } catch (err) {
+      console.error('[auth logout-all] HR unlock revoke failed:', err.message)
+    }
 
     await auditLog(req, {
       resource: 'Auth',

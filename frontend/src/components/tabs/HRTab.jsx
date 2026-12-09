@@ -2051,13 +2051,13 @@ function HrUnlockModal({ open, onClose }) {
     error,
     setError,
   } = useHrModuleLock()
-  const [adminNameOrEmail, setAdminNameOrEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [hrAdminUsername, setHrAdminUsername] = useState('')
+  const [hrAdminPassword, setHrAdminPassword] = useState('')
 
   useEffect(() => {
     if (!open) {
-      setAdminNameOrEmail('')
-      setPassword('')
+      setHrAdminUsername('')
+      setHrAdminPassword('')
       setError('')
     }
   }, [open, setError])
@@ -2067,7 +2067,10 @@ function HrUnlockModal({ open, onClose }) {
   const handleSubmit = async (e) => {
     e.preventDefault()
     try {
-      await unlock({ adminNameOrEmail: adminNameOrEmail.trim(), password })
+      await unlock({
+        hrAdminUsername: hrAdminUsername.trim(),
+        hrAdminPassword,
+      })
       onClose()
     } catch {
       // error shown via hook
@@ -2091,26 +2094,26 @@ function HrUnlockModal({ open, onClose }) {
           Unlock HR module
         </h3>
         <p className="mt-1.5 text-sm text-slate-500">
-          Enter a tenant super admin name or email and password. Unlock lasts 5 minutes for your session.
+          Enter the separate HR Admin username and password. Unlock lasts 5 minutes for your session.
         </p>
         <label className="mt-4 flex flex-col gap-1.5 text-xs font-semibold text-slate-500">
-          Admin name or email
+          HR Admin Username
           <input
             type="text"
-            autoComplete="username"
-            value={adminNameOrEmail}
-            onChange={(e) => setAdminNameOrEmail(e.target.value)}
+            autoComplete="off"
+            value={hrAdminUsername}
+            onChange={(e) => setHrAdminUsername(e.target.value)}
             required
             className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-800 outline-none focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
           />
         </label>
         <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold text-slate-500">
-          Password
+          HR Admin Password
           <input
             type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="off"
+            value={hrAdminPassword}
+            onChange={(e) => setHrAdminPassword(e.target.value)}
             required
             className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-800 outline-none focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:var(--brand-primary)]/20"
           />
@@ -2128,11 +2131,11 @@ function HrUnlockModal({ open, onClose }) {
           </button>
           <button
             type="submit"
-            disabled={busy || !adminNameOrEmail.trim() || !password}
+            disabled={busy || !hrAdminUsername.trim() || !hrAdminPassword}
             className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-60"
             style={{ background: 'var(--brand-primary, #F4510B)', color: 'var(--brand-on-primary, #ffffff)' }}
           >
-            {busy ? 'Unlocking…' : 'Unlock for 5 min'}
+            {busy ? 'Unlocking…' : 'Unlock HR'}
           </button>
         </div>
       </form>

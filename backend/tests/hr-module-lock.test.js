@@ -11,13 +11,20 @@ const createApp = require('../app')
 const User = require('../models/User')
 const Employee = require('../models/Employee')
 const HrUnlockSession = require('../models/HrUnlockSession')
-const { grantTestHrUnlock, unlockHrViaApi } = require('./helpers/hrUnlockTest')
+const HrUnlockCredential = require('../models/HrUnlockCredential')
+const {
+  grantTestHrUnlock,
+  seedHrAuthCredentials,
+  unlockHrViaApi,
+} = require('./helpers/hrUnlockTest')
 const { HR_UNLOCK_MS } = require('../services/hr/hrUnlockService')
 
 let mongo
 let app
 
 const TEST_TENANT = 'loopc'
+const HR_USER = 'hr-auth-test'
+const HR_PASS = 'HrAuthPass!234'
 const tokenFor = (user) => jwt.sign({ id: user._id.toString(), company: TEST_TENANT }, process.env.JWT_SECRET)
 
 const createUser = async (overrides = {}) => {
@@ -50,6 +57,7 @@ beforeAll(async () => {
   process.env.JWT_SECRET = 'test-secret'
   process.env.RATE_LIMIT_MAX = '100000'
   process.env.AUTH_RATE_LIMIT_MAX = '100000'
+  process.env.HR_UNLOCK_RATE_LIMIT_MAX = '100000'
   process.env.DEFAULT_TENANT = TEST_TENANT
   delete process.env.HR_UNLOCK_TEST_BYPASS
 
@@ -75,6 +83,10 @@ afterEach(async () => {
     (async () => {
       const TenantSession = await HrUnlockSession.getTenantModel(TEST_TENANT)
       await TenantSession.deleteMany({})
+    })(),
+    (async () => {
+      const TenantCred = await HrUnlockCredential.getTenantModel(TEST_TENANT)
+      await TenantCred.deleteMany({})
     })(),
   ])
 })
@@ -105,7 +117,7 @@ describe('HR module lock', () => {
       .send({
         name: 'Locked Create',
         idNumber: 'ID-LOCK-1',
-        employeeCode: 'EMP-LOCK-1',
+        employeeCode: 'EMP-801',
         department: 'hr',
       })
 
@@ -125,7 +137,30 @@ describe('HR module lock', () => {
     expect(attRes.body.code).toBe('HR_MODULE_LOCKED')
   })
 
-  test('super_admin password unlock creates 5-minute session for current user', async () => {
+  test('ERP super_admin login password cannot unlock HR', async () => {
+    const hrUser = await createUser({ role: 'department_user', department: 'hr' })
+    const admin = await createUser({
+      role: 'super_admin',
+      department: '',
+      name: 'Tenant Super Admin',
+      email: 'super-admin-unlock@example.com',
+    })
+    await seedHrAuthCredentials(TEST_TENANT, {
+      username: HR_USER,
+      password: HR_PASS,
+      managedBy: admin,
+    })
+
+    const denied = await unlockHrViaApi(app, {
+      token: tokenFor(hrUser),
+      hrAdminUsername: admin.email,
+      hrAdminPassword: 'password123',
+    })
+    expect(denied.status).toBe(403)
+    expect(denied.body.code).toBe('HR_UNLOCK_DENIED')
+  })
+
+  test('separate HR auth credentials unlock creates 5-minute session', async () => {
     const hrUser = await createUser({ role: 'department_user', department: 'hr', name: 'HR Actor' })
     const admin = await createUser({
       role: 'super_admin',
@@ -133,10 +168,16 @@ describe('HR module lock', () => {
       name: 'Tenant Super Admin',
       email: 'super-admin-unlock@example.com',
     })
+    await seedHrAuthCredentials(TEST_TENANT, {
+      username: HR_USER,
+      password: HR_PASS,
+      managedBy: admin,
+    })
 
     const unlockRes = await unlockHrViaApi(app, {
       token: tokenFor(hrUser),
-      adminNameOrEmail: admin.email,
+      hrAdminUsername: HR_USER,
+      hrAdminPassword: HR_PASS,
     })
 
     expect(unlockRes.status).toBe(200)
@@ -152,35 +193,38 @@ describe('HR module lock', () => {
     expect(status.body.locked).toBe(false)
   })
 
-  test('unlock by admin name works; non-super_admin credentials denied', async () => {
+  test('inactive or wrong HR credentials are denied', async () => {
     const hrUser = await createUser({ role: 'department_user', department: 'hr' })
-    const admin = await createUser({
-      role: 'super_admin',
-      department: '',
-      name: 'Unique Admin Name',
-      email: 'unique-admin@example.com',
-    })
-    const hrOther = await createUser({
-      role: 'department_user',
-      department: 'hr',
-      name: 'Not An Admin',
-      email: 'hr-other@example.com',
+    const admin = await createUser({ role: 'super_admin', department: '', name: 'Approver' })
+    await seedHrAuthCredentials(TEST_TENANT, {
+      username: HR_USER,
+      password: HR_PASS,
+      managedBy: admin,
+      isActive: true,
     })
 
-    const denied = await unlockHrViaApi(app, {
+    const wrong = await unlockHrViaApi(app, {
       token: tokenFor(hrUser),
-      adminNameOrEmail: hrOther.email,
+      hrAdminUsername: HR_USER,
+      hrAdminPassword: 'WrongPass!999',
     })
-    expect(denied.status).toBe(403)
-    expect(denied.body.code).toBe('HR_UNLOCK_DENIED')
+    expect(wrong.status).toBe(403)
+    expect(wrong.body.code).toBe('HR_UNLOCK_DENIED')
 
-    const byName = await unlockHrViaApi(app, {
-      token: tokenFor(hrUser),
-      adminNameOrEmail: 'Unique Admin Name',
+    await seedHrAuthCredentials(TEST_TENANT, {
+      username: HR_USER,
+      password: HR_PASS,
+      managedBy: admin,
+      isActive: false,
     })
-    expect(byName.status).toBe(200)
-    expect(byName.body.locked).toBe(false)
-    expect(admin._id).toBeTruthy()
+
+    const inactive = await unlockHrViaApi(app, {
+      token: tokenFor(hrUser),
+      hrAdminUsername: HR_USER,
+      hrAdminPassword: HR_PASS,
+    })
+    expect(inactive.status).toBe(403)
+    expect(inactive.body.code).toBe('HR_UNLOCK_DENIED')
   })
 
   test('with active unlock, HR write succeeds when permissions allow', async () => {
@@ -224,7 +268,7 @@ describe('HR module lock', () => {
       .send({
         name: 'Should Fail',
         idNumber: 'ID-B',
-        employeeCode: 'EMP-B',
+        employeeCode: 'EMP-802',
         department: 'hr',
       })
     expect(res.status).toBe(403)
@@ -248,7 +292,7 @@ describe('HR module lock', () => {
       .send({
         name: 'After Lock',
         idNumber: 'ID-AL',
-        employeeCode: 'EMP-AL',
+        employeeCode: 'EMP-803',
         department: 'hr',
       })
     expect(createRes.status).toBe(403)
@@ -272,7 +316,7 @@ describe('HR module lock', () => {
       .send({
         name: 'Expired',
         idNumber: 'ID-EX',
-        employeeCode: 'EMP-EX',
+        employeeCode: 'EMP-804',
         department: 'hr',
       })
     expect(createRes.status).toBe(403)
@@ -291,12 +335,17 @@ describe('HR module lock', () => {
     expect(res.body.success).toBe(true)
   })
 
-  test('super_admin still needs unlock for own HR writes', async () => {
+  test('super_admin still needs HR auth unlock for own HR writes', async () => {
     const admin = await createUser({
       role: 'super_admin',
       department: '',
       name: 'Solo Admin',
       email: 'solo-admin@example.com',
+    })
+    await seedHrAuthCredentials(TEST_TENANT, {
+      username: HR_USER,
+      password: HR_PASS,
+      managedBy: admin,
     })
 
     const lockedWrite = await request(app)
@@ -313,7 +362,8 @@ describe('HR module lock', () => {
 
     const unlockRes = await unlockHrViaApi(app, {
       token: tokenFor(admin),
-      adminNameOrEmail: admin.email,
+      hrAdminUsername: HR_USER,
+      hrAdminPassword: HR_PASS,
     })
     expect(unlockRes.status).toBe(200)
 
@@ -327,5 +377,70 @@ describe('HR module lock', () => {
         department: 'hr',
       })
     expect(okWrite.status).toBe(201)
+  })
+
+  test('only super_admin can manage HR auth credentials; HR user cannot', async () => {
+    const admin = await createUser({
+      role: 'super_admin',
+      department: '',
+      name: 'Cred Admin',
+      email: 'cred-admin@example.com',
+    })
+    const hrUser = await createUser({ role: 'department_user', department: 'hr' })
+
+    const denied = await request(app)
+      .get('/api/hr/auth-credentials')
+      .set('Authorization', `Bearer ${tokenFor(hrUser)}`)
+    expect(denied.status).toBe(403)
+
+    const gen = await request(app)
+      .post('/api/hr/auth-credentials/regenerate')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ regenerateUsername: true, regeneratePassword: true })
+    expect(gen.status).toBe(200)
+    expect(gen.body.configured).toBe(true)
+    expect(gen.body.username).toBeTruthy()
+    expect(gen.body.plainPassword).toBeTruthy()
+    expect(gen.body.passwordHash).toBeUndefined()
+
+    const status = await request(app)
+      .get('/api/hr/auth-credentials')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+    expect(status.status).toBe(200)
+    expect(status.body.plainPassword).toBeUndefined()
+    expect(status.body.username).toBe(gen.body.username)
+  })
+
+  test('logout revokes active HR unlock session', async () => {
+    const hrHead = await createUser({ role: 'department_head', department: 'hr' })
+    const admin = await createUser({ role: 'super_admin', department: '', name: 'Approver' })
+    await grantTestHrUnlock(TEST_TENANT, hrHead, admin)
+
+    const before = await request(app)
+      .get('/api/hr/unlock-status')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+    expect(before.body.locked).toBe(false)
+
+    const logout = await request(app)
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+    expect(logout.status).toBe(200)
+
+    const after = await request(app)
+      .get('/api/hr/unlock-status')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+    expect(after.body.locked).toBe(true)
+
+    const write = await request(app)
+      .post('/api/hr/employees')
+      .set('Authorization', `Bearer ${tokenFor(hrHead)}`)
+      .send({
+        name: 'After Logout',
+        idNumber: 'ID-LO',
+        employeeCode: 'EMP-905',
+        department: 'hr',
+      })
+    expect(write.status).toBe(403)
+    expect(write.body.code).toBe('HR_MODULE_LOCKED')
   })
 })

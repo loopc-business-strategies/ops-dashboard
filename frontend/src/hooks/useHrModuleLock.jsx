@@ -91,12 +91,12 @@ export function useHrModuleLockState() {
     return () => clearInterval(id)
   }, [expiresAt, locked, syncFromServer])
 
-  const unlock = useCallback(async ({ adminNameOrEmail, password }) => {
+  const unlock = useCallback(async ({ hrAdminUsername, hrAdminPassword }) => {
     setBusy(true)
     setError('')
     setExpiredNotice(false)
     try {
-      const data = await hrAPI.unlockHr({ adminNameOrEmail, password })
+      const data = await hrAPI.unlockHr({ hrAdminUsername, hrAdminPassword })
       const next = applyStatus({ ...data, locked: false })
       wasUnlockedRef.current = true
       setLocked(next.locked)
@@ -106,7 +106,7 @@ export function useHrModuleLockState() {
       setApprovedByName(next.approvedByName)
       return data
     } catch (err) {
-      const message = err?.response?.data?.message || 'Admin authorization failed.'
+      const message = err?.response?.data?.message || 'HR authorization failed.'
       setError(message)
       throw err
     } finally {

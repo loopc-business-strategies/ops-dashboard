@@ -242,6 +242,22 @@ function createApp() {
     message: { success: false, message: 'Too many authentication attempts. Please try again later.' },
   })
 
+  const hrUnlockLimiter = rateLimit({
+    windowMs: Number(process.env.HR_UNLOCK_RATE_LIMIT_WINDOW_MS || process.env.AUTH_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000),
+    max: Number(process.env.HR_UNLOCK_RATE_LIMIT_MAX || process.env.AUTH_RATE_LIMIT_MAX || 50),
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: createSharedRateLimitStore('hr-unlock'),
+    skip: () => !hardenedEnv,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => {
+      const ip = ipKeyGenerator(req)
+      const identity = String(req.body?.hrAdminUsername || '').trim().toLowerCase()
+      return identity ? `${ip}:${identity}` : ip
+    },
+    message: { success: false, message: 'Too many HR unlock attempts. Please try again later.' },
+  })
+
   app.use(helmet())
 
   // Compress JSON/HTML responses; skip SSE and already-compressed streams
@@ -361,6 +377,7 @@ function createApp() {
   app.use('/api/hardware/ingest', ingestLimiter)
   app.use('/api/auth/login', authLimiter)
   app.use('/api/auth/setup', authLimiter)
+  app.use('/api/hr/unlock', hrUnlockLimiter)
   app.use('/api', enforceCsrfProtection)
   app.use('/api', bindTenantContext)
 

@@ -1,5 +1,8 @@
 const request = require('supertest')
 const { grantUnlock } = require('../../services/hr/hrUnlockService')
+const {
+  upsertCredential,
+} = require('../../services/hr/hrUnlockCredentialService')
 const { connectTenant } = require('../../db/tenantConnections')
 const { runWithTenantConnection } = require('../../db/tenantModelProxy')
 
@@ -17,16 +20,41 @@ async function grantTestHrUnlock(tenant, actorUser, approvedBy) {
 }
 
 /**
+ * Create/update tenant HR auth credentials in tenant DB context.
+ */
+async function seedHrAuthCredentials(tenant, {
+  username = 'hr-auth-test',
+  password = 'HrAuthPass!234',
+  managedBy,
+  isActive = true,
+} = {}) {
+  const connection = await connectTenant(tenant)
+  return runWithTenantConnection(connection, tenant, () =>
+    upsertCredential({
+      username,
+      password,
+      managedBy: managedBy || { _id: null, name: 'Test Manager' },
+      isActive,
+    }),
+  )
+}
+
+/**
  * Unlock via HTTP API (exercises POST /api/hr/unlock).
  */
-async function unlockHrViaApi(app, { token, adminNameOrEmail, password = 'password123' }) {
+async function unlockHrViaApi(app, {
+  token,
+  hrAdminUsername,
+  hrAdminPassword = 'HrAuthPass!234',
+}) {
   return request(app)
     .post('/api/hr/unlock')
     .set('Authorization', `Bearer ${token}`)
-    .send({ adminNameOrEmail, password })
+    .send({ hrAdminUsername, hrAdminPassword })
 }
 
 module.exports = {
   grantTestHrUnlock,
+  seedHrAuthCredentials,
   unlockHrViaApi,
 }

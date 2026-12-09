@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext'
 import authAPI from '../../api/auth'
 import platformAPI from '../../api/platform'
 import departmentStateAPI from '../../api/department-state'
+import hrAPI from '../../api/hr'
 import { useLanguage } from '../../context/LanguageContext'
 import { useDashboardModuleSubTab } from '../../hooks/useDashboardModuleSubTab'
 import { isPrimaryNavClick } from '../../utils/dashboardNavigation'
@@ -1144,6 +1145,255 @@ function PermissionsTab({ users, token, initialUserId, onRefresh, usersLoading }
   )
 }
 
+function HrPlainPasswordModal({ open, username, plainPassword, onClose }) {
+  const [copied, setCopied] = useState(false)
+  if (!open || !plainPassword) return null
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(plainPassword)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hr-auth-secret-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id="hr-auth-secret-title" className="text-lg font-semibold text-slate-900">
+          HR authorization password
+        </h3>
+        <p className="mt-1.5 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          Copy this password now. It will not be shown again.
+        </p>
+        {username ? (
+          <p className="mt-3 text-xs font-semibold text-slate-500">
+            Username: <span className="font-mono text-slate-800">{username}</span>
+          </p>
+        ) : null}
+        <div className="mt-3 flex items-center gap-2">
+          <code className="flex-1 break-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-mono text-slate-900">
+            {plainPassword}
+          </code>
+          <button type="button" className="btn btn-secondary" onClick={copy}>
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+        <div className="mt-5 flex justify-end">
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function HrAuthCredentialsPanel({ notify }) {
+  const [status, setStatus] = useState({
+    configured: false,
+    username: '',
+    isActive: false,
+    managedByName: '',
+    lastRotatedAt: null,
+  })
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [usernameDraft, setUsernameDraft] = useState('')
+  const [passwordDraft, setPasswordDraft] = useState('')
+  const [secretModal, setSecretModal] = useState({ open: false, username: '', plainPassword: '' })
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const data = await hrAPI.getHrAuthCredentials()
+      setStatus({
+        configured: Boolean(data.configured),
+        username: data.username || '',
+        isActive: Boolean(data.isActive),
+        managedByName: data.managedByName || '',
+        lastRotatedAt: data.lastRotatedAt || null,
+      })
+      setUsernameDraft(data.username || '')
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to load HR authorization credentials.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const showOnce = (data) => {
+    if (data?.plainPassword) {
+      setSecretModal({
+        open: true,
+        username: data.username || status.username || '',
+        plainPassword: data.plainPassword,
+      })
+    }
+  }
+
+  const run = async (fn, successMsg) => {
+    setBusy(true)
+    setError('')
+    try {
+      const data = await fn()
+      showOnce(data)
+      await load()
+      if (successMsg) notify(successMsg)
+      setPasswordDraft('')
+      return data
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Request failed.')
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const rotatedLabel = status.lastRotatedAt
+    ? new Date(status.lastRotatedAt).toLocaleString()
+    : '—'
+
+  return (
+    <>
+      <SettingsSection title="HR SECURITY" accent="green" icon="🛡️">
+        <div style={{ display: 'grid', gap: '0.75rem' }}>
+          <div>
+            <div style={{ fontSize: '0.92rem', fontWeight: 700, color: ADMIN.ink }}>Admin Authorization Credentials</div>
+            <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: ADMIN.inkSoft }}>
+              Separate username and password for unlocking the HR module. These are not ERP login credentials.
+            </p>
+          </div>
+
+          {loading ? (
+            <p style={{ fontSize: '0.84rem', color: ADMIN.inkSoft }}>Loading…</p>
+          ) : (
+            <>
+              <div style={{ fontSize: '0.8rem', color: ADMIN.inkSoft, display: 'grid', gap: '0.2rem' }}>
+                <div>Status: <strong style={{ color: ADMIN.ink }}>{status.configured ? (status.isActive ? 'Configured & active' : 'Configured & inactive') : 'Not configured'}</strong></div>
+                <div>Username: <strong style={{ color: ADMIN.ink, fontFamily: 'ui-monospace, monospace' }}>{status.username || '—'}</strong></div>
+                <div>Managed by: <strong style={{ color: ADMIN.ink }}>{status.managedByName || '—'}</strong></div>
+                <div>Last rotated: <strong style={{ color: ADMIN.ink }}>{rotatedLabel}</strong></div>
+              </div>
+
+              <div>
+                <FieldLabel>Username</FieldLabel>
+                <AdminInput
+                  value={usernameDraft}
+                  onChange={(e) => setUsernameDraft(e.target.value)}
+                  placeholder="hr-auth-…"
+                  disabled={busy}
+                />
+              </div>
+              <div>
+                <FieldLabel>Set password (optional)</FieldLabel>
+                <AdminInput
+                  type="password"
+                  value={passwordDraft}
+                  onChange={(e) => setPasswordDraft(e.target.value)}
+                  placeholder="Leave blank to keep current"
+                  disabled={busy}
+                  autoComplete="new-password"
+                />
+              </div>
+
+              {error ? (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: '#b91c1c' }} role="alert">{error}</p>
+              ) : null}
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={() => run(
+                    () => hrAPI.regenerateHrAuthCredentials({ regenerateUsername: true, regeneratePassword: true }),
+                    'Credentials generated.',
+                  )}
+                >
+                  Generate credentials
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy || (!usernameDraft.trim() && !passwordDraft)}
+                  onClick={() => run(
+                    () => hrAPI.putHrAuthCredentials({
+                      ...(usernameDraft.trim() ? { username: usernameDraft.trim() } : {}),
+                      ...(passwordDraft ? { password: passwordDraft } : {}),
+                    }),
+                    'Credentials saved.',
+                  )}
+                >
+                  Save username / password
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy || !status.configured}
+                  onClick={() => run(
+                    () => hrAPI.putHrAuthCredentials({ generatePassword: true }),
+                    'Password reset.',
+                  )}
+                >
+                  Reset password
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy || !status.configured}
+                  onClick={() => run(
+                    () => hrAPI.regenerateHrAuthCredentials({ regenerateUsername: false, regeneratePassword: true }),
+                    'Password regenerated.',
+                  )}
+                >
+                  Regenerate password
+                </button>
+                {status.configured ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => run(
+                      () => hrAPI.setHrAuthCredentialsActive({ isActive: !status.isActive }),
+                      status.isActive ? 'Credentials deactivated.' : 'Credentials activated.',
+                    )}
+                  >
+                    {status.isActive ? 'Deactivate' : 'Activate'}
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </div>
+      </SettingsSection>
+      <HrPlainPasswordModal
+        open={secretModal.open}
+        username={secretModal.username}
+        plainPassword={secretModal.plainPassword}
+        onClose={() => setSecretModal({ open: false, username: '', plainPassword: '' })}
+      />
+    </>
+  )
+}
+
 function SettingsTab() {
   const { token } = useAuth()
   const { t } = useLanguage()
@@ -1236,6 +1486,8 @@ function SettingsTab() {
             <SwitchToggle checked={settings.twoFactorAuth} onChange={() => setToggle('twoFactorAuth')} label="Two-Factor Authentication" desc="Require 2FA for all users." color="purple" />
           </div>
         </SettingsSection>
+
+        <HrAuthCredentialsPanel notify={notify} />
 
         <SettingsSection title="EMAIL SETTINGS" accent="green" icon="✉️">
           <div style={{ display: 'grid', gap: '0.75rem' }}>
