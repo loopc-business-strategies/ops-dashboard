@@ -43,9 +43,9 @@ describe('resolveMobileNotificationRoute', () => {
     }))).toEqual({ screen: 'erp', erpSubTab: 'enquiry', account: '1000' })
   })
 
-  it('routes report digest to Settings', () => {
+  it('routes report digest to Home', () => {
     expect(resolveMobileNotificationRoute(baseItem({ type: 'report_digest' }))).toEqual({
-      screen: 'settings',
+      screen: 'home',
     })
   })
 

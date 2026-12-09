@@ -76,7 +76,8 @@ export function resolveMobileNotificationRoute(item: AppNotificationItem): Mobil
   }
 
   if (type === 'report_digest') {
-    return { screen: 'settings' }
+    // Digest body is the report; Home shows live prices / inventory / ops widgets.
+    return { screen: 'home' }
   }
 
   if (type === 'gold_price_alert' || type === 'mt4_feed_alert') {
