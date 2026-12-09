@@ -56,6 +56,7 @@ export function startUserNotificationsSocket(
 
 /** Payload shape from `RealtimeServer.sendUserNotification` */
 export type NotificationPayload = {
+  id?: string
   type?: string
   timestamp?: string | Date
   data?: Record<string, unknown>

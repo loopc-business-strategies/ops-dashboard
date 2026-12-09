@@ -16,7 +16,16 @@ import {
   startUserNotificationsSocket,
   type NotificationPayload,
 } from '@/src/realtime/notificationsSocket'
-import { mapPayloadToItem, type AppNotificationItem } from '@/src/notifications/notificationMap'
+import {
+  mapPayloadToItem,
+  mergeNotificationItems,
+  type AppNotificationItem,
+} from '@/src/notifications/notificationMap'
+import {
+  fetchNotificationsInbox,
+  markAllNotificationsReadRemote,
+  markNotificationReadRemote,
+} from '@/src/api/notificationsInbox'
 
 export type { AppNotificationItem }
 
@@ -33,9 +42,12 @@ export function expoNotificationToPayload(n: Notifications.Notification): Notifi
   const data = normalizePushData(content?.data)
   const topType = String(data.type || '').trim()
   const body = String(content?.body || '').trim()
+  const title = String(content?.title || '').trim()
   const merged: Record<string, unknown> = { ...data }
   if (body && typeof merged.message !== 'string') merged.message = body
+  if (title && typeof merged.title !== 'string') merged.title = title
   return {
+    id: typeof data.notificationId === 'string' ? data.notificationId : undefined,
     type: topType,
     timestamp: new Date(n.date),
     data: merged,
@@ -47,6 +59,7 @@ type NotificationsContextValue = {
   unreadCount: number
   markRead: (id: string) => void
   markAllRead: () => void
+  refreshInbox: () => Promise<void>
 }
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(null)
@@ -58,12 +71,22 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   const [items, setItems] = useState<AppNotificationItem[]>([])
   const seenPushIdsRef = useRef<Set<string>>(new Set())
   const pushBootstrapRef = useRef(false)
+  const tokenRef = useRef(token)
+  tokenRef.current = token
 
   const appendPayload = useCallback((payload: NotificationPayload) => {
-    setItems((prev) => {
-      const next = [mapPayloadToItem(payload), ...prev]
-      return next.slice(0, MAX_ITEMS)
-    })
+    setItems((prev) => mergeNotificationItems([mapPayloadToItem(payload)], prev, MAX_ITEMS))
+  }, [])
+
+  const refreshInbox = useCallback(async () => {
+    const authToken = tokenRef.current
+    if (!authToken) return
+    try {
+      const remote = await fetchNotificationsInbox(authToken, MAX_ITEMS)
+      setItems((prev) => mergeNotificationItems(remote, prev, MAX_ITEMS))
+    } catch {
+      /* keep local/live items if inbox fetch fails */
+    }
   }, [])
 
   useEffect(() => {
@@ -72,12 +95,14 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       return undefined
     }
 
+    void refreshInbox()
+
     const stop = startUserNotificationsSocket(token, companyCode, (payload: NotificationPayload) => {
       appendPayload(payload)
     })
 
     return stop
-  }, [token, user, sessionReady, companyCode, appendPayload])
+  }, [token, user, sessionReady, companyCode, appendPayload, refreshInbox])
 
   /** OS push (e.g. voucher approved) also appears in the header bell — same as web bell + badge. */
   useEffect(() => {
@@ -105,6 +130,11 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
         if (!response?.notification) return
         ingestExpo(response.notification, 'cold')
       })
+      void Notifications.getPresentedNotificationsAsync()
+        .then((presented) => {
+          for (const n of presented || []) ingestExpo(n, 'tray')
+        })
+        .catch(() => {})
     }
 
     return () => {
@@ -115,10 +145,16 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
 
   const markRead = useCallback((id: string) => {
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)))
+    const authToken = tokenRef.current
+    if (!authToken || !isStableNotificationId(id)) return
+    void markNotificationReadRemote(authToken, id).catch(() => {})
   }, [])
 
   const markAllRead = useCallback(() => {
     setItems((prev) => prev.map((n) => ({ ...n, read: true })))
+    const authToken = tokenRef.current
+    if (!authToken) return
+    void markAllNotificationsReadRemote(authToken).catch(() => {})
   }, [])
 
   const unreadCount = useMemo(() => items.filter((n) => !n.read).length, [items])
@@ -129,11 +165,16 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       unreadCount,
       markRead,
       markAllRead,
+      refreshInbox,
     }),
-    [items, unreadCount, markRead, markAllRead],
+    [items, unreadCount, markRead, markAllRead, refreshInbox],
   )
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
+}
+
+function isStableNotificationId(id: string): boolean {
+  return Boolean(id) && !id.startsWith('rt-') && !id.startsWith('expo-')
 }
 
 export function useNotifications(): NotificationsContextValue {

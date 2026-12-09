@@ -203,7 +203,7 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
   const title = titleKey ? t(titleKey) : String(options.title ?? '').trim() || route.name
   const showLivePricesInHeader = route.name === 'home'
   const { unreadCount: chatUnreadCount } = useChat()
-  const { items, unreadCount, markRead, markAllRead } = useNotifications()
+  const { items, unreadCount, markRead, markAllRead, refreshInbox } = useNotifications()
   const [notifModalOpen, setNotifModalOpen] = useState(false)
   const [langModalOpen, setLangModalOpen] = useState(false)
 
@@ -318,7 +318,10 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
                 ? t('notificationsUnread', { count: unreadCount })
                 : t('notificationsNoneUnread')
             }
-            onPress={() => setNotifModalOpen(true)}
+            onPress={() => {
+              setNotifModalOpen(true)
+              void refreshInbox()
+            }}
             style={({ pressed }) => [styles.headerIconWrap, pressed && styles.bellPressed]}
           >
             <SymbolView

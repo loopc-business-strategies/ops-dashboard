@@ -52,6 +52,54 @@ function fallbackVoucherMessage(data: Record<string, unknown>): string {
   return parts.join(' · ') || 'Notification received'
 }
 
+function isStableNotificationId(id: string): boolean {
+  return Boolean(id) && !id.startsWith('rt-') && !id.startsWith('expo-')
+}
+
+export function notificationDedupeKey(
+  item: Pick<AppNotificationItem, 'type' | 'message' | 'createdAt' | 'data' | 'id'>,
+): string {
+  const data = item.data || {}
+  const dataId = String(data.notificationId || '').trim()
+  if (dataId) return `id:${dataId}`
+  if (isStableNotificationId(item.id)) return `id:${item.id}`
+  const tx = String(data.transactionId || data.vocNo || '')
+  const t = item.createdAt instanceof Date ? item.createdAt.getTime() : new Date(item.createdAt).getTime()
+  const bucket = Math.floor(t / 2000)
+  return `${item.type}|${bucket}|${String(item.message || '').slice(0, 120)}|${tx}`
+}
+
+export function mergeNotificationItems(
+  incoming: AppNotificationItem[],
+  existing: AppNotificationItem[] = [],
+  max = 50,
+): AppNotificationItem[] {
+  const byKey = new Map<string, AppNotificationItem>()
+  for (const item of [...incoming, ...existing]) {
+    const key = notificationDedupeKey(item)
+    const prev = byKey.get(key)
+    if (!prev) {
+      byKey.set(key, item)
+      continue
+    }
+    const prefer = isStableNotificationId(item.id) && !isStableNotificationId(prev.id) ? item : prev
+    const other = prefer === item ? prev : item
+    byKey.set(key, {
+      ...other,
+      ...prefer,
+      read: Boolean(prev.read || item.read),
+      id: isStableNotificationId(item.id)
+        ? item.id
+        : isStableNotificationId(prev.id)
+          ? prev.id
+          : prefer.id,
+    })
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, max)
+}
+
 export function mapPayloadToItem(payload: NotificationPayload): AppNotificationItem {
   const data = (payload?.data || {}) as Record<string, unknown>
   const type = String(payload?.type || '').trim()
@@ -62,6 +110,8 @@ export function mapPayloadToItem(payload: NotificationPayload): AppNotificationI
   const messageText = typeof data.message === 'string' ? data.message : ''
   const room = typeof data.room === 'string' ? data.room : ''
   const txKind = typeof data.type === 'string' ? data.type : ''
+  const serverId = String(payload?.id || data.notificationId || '').trim()
+  const serverTitle = typeof data.title === 'string' ? data.title.trim() : ''
 
   const voucherTypes = new Set([
     'transaction_submitted',
@@ -79,7 +129,9 @@ export function mapPayloadToItem(payload: NotificationPayload): AppNotificationI
   const isVoucherNotification = voucherTypes.has(type)
 
   let title: string
-  if (isTxnMention) {
+  if (serverTitle) {
+    title = serverTitle
+  } else if (isTxnMention) {
     title = 'Transaction chat mention'
   } else if (isChatMention) {
     title = 'Chat mention'
@@ -91,6 +143,8 @@ export function mapPayloadToItem(payload: NotificationPayload): AppNotificationI
     title = voucherActionTitle(type, txKind) || 'Voucher update'
   } else if (type === 'account_balance_sign_changed') {
     title = 'Account crossed zero'
+  } else if (type === 'report_digest') {
+    title = 'Daily report'
   } else {
     title = 'New notification'
   }
@@ -109,7 +163,7 @@ export function mapPayloadToItem(payload: NotificationPayload): AppNotificationI
   }
 
   return {
-    id: `rt-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    id: serverId || `rt-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     title,
     message,
     createdAt:

@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken')
 const User = require('../models/User')
 const { normalizeTenant, resolveTenantFromHost } = require('../config/tenants')
 const { sendExpoPushToUser } = require('../services/expoPushNotifications')
+const { persistUserNotification } = require('../services/userNotificationInbox')
 const { sendWebPushToUser } = require('../services/webPushNotifications')
 const { readSessionTokenFromCookieMap } = require('../utils/tenantSessionCookies')
 const {
@@ -534,23 +535,44 @@ class RealtimeServer {
    */
   sendUserNotification(userId, type, data, tenantKey) {
     const tenant = String(tenantKey || '').trim()
-    if (!tenant) {
-      console.warn('[realtime] sendUserNotification skipped socket emit — tenantKey required')
-    } else {
-      this.io.of('/notifications').to(notificationUserRoom(tenant, userId)).emit('notification', {
-        type,
-        timestamp: new Date(),
-        data,
-      })
+    const deliver = async () => {
+      let notificationId = null
+      if (!tenant) {
+        console.warn('[realtime] sendUserNotification skipped socket emit — tenantKey required')
+      } else {
+        try {
+          const doc = await persistUserNotification(tenant, userId, type, data)
+          notificationId = doc?._id ? String(doc._id) : null
+        } catch (err) {
+          console.warn('[notif-inbox] persist error:', err?.message || err)
+        }
+        const payloadData =
+          data && typeof data === 'object' && !Array.isArray(data)
+            ? { ...data, ...(notificationId ? { notificationId } : {}) }
+            : notificationId
+              ? { notificationId }
+              : data
+        this.io.of('/notifications').to(notificationUserRoom(tenant, userId)).emit('notification', {
+          id: notificationId || undefined,
+          type,
+          timestamp: new Date(),
+          data: payloadData,
+        })
+      }
+      if (tenantKey) {
+        const pushData =
+          data && typeof data === 'object' && !Array.isArray(data)
+            ? { ...data, ...(notificationId ? { notificationId } : {}) }
+            : data
+        sendExpoPushToUser(tenantKey, userId, type, pushData).catch((err) => {
+          console.warn('[expo-push] async error:', err?.message || err)
+        })
+        sendWebPushToUser(tenantKey, userId, type, pushData).catch((err) => {
+          console.warn('[web-push] async error:', err?.message || err)
+        })
+      }
     }
-    if (tenantKey) {
-      sendExpoPushToUser(tenantKey, userId, type, data).catch((err) => {
-        console.warn('[expo-push] async error:', err?.message || err)
-      })
-      sendWebPushToUser(tenantKey, userId, type, data).catch((err) => {
-        console.warn('[web-push] async error:', err?.message || err)
-      })
-    }
+    void deliver()
   }
 
   /**
