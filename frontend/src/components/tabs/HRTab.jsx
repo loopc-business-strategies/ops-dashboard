@@ -237,18 +237,42 @@ function IconCalendar({ className = 'h-4 w-4' }) {
   )
 }
 
+function IconQrCode({ className = 'h-4 w-4' }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20v.01" />
+    </svg>
+  )
+}
+
+function IconSlip({ className = 'h-4 w-4' }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+      <path d="M14 2v6h6M8 13h8M8 17h6M8 9h2" />
+    </svg>
+  )
+}
+
 function IconPencil({ className = 'h-4 w-4' }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
     </svg>
   )
 }
 
 function IconTrash({ className = 'h-4 w-4' }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z" />
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6h18" />
+      <path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+      <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
+      <path d="M10 11v6M14 11v6" />
     </svg>
   )
 }
@@ -1932,20 +1956,24 @@ function EmployeeList({ token, company }) {
                             type="button"
                             onClick={() => hrWritable && handleGenerateEmployeeQr(emp)}
                             disabled={!hrWritable || qrBusyId === emp._id}
-                            className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 text-[10px] font-bold px-1.5 disabled:opacity-50`}
+                            className={`${ACTION_BTN} border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 disabled:opacity-50`}
                             aria-label={`QR badge for ${emp.name}`}
                             title={!hrWritable ? 'HR module is locked' : 'Generate / view personal QR badge'}
                           >
-                            {qrBusyId === emp._id ? '...' : 'QR'}
+                            {qrBusyId === emp._id ? (
+                              <span className="text-[10px] font-bold">...</span>
+                            ) : (
+                              <IconQrCode className="h-3.5 w-3.5" />
+                            )}
                           </button>
                           <button
                             type="button"
                             onClick={() => setPayslipRow(row)}
-                            className={`${ACTION_BTN} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 text-[10px] font-bold px-1.5`}
+                            className={`${ACTION_BTN} border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100`}
                             aria-label={interpolate(t('viewPayslipAria'), { name: emp.name })}
                             title={t('viewPayslip')}
                           >
-                            {t('payslipShort')}
+                            <IconSlip className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
