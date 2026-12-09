@@ -232,10 +232,13 @@ export function useJournalVoucher(props) {
     const rawDesc = String(entry.description || '')
     const docNoHead = (rawDesc.includes(' — ') ? rawDesc.split(' — ') : rawDesc.split(' - '))[0]?.trim() || ''
     const docNo = docNoHead
-    const hasDocPrefix = /^(jv|bnkjv)[/-]/i.test(String(docNo || ''))
+    const compactDoc = String(docNo || '').replace(/\s+/g, '')
+    const hasDocPrefix = /^(jv|bnkjv|bankjv)[/-]/i.test(compactDoc)
+      || /^(jv|bnkjv)[/-]/i.test(String(docNo || ''))
     const entryMode = String(entry?.referenceType || '').toLowerCase() === 'bank_jv' ? 'bank_jv' : 'journal'
     const refTypeFilter = entryMode
-    let docMatchedEntries = [entry]
+    const entryId = String(entry?._id || '').trim()
+    let docMatchedEntries = entryId ? [entry] : []
     try {
       const batchId = entry.referenceId ? String(entry.referenceId).trim() : ''
       if (batchId && /^[a-fA-F0-9]{24}$/.test(batchId)) {
@@ -248,6 +251,31 @@ export function useJournalVoucher(props) {
         if (Array.isArray(data?.entries) && data.entries.length) {
           docMatchedEntries = data.entries
         }
+      } else if (entryId && /^[a-fA-F0-9]{24}$/.test(entryId) && !entry?.debitAccountId) {
+        // Notification deep-link may only have the ledger row id — hydrate full posting(s).
+        const data = await p.erpAccountingAPI.getLedger(p.token, {
+          entryId,
+          limit: 5,
+          page: 1,
+        })
+        const hit = Array.isArray(data?.entries)
+          ? data.entries.find((row) => String(row?._id) === entryId) || data.entries[0]
+          : null
+        if (hit) {
+          const refId = String(hit.referenceId || '').trim()
+          const hitMode = String(hit.referenceType || refTypeFilter).toLowerCase() === 'bank_jv' ? 'bank_jv' : 'journal'
+          if (refId && /^[a-fA-F0-9]{24}$/.test(refId)) {
+            const batch = await p.erpAccountingAPI.getLedger(p.token, {
+              referenceType: hitMode,
+              referenceId: refId,
+              limit: 300,
+              page: 1,
+            })
+            docMatchedEntries = Array.isArray(batch?.entries) && batch.entries.length ? batch.entries : [hit]
+          } else {
+            docMatchedEntries = [hit]
+          }
+        }
       } else if (docNo && hasDocPrefix) {
         const data = await p.erpAccountingAPI.getLedger(p.token, {
           referenceType: refTypeFilter,
@@ -257,6 +285,21 @@ export function useJournalVoucher(props) {
         })
         if (Array.isArray(data?.entries) && data.entries.length) {
           docMatchedEntries = data.entries
+        } else {
+          // Fallback: free-text search by voucher number (older rows / formatting drift).
+          const searched = await p.erpAccountingAPI.getLedger(p.token, {
+            referenceType: refTypeFilter,
+            search: docNo,
+            limit: 100,
+            page: 1,
+          })
+          const rows = Array.isArray(searched?.entries) ? searched.entries : []
+          const matched = rows.filter((row) => {
+            const head = String(row?.description || '').split(/\s+[—\-]\s+/)[0]?.trim() || ''
+            return head.toLowerCase() === String(docNo).toLowerCase()
+              || String(row?.description || '').toLowerCase().startsWith(String(docNo).toLowerCase())
+          })
+          if (matched.length) docMatchedEntries = matched
         }
       }
     } catch (e) {
@@ -264,8 +307,24 @@ export function useJournalVoucher(props) {
       setJvError(e.response?.data?.message || (readOnly ? 'Failed to load JV lines' : 'Failed to load JV lines for editing'))
       return false
     }
-    const editableEntries = filterJvEditableEntries(docMatchedEntries, entry, entryMode)
-    const reconstructed = reconstructJvEditLines(editableEntries, entry, {
+
+    let editableEntries = filterJvEditableEntries(docMatchedEntries, entry, entryMode)
+    // Notification stubs often omit date — don't drop real API rows when date filter empties the set.
+    if (!editableEntries.length && docMatchedEntries.length) {
+      editableEntries = docMatchedEntries.filter((e) => {
+        const refType = String(e?.referenceType || '').toLowerCase()
+        return refType === entryMode || (!refType && e?._id)
+      })
+    }
+    if (!editableEntries.length || !editableEntries.some((e) => e?._id && (e?.debitAccountId || e?.creditAccountId))) {
+      const label = docNo || entryId || 'this journal'
+      p.setError(`Could not open ${label}. Try Open from the Journal list.`)
+      setJvError(`Could not open ${label}.`)
+      return false
+    }
+
+    const seed = editableEntries.find((e) => e?._id) || editableEntries[0] || entry
+    const reconstructed = reconstructJvEditLines(editableEntries, seed, {
       baseCurrencyCode: p.baseCurrencyCode,
       normalizeJvCurrencyCode,
       convertJvAmount: p.convertJvAmount,
@@ -276,7 +335,7 @@ export function useJournalVoucher(props) {
     p.setJvLines(reconstructed.lines)
     p.setNextJvLineId(reconstructed.nextJvLineId)
     p.setJvHeader({
-      docNo: reconstructed.headerDocNo,
+      docNo: reconstructed.headerDocNo || docNo,
       date: reconstructed.entryDate,
       narration: reconstructed.narration,
       currency: reconstructed.headerCurrency,
@@ -288,7 +347,7 @@ export function useJournalVoucher(props) {
   }, [resetJvModalChrome])
 
   const handleOpenJv = useCallback(async (entry) => {
-    await loadJvFromEntry(entry, { readOnly: true })
+    return loadJvFromEntry(entry, { readOnly: true })
   }, [loadJvFromEntry])
 
   const handleEditJv = useCallback(async (entry) => {

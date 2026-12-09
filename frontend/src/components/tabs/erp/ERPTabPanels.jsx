@@ -289,6 +289,7 @@ export default function ERPTabPanels({
   isTransactionEditMode,
   jumpToTransactionId,
   jumpToVoucher,
+  jumpToJv,
   jvComboGroups,
   jvEditEntryIds,
   jvError,
@@ -722,8 +723,8 @@ export default function ERPTabPanels({
         </Suspense>
       </div>
       )}
-      {(keepTab('ledger') || showLedgerForm) && (
-      <div style={(activeTab === 'ledger' || showLedgerForm) ? undefined : hiddenTabStyle} aria-hidden={!(activeTab === 'ledger' || showLedgerForm)}>
+      {(keepTab('ledger') || showLedgerForm || jumpToJv) && (
+      <div style={(activeTab === 'ledger' || showLedgerForm || jumpToJv) ? undefined : hiddenTabStyle} aria-hidden={!(activeTab === 'ledger' || showLedgerForm || jumpToJv)}>
         <Suspense fallback={<ErpSubTabFallback />}>
           <ERPLedgerTab
         activeTab={activeTab}

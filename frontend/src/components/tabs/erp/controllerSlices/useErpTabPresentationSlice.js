@@ -352,12 +352,20 @@ export function useErpTabPresentationSlice(scope) {
     ;(async () => {
       try {
         setActiveTabGuarded('ledger')
-        await handleOpenJv({
+        // Wait a frame so Ledger panel mounts before opening the JV modal.
+        await new Promise((resolve) => {
+          window.setTimeout(resolve, 60)
+        })
+        if (cancelled) return
+        const opened = await handleOpenJv({
           _id: ledgerId || undefined,
           referenceType: referenceType === 'bank_jv' ? 'bank_jv' : 'journal',
           ...(referenceId ? { referenceId } : {}),
           ...(docNo ? { description: docNo } : {}),
         })
+        if (!opened && !cancelled && typeof showNotification === 'function') {
+          showNotification(`Could not open ${docNo || 'journal voucher'} from notification`)
+        }
       } finally {
         if (!cancelled) onJumpToJvConsumed()
       }

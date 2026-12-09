@@ -401,7 +401,7 @@ function resolveRealtimeBellErpFields(payload) {
   const referenceId = String(data.referenceId || '').trim()
   const validReference = /^[a-f\d]{24}$/i.test(referenceId) ? referenceId : null
   const referenceType = String(data.referenceType || '').toLowerCase()
-  const vocNo = extractJvDocNo(data)
+  const vocNo = extractJvDocNo(data, data.message || '')
 
   if (type === 'transaction_chat_mention' && validTx) {
     return {

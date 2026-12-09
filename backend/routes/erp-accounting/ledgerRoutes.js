@@ -279,10 +279,15 @@ router.get('/ledger', protect, async (req, res) => {
   try {
     if (!canViewLedger(req.user)) return res.status(403).json({ success: false, message: 'Forbidden' })
     const TenantLedger = await Ledger.getTenantModel(req.tenant)
-    const { startDate, endDate, accountId, department, referenceType, limit = 100, page, docNoPrefix, referenceId, search, year, months } = req.query
+    const { startDate, endDate, accountId, department, referenceType, limit = 100, page, docNoPrefix, referenceId, entryId, search, year, months } = req.query
     const safeLimit = Math.min(500, Math.max(1, Number(limit) || 100))
     const query = { isDeleted: { $ne: true } }
     const andClauses = []
+
+    const eid = String(entryId || '').trim()
+    if (eid && /^[a-fA-F0-9]{24}$/.test(eid)) {
+      query._id = eid
+    }
 
     if (startDate || endDate) {
       query.date = {}
@@ -304,7 +309,8 @@ router.get('/ledger', protect, async (req, res) => {
     }
     const dnp = String(docNoPrefix || '').trim()
     if (dnp && dnp.length <= 120) {
-      query.description = new RegExp(`^${escapeRegex(dnp)}(\\s|$|—)`, 'i')
+      // Allow common separators after voucher no (space, em/en dash, hyphen, middot).
+      query.description = new RegExp(`^${escapeRegex(dnp)}(\\s|$|[—–·\\-])`, 'i')
     }
 
     const searchTerm = String(search || '').trim()
