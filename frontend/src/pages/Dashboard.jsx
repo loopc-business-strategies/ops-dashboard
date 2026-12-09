@@ -33,7 +33,84 @@ import {
   setOnlineUserIds,
 } from '../utils/presenceStore'
 import { resolveChatTargetIdFromSocketPayload } from '../utils/notificationChatTarget'
+import {
+  fetchNotificationsInbox,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../api/notifications'
 import { importLazyDefault, isStaleChunkError, reloadOnceForStaleChunk } from '../utils/staleChunkReload'
+
+const BELL_INBOX_MAX = 50
+
+function formatBellRelativeTime(value) {
+  const d = value instanceof Date ? value : new Date(value)
+  const ms = d.getTime()
+  if (!Number.isFinite(ms)) return 'Just now'
+  const sec = Math.floor((Date.now() - ms) / 1000)
+  if (sec < 60) return 'Just now'
+  const min = Math.floor(sec / 60)
+  if (min < 60) return `${min}m ago`
+  const hr = Math.floor(min / 60)
+  if (hr < 24) return `${hr}h ago`
+  const days = Math.floor(hr / 24)
+  return `${days}d ago`
+}
+
+function isStableBellId(id) {
+  const s = String(id || '')
+  return Boolean(s) && !s.startsWith('rt-')
+}
+
+function mapInboxRowToBellItem(row) {
+  const data = row?.data && typeof row.data === 'object' ? row.data : {}
+  const payload = {
+    id: row?.id,
+    type: row?.type,
+    timestamp: row?.createdAt,
+    data,
+  }
+  const mapped = mapRealtimeNotificationPayload(payload)
+  const erp = resolveRealtimeBellErpFields(payload)
+  const createdAt = new Date(row?.createdAt || Date.now()).getTime()
+  return {
+    id: String(row?.id || `rt-${createdAt}`),
+    title: String(row?.title || mapped.title || 'Notification'),
+    msg: String(row?.message || mapped.msg || ''),
+    time: formatBellRelativeTime(createdAt),
+    createdAt,
+    read: Boolean(row?.read),
+    dotColor: mapped.dotColor,
+    chatTargetId: resolveChatTargetIdFromSocketPayload(payload),
+    erpTransactionId: erp.erpTransactionId,
+    erpJumpSubTab: erp.erpJumpSubTab,
+    erpTransactionType: erp.erpTransactionType,
+    erpEnquiryAccountCode: erp.erpEnquiryAccountCode,
+  }
+}
+
+function mergeBellNotifications(incoming, existing = []) {
+  const byKey = new Map()
+  for (const item of [...incoming, ...existing]) {
+    if (!item) continue
+    const key = isStableBellId(item.id)
+      ? `id:${item.id}`
+      : `tmp:${item.title}|${item.msg}|${Math.floor(Number(item.createdAt || 0) / 2000)}`
+    const prev = byKey.get(key)
+    if (!prev) {
+      byKey.set(key, item)
+      continue
+    }
+    const prefer = isStableBellId(item.id) && !isStableBellId(prev.id) ? item : prev
+    byKey.set(key, {
+      ...prefer,
+      read: Boolean(prev.read || item.read),
+      id: isStableBellId(item.id) ? item.id : isStableBellId(prev.id) ? prev.id : prefer.id,
+    })
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+    .slice(0, BELL_INBOX_MAX)
+}
 
 // Import tab content components
 const OverviewTab = lazy(() => importLazyDefault(() => import('../components/tabs/OverviewTab'), 'OverviewTab'))
@@ -953,12 +1030,18 @@ function Dashboard() {
           const { title, msg, dotColor } = mapRealtimeNotificationPayload(payload)
           const chatTargetId = resolveChatTargetIdFromSocketPayload(payload)
           const erp = resolveRealtimeBellErpFields(payload)
-          setNotifications((prev) => [
+          const data = payload?.data && typeof payload.data === 'object' ? payload.data : {}
+          const stableId = String(payload?.id || data.notificationId || '').trim()
+          const createdAt = payload?.timestamp
+            ? new Date(payload.timestamp).getTime()
+            : Date.now()
+          setNotifications((prev) => mergeBellNotifications([
             {
-              id: `rt-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+              id: stableId || `rt-${Date.now()}-${Math.random().toString(16).slice(2)}`,
               title,
               msg,
               time: 'Just now',
+              createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
               read: false,
               dotColor,
               chatTargetId,
@@ -967,8 +1050,7 @@ function Dashboard() {
               erpTransactionType: erp.erpTransactionType,
               erpEnquiryAccountCode: erp.erpEnquiryAccountCode,
             },
-            ...prev,
-          ])
+          ], prev))
         },
         onPresenceSnapshot: (ids) => {
           setOnlineUserIds(ids)
@@ -1001,12 +1083,13 @@ function Dashboard() {
         tenant,
         onReminderDue: (data) => {
           const title = data?.title || 'Task'
-          setNotifications((prev) => [
+          setNotifications((prev) => mergeBellNotifications([
             {
               id: `rt-rem-${Date.now()}-${Math.random().toString(16).slice(2)}`,
               title: t('opsProjectsReminderToastTitle'),
               msg: `${t('opsProjectsReminderToastBody')} ${title}`,
               time: 'Just now',
+              createdAt: Date.now(),
               read: false,
               dotColor: 'bg-amber-400',
               chatTargetId: null,
@@ -1015,8 +1098,7 @@ function Dashboard() {
               erpTransactionType: null,
               erpEnquiryAccountCode: null,
             },
-            ...prev,
-          ])
+          ], prev))
         },
       }) || (() => {})
     }
@@ -1071,13 +1153,44 @@ function Dashboard() {
     })
   }, [activeTab, erpSubTab, searchParams, writeDashboardUrl])
 
+  const refreshBellInbox = useCallback(async () => {
+    try {
+      const data = await fetchNotificationsInbox(BELL_INBOX_MAX)
+      const rows = Array.isArray(data?.notifications) ? data.notifications : []
+      setNotifications((prev) => mergeBellNotifications(rows.map(mapInboxRowToBellItem), prev))
+    } catch {
+      /* keep live items if inbox fetch fails */
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!token || !user) {
+      setNotifications([])
+      return undefined
+    }
+    void refreshBellInbox()
+    return undefined
+  }, [token, user, refreshBellInbox])
+
+  useEffect(() => {
+    if (!notifOpen) return
+    void refreshBellInbox()
+  }, [notifOpen, refreshBellInbox])
+
+  const markBellItemRead = useCallback((id) => {
+    setNotifications((prev) => prev.map((x) => (x.id === id ? { ...x, read: true } : x)))
+    if (!isStableBellId(id)) return
+    void markNotificationRead(id).catch(() => {})
+  }, [])
+
   const handleMarkAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((x) => ({ ...x, read: true })))
+    void markAllNotificationsRead().catch(() => {})
   }, [])
 
   const handleNotificationRowActivate = useCallback((n) => {
     if (n?.chatTargetId) {
-      setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)))
+      markBellItemRead(n.id)
       setNotifOpen(false)
       navigateToTab('chat', { sub: null })
       setPendingChatOpenId(n.chatTargetId)
@@ -1085,7 +1198,7 @@ function Dashboard() {
       return
     }
     if (n?.erpEnquiryAccountCode) {
-      setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)))
+      markBellItemRead(n.id)
       setNotifOpen(false)
       navigateToTab('erp', { erpSub: 'enquiry', sub: null })
       setPendingErpJumpTransactionId(null)
@@ -1094,7 +1207,7 @@ function Dashboard() {
       return
     }
     if (n?.erpTransactionId) {
-      setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)))
+      markBellItemRead(n.id)
       setNotifOpen(false)
       const sub = n.erpJumpSubTab === 'vouchers' ? 'vouchers' : 'transactions'
       navigateToTab('erp', { erpSub: sub, sub: null })
@@ -1110,7 +1223,7 @@ function Dashboard() {
         setPendingErpJumpTransactionId(n.erpTransactionId)
       }
     }
-  }, [navigateToTab])
+  }, [navigateToTab, markBellItemRead])
 
   // Group nav items
   const orderGroup = (group) => {
