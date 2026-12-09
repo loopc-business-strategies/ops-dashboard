@@ -4,7 +4,7 @@ const { APP_NAME } = require('./appName.cjs')
 const { EAS_PROJECT_ID } = require('./easProject.cjs')
 
 /** Keep in sync with `version`. Bare workflow requires a string `runtimeVersion`, not `{ policy: ... }`. */
-const APP_VERSION = '1.0.1'
+const APP_VERSION = '1.0.2'
 
 /** Neutral native shell — tenant colors apply after JS loads via TenantContext. */
 const NATIVE_SHELL_BACKGROUND = '#F8FAFC'
@@ -74,6 +74,18 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    'expo-font',
+    'expo-status-bar',
+    'expo-web-browser',
+    [
+      'expo-build-properties',
+      {
+        ios: {
+          // Required to launch when built with Xcode 27 / iOS 27 SDK (ITMS-90725).
+          enableSceneSupport: true,
+        },
+      },
+    ],
     [
       'expo-notifications',
       {
