@@ -13,19 +13,30 @@ import {
 
 function InfoTable({ headers, rows }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200">
-      <table className="w-full border-collapse text-sm">
+    <div className="w-full max-w-full rounded-lg border border-slate-200">
+      <table className="w-full table-fixed border-collapse text-sm">
+        <colgroup>
+          <col style={{ width: '42%' }} />
+          <col style={{ width: '58%' }} />
+        </colgroup>
         <thead>
           <tr className="bg-slate-100 text-left text-slate-700">
-            <th className="px-3 py-2 font-semibold">{headers[0]}</th>
-            <th className="px-3 py-2 font-semibold">{headers[1]}</th>
+            <th className="px-3 py-2.5 font-semibold align-middle">{headers[0]}</th>
+            <th className="px-3 py-2.5 font-semibold text-right align-middle">{headers[1]}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(([label, value]) => (
             <tr key={label} className="border-t border-slate-200">
-              <td className="px-3 py-2 text-slate-600">{label}</td>
-              <td className="px-3 py-2 text-right font-medium text-slate-900 break-all">{value}</td>
+              <td className="px-3 py-2.5 align-top text-slate-600 break-words">
+                {label}
+              </td>
+              <td
+                className="px-3 py-2.5 align-top text-right font-medium text-slate-900"
+                style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+              >
+                {value ?? '—'}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -219,7 +230,7 @@ export default function EmployeePayslipModal({
   return (
     <div className="fixed inset-0 z-[980] flex items-end justify-center bg-slate-900/40 p-3 sm:items-center" role="dialog" aria-modal="true">
       <button type="button" className="absolute inset-0 cursor-default" aria-label={t('close')} onClick={onClose} />
-      <div className="relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-2xl">
+      <div className="relative z-10 flex max-h-[92vh] w-full max-w-lg min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-2xl sm:max-w-xl">
         <button
           type="button"
           onClick={onClose}
@@ -228,14 +239,14 @@ export default function EmployeePayslipModal({
           {t('close')}
         </button>
 
-        <div className="overflow-y-auto px-5 pb-4 pt-6 sm:px-8 p-5">
-          <div className="overflow-hidden rounded-lg border border-slate-200 p-5">
+        <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-4 pt-6 sm:px-6">
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
             <div className="text-center">
               {logoSrc ? (
                 <img
                   src={logoSrc}
                   alt={logoAlt}
-                  className="mx-auto mb-3 max-h-14 w-auto object-contain"
+                  className="mx-auto mb-3 max-h-14 max-w-full w-auto object-contain"
                 />
               ) : null}
               <h2 className="text-lg font-extrabold uppercase tracking-wide text-slate-900">
@@ -254,14 +265,21 @@ export default function EmployeePayslipModal({
             <p className="mb-2 mt-5 text-sm font-bold text-slate-900">{t('payslipSalaryDetails')}</p>
             <InfoTable headers={[t('description'), t('amount')]} rows={salaryRows} />
 
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-3">
-              <span className="text-sm font-semibold text-slate-800">{t('netSalaryPayable')}</span>
-              <span className="text-lg font-extrabold text-emerald-700">{data.netPayable}</span>
+            <div className="mt-4 flex min-w-0 items-start justify-between gap-3 border-t border-slate-200 pt-3">
+              <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-800">
+                {t('netSalaryPayable')}
+              </span>
+              <span
+                className="shrink-0 text-right text-lg font-extrabold text-emerald-700 tabular-nums"
+                style={{ overflowWrap: 'anywhere' }}
+              >
+                {data.netPayable}
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-slate-200 bg-slate-50 px-4 py-3">
+        <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3">
           {shareError ? (
             <p className="mb-2 text-center text-xs font-medium text-amber-700" role="alert">
               {shareError}
@@ -272,7 +290,7 @@ export default function EmployeePayslipModal({
               type="button"
               disabled={Boolean(busy)}
               onClick={() => run('download', () => downloadEmployeePayslip(pdfOpts))}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-60"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-60"
               title={t('downloadPayslip')}
               aria-label={t('downloadPayslip')}
             >
@@ -282,7 +300,7 @@ export default function EmployeePayslipModal({
               type="button"
               disabled={Boolean(busy)}
               onClick={() => run('print', () => printEmployeePayslip(pdfOpts))}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
               title={t('printPayslip')}
               aria-label={t('printPayslip')}
             >
@@ -292,7 +310,7 @@ export default function EmployeePayslipModal({
               type="button"
               disabled={Boolean(busy)}
               onClick={() => run('whatsapp', () => shareViaWebOrLink('whatsapp'))}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 disabled:opacity-60"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 disabled:opacity-60"
               title={t('shareWhatsApp')}
               aria-label={t('shareWhatsApp')}
             >
@@ -302,7 +320,7 @@ export default function EmployeePayslipModal({
               type="button"
               disabled={Boolean(busy)}
               onClick={() => run('telegram', () => shareViaWebOrLink('telegram'))}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-[#2AABEE] hover:bg-sky-100 disabled:opacity-60"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sky-200 bg-sky-50 text-[#2AABEE] hover:bg-sky-100 disabled:opacity-60"
               title={t('shareTelegram')}
               aria-label={t('shareTelegram')}
             >
