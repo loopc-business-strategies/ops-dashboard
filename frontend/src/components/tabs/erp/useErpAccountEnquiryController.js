@@ -5,9 +5,7 @@ import { readAccountEnquiryCache, writeAccountEnquiryCache } from '../../../util
 import { markEnquiry, measureEnquiry } from '../../../utils/enquiryPerf'
 import { ENQUIRY_HISTORY_STORAGE_KEY } from '../erpTabConstants'
 
-/** Initial statement page size — full history is fetched on demand for View Statement / Export PDF. */
-export const ACCOUNT_ENQUIRY_STATEMENT_LIMIT = 40
-/** Default inline statement preview on Account Summary (newest rows). */
+/** Default inline statement preview on Account Summary (newest rows). Full history via View Statement / Export. */
 export const ACCOUNT_ENQUIRY_PREVIEW_LIMIT = 5
 export const ACCOUNT_ENQUIRY_EXPORT_PAGE_LIMIT = 500
 export const ACCOUNT_ENQUIRY_EXPORT_MAX_PAGES = 20
@@ -45,7 +43,6 @@ export function useErpAccountEnquiryController({
 }) {
   const enquiryAbortRef = useRef(null)
   const enquirySeqRef = useRef(0)
-  const statementLoadingRef = useRef(false)
 
   const formatSummaryAccountLabel = useCallback((account) => {
     const code = String(account?.accountCode || '').trim()
@@ -256,65 +253,6 @@ export function useErpAccountEnquiryController({
     user?.tenant,
   ])
 
-  const loadMoreStatementEntries = useCallback(async () => {
-    const cleanCode = String(accountEnquiryData?.account?.accountCode || accountEnquiryCode || '').trim()
-    const meta = accountEnquiryData?.statement?.meta || {}
-    const nextCursor = meta.nextCursor
-    if (!cleanCode || !nextCursor || statementLoadingRef.current) return
-    if (!meta.hasMore && !meta.truncated) return
-    statementLoadingRef.current = true
-    const { seq, signal } = beginEnquiryRequest()
-    try {
-      const params = {
-        statementLimit: ACCOUNT_ENQUIRY_STATEMENT_LIMIT,
-        includeStatement: '1',
-        includeCount: '0',
-        beforeDate: nextCursor.beforeDate,
-        beforeId: nextCursor.beforeId,
-        runningBalanceSeed: nextCursor.runningBalanceSeed,
-      }
-      const startDate = String(meta.startDate || '').trim()
-      const endDate = String(meta.endDate || '').trim()
-      if (startDate) params.startDate = startDate
-      if (endDate) params.endDate = endDate
-      const pageData = await erpAccountingAPI.getAccountEnquiry(token, cleanCode, params, { signal })
-      if (seq !== enquirySeqRef.current) return
-      const newEntries = pageData?.statement?.entries || []
-      setAccountEnquiryData((prev) => {
-        if (!prev) return pageData
-        const prevEntries = prev?.statement?.entries || []
-        const seen = new Set(prevEntries.map((row) => String(row?._id || '')))
-        const appended = newEntries.filter((row) => !seen.has(String(row?._id || '')))
-        return {
-          ...prev,
-          statement: {
-            ...prev.statement,
-            ...pageData.statement,
-            entries: [...prevEntries, ...appended],
-            entryCount: prevEntries.length + appended.length,
-            meta: {
-              ...(pageData.statement?.meta || {}),
-              returned: prevEntries.length + appended.length,
-            },
-          },
-        }
-      })
-    } catch (e) {
-      if (isAbortError(e) || seq !== enquirySeqRef.current) return
-      const msg = e.response?.data?.message || 'Failed to load more statement rows'
-      setEnquiryStatus({ type: 'error', message: msg })
-    } finally {
-      statementLoadingRef.current = false
-    }
-  }, [
-    accountEnquiryCode,
-    accountEnquiryData,
-    beginEnquiryRequest,
-    setAccountEnquiryData,
-    setEnquiryStatus,
-    token,
-  ])
-
   const fetchFullAccountStatement = useCallback(async ({ accountCode: codeOverride = '', startDate = '', endDate = '' } = {}) => {
     const cleanCode = String(codeOverride || accountEnquiryData?.account?.accountCode || accountEnquiryCode || '').trim()
     if (!cleanCode) return null
@@ -419,7 +357,6 @@ export function useErpAccountEnquiryController({
     fetchAccountEnquiryByCode,
     fetchFullAccountStatement,
     refetchEnquiryForDateRange,
-    loadMoreStatementEntries,
     handleOpenAccountSummaryFromTree,
     handleAccountEnquiry,
   }

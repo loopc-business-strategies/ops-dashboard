@@ -490,7 +490,6 @@ export function useErpTabDomainActionsSlice(scope) {
     fetchAccountEnquiryByCode,
     fetchFullAccountStatement,
     refetchEnquiryForDateRange,
-    loadMoreStatementEntries,
     handleOpenAccountSummaryFromTree,
     handleAccountEnquiry,
   } = useErpAccountEnquiryController({
@@ -568,7 +567,6 @@ export function useErpTabDomainActionsSlice(scope) {
     fetchAccountEnquiryByCode,
     fetchFullAccountStatement,
     refetchEnquiryForDateRange,
-    loadMoreStatementEntries,
     getTransactionValidationMessage: _getTransactionValidationMessage,
     handleAccountEnquiry,
     handleAddTransactionComment,

@@ -8,7 +8,8 @@ export function buildAccountEnquiryCacheKey(tenant, accountCode, window = {}) {
   const code = String(accountCode || '').trim().toUpperCase()
   const startDate = normalizeWindowPart(window.startDate)
   const endDate = normalizeWindowPart(window.endDate)
-  const statementLimit = Number(window.statementLimit) || 40
+  // Match Account Summary preview (newest 5). Full history uses View Statement / export, not this cache key.
+  const statementLimit = Number(window.statementLimit) || 5
   const phase = normalizeWindowPart(window.phase) || 'full'
   return `erp-account-enquiry:${String(tenant || 'default').toLowerCase()}:${code}:${startDate}:${endDate}:${statementLimit}:${phase}`
 }
