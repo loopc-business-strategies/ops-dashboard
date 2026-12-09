@@ -74,7 +74,15 @@ const unlockHr = async (data) => (await axios.post(`${HR_ROOT}/unlock`, data)).d
 const lockHr = async () => (await axios.post(`${HR_ROOT}/lock`)).data
 
 const getHrAuthCredentials = async () => (await axios.get(`${HR_ROOT}/auth-credentials`)).data
-const putHrAuthCredentials = async (data) => (await axios.put(`${HR_ROOT}/auth-credentials`, data)).data
+const putHrAuthCredentials = async ({ username, password }) => (
+  await axios.put(`${HR_ROOT}/auth-credentials`, { username, password })
+).data
+const patchHrAuthUsername = async ({ username }) => (
+  await axios.patch(`${HR_ROOT}/auth-credentials/username`, { username })
+).data
+const patchHrAuthPassword = async ({ password, confirmPassword }) => (
+  await axios.patch(`${HR_ROOT}/auth-credentials/password`, { password, confirmPassword })
+).data
 const regenerateHrAuthCredentials = async (data) => (
   await axios.post(`${HR_ROOT}/auth-credentials/regenerate`, data)
 ).data
@@ -108,6 +116,8 @@ const hrAPI = {
   lockHr,
   getHrAuthCredentials,
   putHrAuthCredentials,
+  patchHrAuthUsername,
+  patchHrAuthPassword,
   regenerateHrAuthCredentials,
   setHrAuthCredentialsActive,
 }

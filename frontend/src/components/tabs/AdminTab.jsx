@@ -1200,6 +1200,155 @@ function HrPlainPasswordModal({ open, username, plainPassword, onClose }) {
   )
 }
 
+function validateHrAuthPasswordClient(password) {
+  const pwd = String(password || '')
+  if (!pwd) return 'Password is required.'
+  if (pwd.length < 8) return 'Password must be at least 8 characters.'
+  if (!/[A-Za-z]/.test(pwd) || !/\d/.test(pwd)) return 'Password must include letters and numbers.'
+  if (!/[^A-Za-z0-9]/.test(pwd)) return 'Password must include a symbol.'
+  return ''
+}
+
+function HrChangeUsernameModal({ open, currentUsername, busy, onClose, onSave }) {
+  const [username, setUsername] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (open) {
+      setUsername('')
+      setError('')
+    }
+  }, [open])
+
+  if (!open) return null
+
+  const submit = async (e) => {
+    e.preventDefault()
+    const next = username.trim()
+    if (!next) {
+      setError('Username is required.')
+      return
+    }
+    setError('')
+    await onSave(next)
+  }
+
+  return (
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" onClick={onClose}>
+      <form
+        onSubmit={submit}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
+      >
+        <h3 className="text-lg font-semibold text-slate-900">Change Username</h3>
+        <p className="mt-1.5 text-sm text-slate-500">
+          Current username: <span className="font-mono font-semibold text-slate-800">{currentUsername || '—'}</span>
+        </p>
+        <label className="mt-4 flex flex-col gap-1.5 text-xs font-semibold text-slate-500">
+          New username
+          <AdminInput value={username} onChange={(e) => setUsername(e.target.value)} disabled={busy} autoComplete="off" />
+        </label>
+        {error ? <p className="mt-2 text-sm text-red-600" role="alert">{error}</p> : null}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !username.trim()}>
+            {busy ? 'Saving…' : 'Save username'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function HrResetPasswordModal({ open, busy, onClose, onSave }) {
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPw, setShowPw] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (open) {
+      setPassword('')
+      setConfirmPassword('')
+      setShowPw(false)
+      setError('')
+    }
+  }, [open])
+
+  if (!open) return null
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!password) {
+      setError('Password is required.')
+      return
+    }
+    if (!confirmPassword) {
+      setError('Confirm password is required.')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
+    const strength = validateHrAuthPasswordClient(password)
+    if (strength) {
+      setError(strength)
+      return
+    }
+    setError('')
+    await onSave({ password, confirmPassword })
+  }
+
+  return (
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" onClick={onClose}>
+      <form
+        onSubmit={submit}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
+      >
+        <h3 className="text-lg font-semibold text-slate-900">Reset Password</h3>
+        <p className="mt-1.5 text-sm text-slate-500">
+          Enter a new HR authorization password. The previous password stops working immediately.
+        </p>
+        <label className="mt-4 flex flex-col gap-1.5 text-xs font-semibold text-slate-500">
+          New password
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <AdminInput
+              type={showPw ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+              autoComplete="new-password"
+              style={{ flex: 1 }}
+            />
+            <button type="button" className="btn btn-secondary" onClick={() => setShowPw((v) => !v)}>
+              {showPw ? 'Hide' : 'Show'}
+            </button>
+          </div>
+        </label>
+        <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold text-slate-500">
+          Confirm new password
+          <AdminInput
+            type={showPw ? 'text' : 'password'}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            disabled={busy}
+            autoComplete="new-password"
+          />
+        </label>
+        {error ? <p className="mt-2 text-sm text-red-600" role="alert">{error}</p> : null}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !password || !confirmPassword}>
+            {busy ? 'Saving…' : 'Save password'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 function HrAuthCredentialsPanel({ notify }) {
   const [status, setStatus] = useState({
     configured: false,
@@ -1213,7 +1362,10 @@ function HrAuthCredentialsPanel({ notify }) {
   const [error, setError] = useState('')
   const [usernameDraft, setUsernameDraft] = useState('')
   const [passwordDraft, setPasswordDraft] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [secretModal, setSecretModal] = useState({ open: false, username: '', plainPassword: '' })
+  const [usernameModalOpen, setUsernameModalOpen] = useState(false)
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1249,7 +1401,7 @@ function HrAuthCredentialsPanel({ notify }) {
     }
   }
 
-  const run = async (fn, successMsg) => {
+  const run = async (fn, successMsg, { clearPassword = true } = {}) => {
     setBusy(true)
     setError('')
     try {
@@ -1257,7 +1409,7 @@ function HrAuthCredentialsPanel({ notify }) {
       showOnce(data)
       await load()
       if (successMsg) notify(successMsg)
-      setPasswordDraft('')
+      if (clearPassword) setPasswordDraft('')
       return data
     } catch (err) {
       setError(err?.response?.data?.message || 'Request failed.')
@@ -1267,9 +1419,28 @@ function HrAuthCredentialsPanel({ notify }) {
     }
   }
 
+  const validateDraftBoth = () => {
+    if (!usernameDraft.trim()) {
+      setError('Username is required.')
+      return false
+    }
+    if (!passwordDraft) {
+      setError('Password is required.')
+      return false
+    }
+    const strength = validateHrAuthPasswordClient(passwordDraft)
+    if (strength) {
+      setError(strength)
+      return false
+    }
+    return true
+  }
+
   const rotatedLabel = status.lastRotatedAt
     ? new Date(status.lastRotatedAt).toLocaleString()
     : '—'
+
+  const bothReady = Boolean(usernameDraft.trim() && passwordDraft)
 
   return (
     <>
@@ -1278,7 +1449,7 @@ function HrAuthCredentialsPanel({ notify }) {
           <div>
             <div style={{ fontSize: '0.92rem', fontWeight: 700, color: ADMIN.ink }}>Admin Authorization Credentials</div>
             <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: ADMIN.inkSoft }}>
-              Separate username and password for unlocking the HR module. These are not ERP login credentials.
+              Separate username and password for unlocking the HR module. These are not ERP login credentials. Username and password are both required.
             </p>
           </div>
 
@@ -1294,24 +1465,31 @@ function HrAuthCredentialsPanel({ notify }) {
               </div>
 
               <div>
-                <FieldLabel>Username</FieldLabel>
+                <FieldLabel>Username *</FieldLabel>
                 <AdminInput
                   value={usernameDraft}
                   onChange={(e) => setUsernameDraft(e.target.value)}
-                  placeholder="hr-auth-…"
+                  placeholder="HR admin username"
                   disabled={busy}
+                  autoComplete="off"
                 />
               </div>
               <div>
-                <FieldLabel>Set password (optional)</FieldLabel>
-                <AdminInput
-                  type="password"
-                  value={passwordDraft}
-                  onChange={(e) => setPasswordDraft(e.target.value)}
-                  placeholder="Leave blank to keep current"
-                  disabled={busy}
-                  autoComplete="new-password"
-                />
+                <FieldLabel>Password *</FieldLabel>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <AdminInput
+                    type={showPassword ? 'text' : 'password'}
+                    value={passwordDraft}
+                    onChange={(e) => setPasswordDraft(e.target.value)}
+                    placeholder="Required — min 8 chars, letters, numbers & symbol"
+                    disabled={busy}
+                    autoComplete="new-password"
+                    style={{ flex: 1 }}
+                  />
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowPassword((v) => !v)} disabled={busy}>
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
               </div>
 
               {error ? (
@@ -1322,38 +1500,52 @@ function HrAuthCredentialsPanel({ notify }) {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busy}
-                  onClick={() => run(
-                    () => hrAPI.regenerateHrAuthCredentials({ regenerateUsername: true, regeneratePassword: true }),
-                    'Credentials generated.',
-                  )}
+                  disabled={busy || !bothReady}
+                  onClick={() => {
+                    if (!validateDraftBoth()) return
+                    run(
+                      () => hrAPI.putHrAuthCredentials({
+                        username: usernameDraft.trim(),
+                        password: passwordDraft,
+                      }),
+                      'Credentials generated.',
+                    )
+                  }}
                 >
-                  Generate credentials
+                  Generate Credentials
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  disabled={busy || (!usernameDraft.trim() && !passwordDraft)}
-                  onClick={() => run(
-                    () => hrAPI.putHrAuthCredentials({
-                      ...(usernameDraft.trim() ? { username: usernameDraft.trim() } : {}),
-                      ...(passwordDraft ? { password: passwordDraft } : {}),
-                    }),
-                    'Credentials saved.',
-                  )}
+                  disabled={busy || !bothReady}
+                  onClick={() => {
+                    if (!validateDraftBoth()) return
+                    run(
+                      () => hrAPI.putHrAuthCredentials({
+                        username: usernameDraft.trim(),
+                        password: passwordDraft,
+                      }),
+                      'Credentials saved.',
+                    )
+                  }}
                 >
-                  Save username / password
+                  Save Username / Password
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   disabled={busy || !status.configured}
-                  onClick={() => run(
-                    () => hrAPI.putHrAuthCredentials({ generatePassword: true }),
-                    'Password reset.',
-                  )}
+                  onClick={() => setPasswordModalOpen(true)}
                 >
-                  Reset password
+                  Reset Password
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy || !status.configured}
+                  onClick={() => setUsernameModalOpen(true)}
+                >
+                  Change Username
                 </button>
                 <button
                   type="button"
@@ -1364,7 +1556,7 @@ function HrAuthCredentialsPanel({ notify }) {
                     'Password regenerated.',
                   )}
                 >
-                  Regenerate password
+                  Regenerate Password
                 </button>
                 {status.configured ? (
                   <button
@@ -1374,6 +1566,7 @@ function HrAuthCredentialsPanel({ notify }) {
                     onClick={() => run(
                       () => hrAPI.setHrAuthCredentialsActive({ isActive: !status.isActive }),
                       status.isActive ? 'Credentials deactivated.' : 'Credentials activated.',
+                      { clearPassword: false },
                     )}
                   >
                     {status.isActive ? 'Deactivate' : 'Activate'}
@@ -1389,6 +1582,32 @@ function HrAuthCredentialsPanel({ notify }) {
         username={secretModal.username}
         plainPassword={secretModal.plainPassword}
         onClose={() => setSecretModal({ open: false, username: '', plainPassword: '' })}
+      />
+      <HrChangeUsernameModal
+        open={usernameModalOpen}
+        currentUsername={status.username}
+        busy={busy}
+        onClose={() => setUsernameModalOpen(false)}
+        onSave={async (username) => {
+          const data = await run(
+            () => hrAPI.patchHrAuthUsername({ username }),
+            'Username updated.',
+            { clearPassword: false },
+          )
+          if (data) setUsernameModalOpen(false)
+        }}
+      />
+      <HrResetPasswordModal
+        open={passwordModalOpen}
+        busy={busy}
+        onClose={() => setPasswordModalOpen(false)}
+        onSave={async ({ password, confirmPassword }) => {
+          const data = await run(
+            () => hrAPI.patchHrAuthPassword({ password, confirmPassword }),
+            'Password updated.',
+          )
+          if (data) setPasswordModalOpen(false)
+        }}
       />
     </>
   )

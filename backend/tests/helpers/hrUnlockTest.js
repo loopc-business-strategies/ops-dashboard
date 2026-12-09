@@ -35,6 +35,8 @@ async function seedHrAuthCredentials(tenant, {
       password,
       managedBy: managedBy || { _id: null, name: 'Test Manager' },
       isActive,
+      requirePassword: true,
+      tenant,
     }),
   )
 }

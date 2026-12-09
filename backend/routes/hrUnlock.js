@@ -7,15 +7,17 @@ const {
   statusFromSession,
   grantUnlock,
   revokeUnlock,
+  revokeAllActiveUnlocks,
   HR_UNLOCK_MS,
 } = require('../services/hr/hrUnlockService')
 const {
   getCredentialStatus,
   findActiveCredentialByUsername,
   upsertCredential,
+  updateUsernameOnly,
+  updatePasswordOnly,
   setCredentialActive,
   regenerateCredentials,
-  generatePassword,
   toPublicStatus,
 } = require('../services/hr/hrUnlockCredentialService')
 
@@ -27,15 +29,24 @@ const unlockBodySchema = Joi.object({
 })
 
 const putCredentialsSchema = Joi.object({
-  username: Joi.string().trim().min(2).max(80).optional(),
-  password: Joi.string().min(8).max(200).optional(),
-  generatePassword: Joi.boolean().optional(),
-  isActive: Joi.boolean().optional(),
-}).or('username', 'password', 'generatePassword', 'isActive')
+  username: Joi.string().trim().min(2).max(80).required(),
+  password: Joi.string().min(1).max(200).required(),
+})
+
+const patchUsernameSchema = Joi.object({
+  username: Joi.string().trim().min(2).max(80).required(),
+})
+
+const patchPasswordSchema = Joi.object({
+  password: Joi.string().min(1).max(200).required(),
+  confirmPassword: Joi.string().min(1).max(200).required(),
+})
 
 const regenerateSchema = Joi.object({
   regenerateUsername: Joi.boolean().default(true),
   regeneratePassword: Joi.boolean().default(true),
+  username: Joi.string().trim().min(2).max(80).optional().allow(''),
+  password: Joi.string().min(1).max(200).optional().allow(''),
 })
 
 const activeSchema = Joi.object({
@@ -47,6 +58,18 @@ function managedByFromReq(req) {
     _id: req.user._id,
     name: req.user.name || '',
   }
+}
+
+async function afterCredentialRotate(req, doc, detail, changes) {
+  const revoked = await revokeAllActiveUnlocks()
+  await auditLog(req, {
+    resource: 'HrUnlockCredential',
+    resourceId: doc._id,
+    action: 'hr_auth_credential_updated',
+    module: 'hr',
+    detail,
+    changes: { ...changes, unlockedSessionsRevoked: revoked },
+  })
 }
 
 // GET /api/hr/unlock-status
@@ -75,50 +98,30 @@ router.get('/auth-credentials', protect, restrictTo('super_admin'), async (req, 
   }
 })
 
-// PUT /api/hr/auth-credentials — create/update username and/or password
+// PUT /api/hr/auth-credentials — username + password both required
 router.put('/auth-credentials', protect, restrictTo('super_admin'), validateBody(putCredentialsSchema), async (req, res) => {
   try {
-    const { username, password, generatePassword: genPw, isActive } = req.body
-    let plainPassword = password || null
-    if (genPw) plainPassword = generatePassword()
-
-    const statusBefore = await getCredentialStatus()
-    if (!statusBefore.configured && !plainPassword) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password is required when creating HR authorization credentials. Use generatePassword or provide password.',
-      })
-    }
-
+    const { username, password } = req.body
     const doc = await upsertCredential({
-      username: username != null ? username : undefined,
-      password: plainPassword || undefined,
+      username,
+      password,
       managedBy: managedByFromReq(req),
-      isActive,
+      requirePassword: true,
+      tenant: req.tenant,
     })
 
-    await auditLog(req, {
-      resource: 'HrUnlockCredential',
-      resourceId: doc._id,
-      action: 'hr_auth_credential_updated',
-      module: 'hr',
-      detail: `HR auth credentials updated by ${req.user.name}`,
-      changes: {
-        username: doc.username,
-        passwordRotated: Boolean(plainPassword),
-        isActive: doc.isActive,
-      },
-    })
+    await afterCredentialRotate(
+      req,
+      doc,
+      `HR auth credentials saved by ${req.user.name}`,
+      { username: doc.username, passwordRotated: true },
+    )
 
-    const payload = {
+    res.json({
       success: true,
-      message: plainPassword
-        ? 'HR authorization credentials saved. Copy the password now; it will not be shown again.'
-        : 'HR authorization credentials saved.',
+      message: 'HR authorization credentials saved.',
       ...toPublicStatus(doc.toObject ? doc.toObject() : doc),
-    }
-    if (plainPassword) payload.plainPassword = plainPassword
-    res.json(payload)
+    })
   } catch (err) {
     const status = err.status || 500
     if (status >= 500) console.error('[hrUnlock credentials PUT]', err)
@@ -126,43 +129,127 @@ router.put('/auth-credentials', protect, restrictTo('super_admin'), validateBody
   }
 })
 
+// PATCH /api/hr/auth-credentials/username
+router.patch('/auth-credentials/username', protect, restrictTo('super_admin'), validateBody(patchUsernameSchema), async (req, res) => {
+  try {
+    const doc = await updateUsernameOnly({
+      username: req.body.username,
+      managedBy: managedByFromReq(req),
+      tenant: req.tenant,
+    })
+
+    await afterCredentialRotate(
+      req,
+      doc,
+      `HR auth username changed by ${req.user.name}`,
+      { username: doc.username, passwordRotated: false },
+    )
+
+    res.json({
+      success: true,
+      message: 'HR authorization username updated.',
+      ...toPublicStatus(doc.toObject ? doc.toObject() : doc),
+    })
+  } catch (err) {
+    const status = err.status || 500
+    if (status >= 500) console.error('[hrUnlock credentials username]', err)
+    res.status(status).json({ success: false, message: err.message || 'Server error.' })
+  }
+})
+
+// PATCH /api/hr/auth-credentials/password
+router.patch('/auth-credentials/password', protect, restrictTo('super_admin'), validateBody(patchPasswordSchema), async (req, res) => {
+  try {
+    const { password, confirmPassword } = req.body
+    if (password !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Passwords do not match.',
+      })
+    }
+
+    const doc = await updatePasswordOnly({
+      password,
+      managedBy: managedByFromReq(req),
+      tenant: req.tenant,
+    })
+
+    await afterCredentialRotate(
+      req,
+      doc,
+      `HR auth password reset by ${req.user.name}`,
+      { username: doc.username, passwordRotated: true },
+    )
+
+    res.json({
+      success: true,
+      message: 'HR authorization password updated.',
+      ...toPublicStatus(doc.toObject ? doc.toObject() : doc),
+    })
+  } catch (err) {
+    const status = err.status || 500
+    if (status >= 500) console.error('[hrUnlock credentials password]', err)
+    res.status(status).json({ success: false, message: err.message || 'Server error.' })
+  }
+})
+
 // POST /api/hr/auth-credentials/regenerate
 router.post('/auth-credentials/regenerate', protect, restrictTo('super_admin'), validateBody(regenerateSchema), async (req, res) => {
   try {
-    const { regenerateUsername, regeneratePassword } = req.body
-    if (!regenerateUsername && !regeneratePassword) {
+    const {
+      regenerateUsername,
+      regeneratePassword,
+      username,
+      password,
+    } = req.body
+
+    if (!regenerateUsername && !regeneratePassword && !username && !password) {
       return res.status(400).json({
         success: false,
         message: 'Select at least username or password to regenerate.',
       })
     }
 
-    const { doc, username, plainPassword } = await regenerateCredentials({
-      regenerateUsername,
-      regeneratePassword,
+    // First-time / full generate with explicit fields: both required when provided as generate path
+    if (username != null || password != null) {
+      if (!String(username || '').trim() || !String(password || '')) {
+        return res.status(400).json({
+          success: false,
+          message: !String(username || '').trim()
+            ? 'Username is required.'
+            : 'Password is required.',
+        })
+      }
+    }
+
+    const { doc, username: nextUser, plainPassword } = await regenerateCredentials({
+      regenerateUsername: regenerateUsername !== false,
+      regeneratePassword: regeneratePassword !== false,
+      username: username || undefined,
+      password: password || undefined,
       managedBy: managedByFromReq(req),
+      tenant: req.tenant,
     })
 
-    await auditLog(req, {
-      resource: 'HrUnlockCredential',
-      resourceId: doc._id,
-      action: 'hr_auth_credential_updated',
-      module: 'hr',
-      detail: `HR auth credentials regenerated by ${req.user.name}`,
-      changes: {
+    await afterCredentialRotate(
+      req,
+      doc,
+      `HR auth credentials regenerated by ${req.user.name}`,
+      {
         usernameRegenerated: Boolean(regenerateUsername),
-        passwordRegenerated: Boolean(regeneratePassword),
-        username,
+        passwordRegenerated: Boolean(regeneratePassword || plainPassword),
+        username: nextUser,
       },
-    })
+    )
 
     const payload = {
       success: true,
-      message: 'Credentials regenerated. Copy any new password now; it will not be shown again.',
+      message: plainPassword
+        ? 'Credentials regenerated. Copy any new password now; it will not be shown again.'
+        : 'Credentials regenerated.',
       ...toPublicStatus(doc.toObject ? doc.toObject() : doc),
     }
     if (plainPassword) payload.plainPassword = plainPassword
-    if (regenerateUsername) payload.username = username
     res.json(payload)
   } catch (err) {
     const status = err.status || 500

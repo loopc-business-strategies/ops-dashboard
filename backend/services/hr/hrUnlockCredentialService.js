@@ -1,6 +1,12 @@
 const crypto = require('crypto')
 const bcrypt = require('bcryptjs')
 const HrUnlockCredential = require('../../models/HrUnlockCredential')
+const {
+  loadAdminSettings,
+  validatePasswordPolicy,
+  DEFAULT_ADMIN_SETTINGS,
+} = require('../adminSettings')
+const { getActiveTenantKey } = require('../../db/tenantModelProxy')
 
 const CREDENTIAL_KEY = 'default'
 const BCRYPT_ROUNDS = 12
@@ -10,14 +16,27 @@ function generateUsername() {
   return `hr-auth-${suffix}`
 }
 
+/** Always meets strong policy (letters + digits + symbol, length >= 8). */
 function generatePassword(length = 20) {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*'
-  const bytes = crypto.randomBytes(length)
-  let out = ''
-  for (let i = 0; i < length; i += 1) {
-    out += alphabet[bytes[i] % alphabet.length]
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+  const digits = '23456789'
+  const symbols = '!@#$%^&*'
+  const alphabet = letters + digits + symbols
+  const bytes = crypto.randomBytes(Math.max(length, 12))
+  let out = [
+    letters[bytes[0] % letters.length],
+    digits[bytes[1] % digits.length],
+    symbols[bytes[2] % symbols.length],
+  ]
+  for (let i = 3; i < length; i += 1) {
+    out.push(alphabet[bytes[i] % alphabet.length])
   }
-  return out
+  // Shuffle
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = bytes[i % bytes.length] % (i + 1)
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out.join('')
 }
 
 function toPublicStatus(doc) {
@@ -54,12 +73,24 @@ function duplicateIndexName(err) {
   return ''
 }
 
-async function hashPassword(plain) {
-  const raw = String(plain || '')
-  if (raw.length < 8) {
-    throw Object.assign(new Error('Password must be at least 8 characters.'), { status: 400 })
+async function resolvePasswordPolicy(tenant) {
+  const key = tenant || getActiveTenantKey() || ''
+  if (!key) return DEFAULT_ADMIN_SETTINGS.passwordPolicy
+  const settings = await loadAdminSettings(key)
+  return settings.passwordPolicy || DEFAULT_ADMIN_SETTINGS.passwordPolicy
+}
+
+async function assertPasswordStrength(plain, tenant) {
+  const policy = await resolvePasswordPolicy(tenant)
+  const message = validatePasswordPolicy(plain, policy)
+  if (message) {
+    throw Object.assign(new Error(message), { status: 400 })
   }
-  return bcrypt.hash(raw, BCRYPT_ROUNDS)
+}
+
+async function hashPassword(plain, tenant) {
+  await assertPasswordStrength(plain, tenant)
+  return bcrypt.hash(String(plain), BCRYPT_ROUNDS)
 }
 
 async function getCredentialDoc({ withHash = false } = {}) {
@@ -85,27 +116,31 @@ async function findActiveCredentialByUsername(username) {
 
 /**
  * Atomic upsert of the tenant singleton credential (key=default).
- * Never inserts a second default row; concurrent callers converge on one doc.
+ * @param {{ requirePassword?: boolean }} opts — when true, password is mandatory even for updates
  */
 async function upsertCredential({
   username,
   password,
   managedBy,
   isActive,
+  requirePassword = false,
+  tenant,
 } = {}) {
   const existing = await getCredentialDoc({ withHash: true })
   const now = new Date()
 
   const nextUsername = username != null
     ? String(username).trim().toLowerCase()
-    : (existing?.username || generateUsername())
+    : (existing?.username || '')
 
   if (!nextUsername) {
     throw Object.assign(new Error('Username is required.'), { status: 400 })
   }
 
-  if (!existing && !password) {
-    throw Object.assign(new Error('Password is required when creating credentials.'), { status: 400 })
+  if (requirePassword || !existing) {
+    if (!password) {
+      throw Object.assign(new Error('Password is required.'), { status: 400 })
+    }
   }
 
   const $set = {
@@ -125,7 +160,7 @@ async function upsertCredential({
   }
 
   if (password) {
-    $set.passwordHash = await hashPassword(password)
+    $set.passwordHash = await hashPassword(password, tenant)
     $set.lastRotatedAt = now
   }
 
@@ -155,14 +190,11 @@ async function upsertCredential({
 
     const index = duplicateIndexName(err)
     if (index === 'username') {
-      throw Object.assign(new Error('That HR auth username is already in use.'), { status: 400 })
+      throw Object.assign(new Error('Username already exists.'), { status: 400 })
     }
 
-    // Rare upsert race on key_1: retry as update-only against the existing singleton.
     if (index === 'key' || !index) {
-      const retryUpdate = { $set: { ...$set } }
-      // key must not be in $set for a pure update; already filtered by key
-      const doc = await HrUnlockCredential.findOneAndUpdate(filter, retryUpdate, {
+      const doc = await HrUnlockCredential.findOneAndUpdate(filter, { $set: { ...$set } }, {
         returnDocument: 'after',
         runValidators: true,
         context: 'query',
@@ -177,6 +209,41 @@ async function upsertCredential({
       status: 400,
     })
   }
+}
+
+async function updateUsernameOnly({ username, managedBy, tenant }) {
+  const nextUsername = String(username || '').trim().toLowerCase()
+  if (!nextUsername || nextUsername.length < 2) {
+    throw Object.assign(new Error('Username is required.'), { status: 400 })
+  }
+  const existing = await getCredentialDoc()
+  if (!existing) {
+    throw Object.assign(new Error('HR authorization credentials are not configured.'), { status: 404 })
+  }
+  return upsertCredential({
+    username: nextUsername,
+    managedBy,
+    isActive: existing.isActive,
+    tenant,
+  })
+}
+
+async function updatePasswordOnly({ password, managedBy, tenant }) {
+  if (!password) {
+    throw Object.assign(new Error('Password is required.'), { status: 400 })
+  }
+  const existing = await getCredentialDoc()
+  if (!existing) {
+    throw Object.assign(new Error('HR authorization credentials are not configured.'), { status: 404 })
+  }
+  return upsertCredential({
+    username: existing.username,
+    password,
+    managedBy,
+    isActive: existing.isActive,
+    requirePassword: true,
+    tenant,
+  })
 }
 
 async function setCredentialActive({ isActive, managedBy }) {
@@ -200,27 +267,56 @@ async function setCredentialActive({ isActive, managedBy }) {
 async function regenerateCredentials({
   regenerateUsername = true,
   regeneratePassword = true,
+  username,
+  password,
   managedBy,
+  tenant,
 } = {}) {
-  const plainPassword = regeneratePassword ? generatePassword() : null
-  const username = regenerateUsername ? generateUsername() : undefined
   const existing = await getCredentialDoc({ withHash: true })
+  const providedUser = username != null ? String(username).trim().toLowerCase() : ''
+  const providedPass = password != null ? String(password) : ''
 
+  let nextUsername = providedUser
+  let plainPassword = providedPass || null
+
+  if (regenerateUsername && !nextUsername) {
+    nextUsername = generateUsername()
+  }
+  if (!nextUsername) {
+    nextUsername = existing?.username || ''
+  }
+  if (!nextUsername) {
+    throw Object.assign(new Error('Username is required.'), { status: 400 })
+  }
+
+  if (regeneratePassword && !plainPassword) {
+    plainPassword = generatePassword()
+  }
   if (!existing && !plainPassword) {
-    throw Object.assign(new Error('Password must be generated when creating credentials.'), { status: 400 })
+    throw Object.assign(new Error('Password is required.'), { status: 400 })
+  }
+  if (regeneratePassword && !plainPassword) {
+    throw Object.assign(new Error('Password is required.'), { status: 400 })
+  }
+
+  // Password-only regenerate must always set a new password
+  if (!regenerateUsername && regeneratePassword && !plainPassword) {
+    plainPassword = generatePassword()
   }
 
   const doc = await upsertCredential({
-    username: username != null ? username : existing?.username,
+    username: nextUsername,
     password: plainPassword || undefined,
     managedBy,
     isActive: existing ? existing.isActive : true,
+    requirePassword: Boolean(plainPassword) || !existing,
+    tenant,
   })
 
   return {
     doc,
     username: doc.username,
-    plainPassword,
+    plainPassword: plainPassword || null,
   }
 }
 
@@ -233,6 +329,9 @@ module.exports = {
   getCredentialDoc,
   findActiveCredentialByUsername,
   upsertCredential,
+  updateUsernameOnly,
+  updatePasswordOnly,
   setCredentialActive,
   regenerateCredentials,
+  assertPasswordStrength,
 }

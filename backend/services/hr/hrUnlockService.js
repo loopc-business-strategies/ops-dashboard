@@ -85,6 +85,16 @@ async function revokeUnlock(userId) {
   return result.modifiedCount || 0
 }
 
+/** Invalidate every active HR unlock session in the current tenant DB. */
+async function revokeAllActiveUnlocks() {
+  const now = new Date()
+  const result = await HrUnlockSession.updateMany(
+    { active: true },
+    { $set: { active: false, lockedAt: now } },
+  )
+  return result.modifiedCount || 0
+}
+
 module.exports = {
   HR_UNLOCK_MS,
   remainingMs,
@@ -92,4 +102,5 @@ module.exports = {
   statusFromSession,
   grantUnlock,
   revokeUnlock,
+  revokeAllActiveUnlocks,
 }

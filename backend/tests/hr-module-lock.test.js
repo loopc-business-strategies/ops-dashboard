@@ -411,6 +411,94 @@ describe('HR module lock', () => {
     expect(status.body.username).toBe(gen.body.username)
   })
 
+  test('PUT requires both username and password', async () => {
+    const admin = await createUser({
+      role: 'super_admin',
+      department: '',
+      name: 'Cred Admin',
+      email: 'cred-required@example.com',
+    })
+    const token = tokenFor(admin)
+
+    const noUser = await request(app)
+      .put('/api/hr/auth-credentials')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ password: 'CustomPass!234' })
+    expect(noUser.status).toBe(400)
+
+    const noPass = await request(app)
+      .put('/api/hr/auth-credentials')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ username: 'hr-auth-x' })
+    expect(noPass.status).toBe(400)
+
+    const weak = await request(app)
+      .put('/api/hr/auth-credentials')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ username: 'hr-auth-x', password: 'short' })
+    expect(weak.status).toBe(400)
+  })
+
+  test('PATCH username and password independently; old password stops working', async () => {
+    const admin = await createUser({
+      role: 'super_admin',
+      department: '',
+      name: 'Cred Admin',
+      email: 'cred-patch@example.com',
+    })
+    const hrUser = await createUser({ role: 'department_user', department: 'hr' })
+    const token = tokenFor(admin)
+    await seedHrAuthCredentials(TEST_TENANT, {
+      username: HR_USER,
+      password: HR_PASS,
+      managedBy: admin,
+    })
+
+    const userPatch = await request(app)
+      .patch('/api/hr/auth-credentials/username')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ username: 'hr-auth-renamed' })
+    expect(userPatch.status).toBe(200)
+    expect(userPatch.body.username).toBe('hr-auth-renamed')
+
+    const oldUserUnlock = await unlockHrViaApi(app, {
+      token: tokenFor(hrUser),
+      hrAdminUsername: HR_USER,
+      hrAdminPassword: HR_PASS,
+    })
+    expect(oldUserUnlock.status).toBe(403)
+
+    const mismatch = await request(app)
+      .patch('/api/hr/auth-credentials/password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ password: 'NewPass!234', confirmPassword: 'OtherPass!234' })
+    expect(mismatch.status).toBe(400)
+    expect(String(mismatch.body.message || '')).toMatch(/match/i)
+
+    const pwPatch = await request(app)
+      .patch('/api/hr/auth-credentials/password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ password: 'NewPass!234', confirmPassword: 'NewPass!234' })
+    expect(pwPatch.status).toBe(200)
+    expect(pwPatch.body.plainPassword).toBeUndefined()
+    expect(pwPatch.body.passwordHash).toBeUndefined()
+
+    const oldPwUnlock = await unlockHrViaApi(app, {
+      token: tokenFor(hrUser),
+      hrAdminUsername: 'hr-auth-renamed',
+      hrAdminPassword: HR_PASS,
+    })
+    expect(oldPwUnlock.status).toBe(403)
+
+    const newUnlock = await unlockHrViaApi(app, {
+      token: tokenFor(hrUser),
+      hrAdminUsername: 'hr-auth-renamed',
+      hrAdminPassword: 'NewPass!234',
+    })
+    expect(newUnlock.status).toBe(200)
+    expect(newUnlock.body.locked).toBe(false)
+  })
+
   test('generate/save/regenerate keep a single default credential document', async () => {
     const admin = await createUser({
       role: 'super_admin',
@@ -442,15 +530,7 @@ describe('HR module lock', () => {
       .send({ username: 'hr-auth-custom', password: 'CustomPass!234' })
     expect(save.status).toBe(200)
     expect(save.body.username).toBe('hr-auth-custom')
-    expect(save.body.plainPassword).toBe('CustomPass!234')
-
-    const reset = await request(app)
-      .put('/api/hr/auth-credentials')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ generatePassword: true })
-    expect(reset.status).toBe(200)
-    expect(reset.body.plainPassword).toBeTruthy()
-    expect(reset.body.username).toBe('hr-auth-custom')
+    expect(save.body.plainPassword).toBeUndefined()
 
     const regenPw = await request(app)
       .post('/api/hr/auth-credentials/regenerate')
