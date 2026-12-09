@@ -31,6 +31,7 @@ export function useErpTabPresentationSlice(scope) {
     inventoryTenantKey,
     jumpToEnquiryAccountCode,
     jumpToTransactionId,
+    jumpToJv,
     jvEditEntryIds,
     jvHeader,
     jvLines,
@@ -43,6 +44,7 @@ export function useErpTabPresentationSlice(scope) {
     nextJvLineId,
     onJumpToEnquiryConsumed,
     onJumpToTransactionConsumed,
+    onJumpToJvConsumed,
     onOpenVoucher,
     pendingStatementPreview,
     reportBranding,
@@ -338,6 +340,35 @@ export function useErpTabPresentationSlice(scope) {
     // handleJumpToTransaction is stable enough for this one-shot deep link; omit to avoid re-running on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpToTransactionId, onJumpToTransactionConsumed])
+
+  useEffect(() => {
+    if (!jumpToJv || typeof onJumpToJvConsumed !== 'function') return undefined
+    const { ledgerId, referenceId, docNo, referenceType } = jumpToJv
+    if (!ledgerId && !referenceId && !docNo) {
+      onJumpToJvConsumed()
+      return undefined
+    }
+    let cancelled = false
+    ;(async () => {
+      try {
+        setActiveTabGuarded('ledger')
+        await handleOpenJv({
+          _id: ledgerId || undefined,
+          referenceType: referenceType === 'bank_jv' ? 'bank_jv' : 'journal',
+          ...(referenceId ? { referenceId } : {}),
+          ...(docNo ? { description: docNo } : {}),
+        })
+      } finally {
+        if (!cancelled) onJumpToJvConsumed()
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // One-shot deep link from notification bell.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpToJv, onJumpToJvConsumed])
+
   const handleOpenStatementVoucher = useCallback((voucher) => {
     if (!voucher) return
     const VOUCHER_TYPES = new Set([

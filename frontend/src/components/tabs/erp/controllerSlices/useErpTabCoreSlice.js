@@ -44,6 +44,8 @@ export function useErpTabCoreSlice(props) {
     onJumpToVoucherConsumed,
     jumpToEnquiryAccountCode,
     onJumpToEnquiryConsumed,
+    jumpToJv,
+    onJumpToJvConsumed,
     onOpenVoucher,
   } = props
 
@@ -614,6 +616,8 @@ export function useErpTabCoreSlice(props) {
     jumpToEnquiryAccountCode,
     jumpToTransactionId,
     jumpToVoucher,
+    jumpToJv,
+    onJumpToJvConsumed,
     onOpenVoucher,
     jvEditEntryIds,
     jvHeader,

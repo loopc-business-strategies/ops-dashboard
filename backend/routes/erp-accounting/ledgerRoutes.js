@@ -75,11 +75,14 @@ async function queueJvPostedNotify(tenantKey, {
   debitAccountId,
   creditAccountId,
   isBankJv = false,
+  ledgerEntryId = '',
+  referenceId = '',
 }) {
   const accountMap = await loadAccountLabelMap(tenantKey, [debitAccountId, creditAccountId])
   const debitLabel = formatNotificationAccountLabel(accountMap.get(String(debitAccountId)))
   const creditLabel = formatNotificationAccountLabel(accountMap.get(String(creditAccountId)))
   const resolvedCurrency = String(currency || FALLBACK_BASE_CURRENCY_CODE || 'USD').toUpperCase()
+  const referenceType = isBankJv ? 'bank_jv' : 'journal'
   const payload = {
     vocNo,
     amount: Number(amount || 0),
@@ -87,6 +90,9 @@ async function queueJvPostedNotify(tenantKey, {
     debitAccountName: debitLabel,
     creditAccountName: creditLabel,
     formattedAmount: formatNotificationMoney(amount, resolvedCurrency),
+    ledgerEntryId: String(ledgerEntryId || '').trim(),
+    referenceId: String(referenceId || '').trim(),
+    referenceType,
     message: buildJvPostedMessage({
       vocNo,
       amount,
@@ -499,6 +505,8 @@ router.post('/ledger', protect, bankSlipUpload.single('attachment'), validateBod
         debitAccountId,
         creditAccountId,
         isBankJv: refType === 'bank_jv',
+        ledgerEntryId: String(entry._id || ''),
+        referenceId: String(entry.referenceId || ''),
       }).catch((err) => console.warn('[notify] jv_posted', err?.message || err))
       invalidateErpReadCaches(tenantKey)
     }
@@ -685,6 +693,8 @@ router.post('/ledger/journal-voucher', protect, validateBody(journalVoucherBatch
       debitAccountId: firstEntry?.debitAccountId,
       creditAccountId: firstEntry?.creditAccountId,
       isBankJv: mode === 'bank_jv',
+      ledgerEntryId: String(firstEntry?._id || ''),
+      referenceId: String(referenceId || firstEntry?.referenceId || ''),
     }).catch((err) => console.warn('[notify] jv_posted', err?.message || err))
 
     invalidateErpReadCaches(tenantKey)

@@ -15,6 +15,8 @@ export function useErpTabController({
   onJumpToVoucherConsumed,
   jumpToEnquiryAccountCode = null,
   onJumpToEnquiryConsumed,
+  jumpToJv = null,
+  onJumpToJvConsumed,
   onOpenVoucher,
 }) {
   const core = useErpTabCoreSlice({
@@ -27,6 +29,8 @@ export function useErpTabController({
     onJumpToVoucherConsumed,
     jumpToEnquiryAccountCode,
     onJumpToEnquiryConsumed,
+    jumpToJv,
+    onJumpToJvConsumed,
     onOpenVoucher,
   })
   const catalog = useErpTabCatalogSlice(core)

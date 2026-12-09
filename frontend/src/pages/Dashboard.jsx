@@ -81,11 +81,14 @@ function mapInboxRowToBellItem(row) {
     createdAt,
     read: Boolean(row?.read),
     dotColor: mapped.dotColor,
+    data,
     chatTargetId: resolveChatTargetIdFromSocketPayload(payload),
     erpTransactionId: erp.erpTransactionId,
     erpJumpSubTab: erp.erpJumpSubTab,
     erpTransactionType: erp.erpTransactionType,
     erpEnquiryAccountCode: erp.erpEnquiryAccountCode,
+    erpJvJump: erp.erpJvJump,
+    erpHomeJump: Boolean(erp.erpHomeJump),
   }
 }
 
@@ -378,6 +381,14 @@ function mapRealtimeNotificationPayload(payload) {
   }
 }
 
+function extractJvDocNo(data = {}, message = '') {
+  const fromData = String(data.vocNo || data.docNo || '').trim()
+  if (fromData) return fromData
+  const msg = String(message || data.message || '')
+  const match = msg.match(/\b((?:Jv|Bank\s*Jv|BJv)\/\d{4}\/\d+)\b/i)
+  return match ? match[1].replace(/\s+/g, '') : ''
+}
+
 /** ERP deep-link fields from Socket.IO `/notifications` payload (see backend `sendUserNotification`). */
 function resolveRealtimeBellErpFields(payload) {
   const type = String(payload?.type || '')
@@ -385,6 +396,12 @@ function resolveRealtimeBellErpFields(payload) {
   const txId = String(data.transactionId || '').trim()
   const validTx = /^[a-f\d]{24}$/i.test(txId) ? txId : null
   const accountCode = String(data.accountCode || '').trim()
+  const ledgerId = String(data.ledgerEntryId || data.entryId || '').trim()
+  const validLedger = /^[a-f\d]{24}$/i.test(ledgerId) ? ledgerId : null
+  const referenceId = String(data.referenceId || '').trim()
+  const validReference = /^[a-f\d]{24}$/i.test(referenceId) ? referenceId : null
+  const referenceType = String(data.referenceType || '').toLowerCase()
+  const vocNo = extractJvDocNo(data)
 
   if (type === 'transaction_chat_mention' && validTx) {
     return {
@@ -392,6 +409,8 @@ function resolveRealtimeBellErpFields(payload) {
       erpJumpSubTab: 'transactions',
       erpTransactionType: String(data.type || '').toLowerCase() || null,
       erpEnquiryAccountCode: null,
+      erpJvJump: null,
+      erpHomeJump: false,
     }
   }
   if (['transaction_approved', 'transaction_returned', 'transaction_rejected', 'voucher_approved', 'voucher_returned', 'voucher_rejected', 'voucher_submitted', 'voucher_posted', 'transaction_submitted', 'transaction_posted'].includes(type) && validTx) {
@@ -400,6 +419,23 @@ function resolveRealtimeBellErpFields(payload) {
       erpJumpSubTab: 'vouchers',
       erpTransactionType: String(data.type || '').toLowerCase() || null,
       erpEnquiryAccountCode: null,
+      erpJvJump: null,
+      erpHomeJump: false,
+    }
+  }
+  if (type === 'jv_posted' && (validLedger || validReference || vocNo)) {
+    return {
+      erpTransactionId: null,
+      erpJumpSubTab: 'ledger',
+      erpTransactionType: null,
+      erpEnquiryAccountCode: null,
+      erpJvJump: {
+        ledgerId: validLedger,
+        referenceId: validReference,
+        docNo: vocNo || null,
+        referenceType: referenceType === 'bank_jv' ? 'bank_jv' : 'journal',
+      },
+      erpHomeJump: false,
     }
   }
   if (type === 'account_balance_sign_changed' && accountCode) {
@@ -408,6 +444,28 @@ function resolveRealtimeBellErpFields(payload) {
       erpJumpSubTab: 'enquiry',
       erpTransactionType: null,
       erpEnquiryAccountCode: accountCode,
+      erpJvJump: null,
+      erpHomeJump: false,
+    }
+  }
+  if (type === 'gold_price_alert' || type === 'mt4_feed_alert' || type === 'report_digest') {
+    return {
+      erpTransactionId: null,
+      erpJumpSubTab: 'dashboard',
+      erpTransactionType: null,
+      erpEnquiryAccountCode: null,
+      erpJvJump: null,
+      erpHomeJump: true,
+    }
+  }
+  if (type === 'vendor_due' || type === 'vendor_overdue') {
+    return {
+      erpTransactionId: null,
+      erpJumpSubTab: 'reports',
+      erpTransactionType: null,
+      erpEnquiryAccountCode: null,
+      erpJvJump: null,
+      erpHomeJump: false,
     }
   }
   return {
@@ -415,6 +473,8 @@ function resolveRealtimeBellErpFields(payload) {
     erpJumpSubTab: null,
     erpTransactionType: null,
     erpEnquiryAccountCode: null,
+    erpJvJump: null,
+    erpHomeJump: false,
   }
 }
 
@@ -646,6 +706,8 @@ function Dashboard() {
   /** `{ id, type }` — opens ERP Vouchers on that transaction (from approve/return/reject notifications). */
   const [pendingErpVoucherJump, setPendingErpVoucherJump] = useState(null)
   const [pendingErpEnquiryAccountCode, setPendingErpEnquiryAccountCode] = useState(null)
+  /** `{ ledgerId, referenceId, docNo, referenceType }` — opens exact JV in Ledger. */
+  const [pendingErpJvJump, setPendingErpJvJump] = useState(null)
   const langMenuRef = useRef(null)
   const notifMenuRef = useRef(null)
   const accountMenuRef = useRef(null)
@@ -834,11 +896,13 @@ function Dashboard() {
   const consumeErpJumpTransaction = useCallback(() => setPendingErpJumpTransactionId(null), [])
   const consumeErpVoucherJump = useCallback(() => setPendingErpVoucherJump(null), [])
   const consumeErpEnquiryJump = useCallback(() => setPendingErpEnquiryAccountCode(null), [])
+  const consumeErpJvJump = useCallback(() => setPendingErpJvJump(null), [])
   const handleOpenErpVoucher = useCallback((voucher) => {
     if (!voucher?.id) return
     navigateToTab('erp', { erpSub: 'vouchers', sub: null })
     setPendingErpJumpTransactionId(null)
     setPendingErpEnquiryAccountCode(null)
+    setPendingErpJvJump(null)
     setPendingErpVoucherJump({
       id: voucher.id,
       type: voucher.type || 'payment',
@@ -860,6 +924,8 @@ function Dashboard() {
       onJumpToVoucherConsumed: consumeErpVoucherJump,
       jumpToEnquiryAccountCode: pendingErpEnquiryAccountCode,
       onJumpToEnquiryConsumed: consumeErpEnquiryJump,
+      jumpToJv: pendingErpJvJump,
+      onJumpToJvConsumed: consumeErpJvJump,
       onErpSubTabChange: handleErpSubTabChange,
       onOpenVoucher: handleOpenErpVoucher,
     }),
@@ -870,6 +936,8 @@ function Dashboard() {
       consumeErpVoucherJump,
       pendingErpEnquiryAccountCode,
       consumeErpEnquiryJump,
+      pendingErpJvJump,
+      consumeErpJvJump,
       handleErpSubTabChange,
       handleOpenErpVoucher,
     ],
@@ -1070,11 +1138,14 @@ function Dashboard() {
               createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
               read: false,
               dotColor,
+              data,
               chatTargetId,
               erpTransactionId: erp.erpTransactionId,
               erpJumpSubTab: erp.erpJumpSubTab,
               erpTransactionType: erp.erpTransactionType,
               erpEnquiryAccountCode: erp.erpEnquiryAccountCode,
+              erpJvJump: erp.erpJvJump,
+              erpHomeJump: Boolean(erp.erpHomeJump),
             },
           ], prev))
         },
@@ -1215,39 +1286,81 @@ function Dashboard() {
   }, [])
 
   const handleNotificationRowActivate = useCallback((n) => {
-    if (n?.chatTargetId) {
+    // Re-resolve from stored type/data so older inbox rows still deep-link when possible.
+    const inferredType = String(n?.type || '').trim()
+      || (/^journal posted$/i.test(String(n?.title || '')) ? 'jv_posted' : '')
+      || (isGoldPriceBellItem(n) ? 'gold_price_alert' : '')
+    const resolved = resolveRealtimeBellErpFields({
+      type: inferredType,
+      data: {
+        ...(n?.data && typeof n.data === 'object' ? n.data : {}),
+        message: n?.msg,
+        vocNo: n?.data?.vocNo || extractJvDocNo(n?.data || {}, n?.msg || ''),
+      },
+    })
+    const chatTargetId = n?.chatTargetId
+    const erpEnquiryAccountCode = n?.erpEnquiryAccountCode || resolved.erpEnquiryAccountCode
+    const erpTransactionId = n?.erpTransactionId || resolved.erpTransactionId
+    const erpJumpSubTab = n?.erpJumpSubTab || resolved.erpJumpSubTab
+    const erpTransactionType = n?.erpTransactionType || resolved.erpTransactionType
+    const erpJvJump = n?.erpJvJump || resolved.erpJvJump
+    const erpHomeJump = Boolean(n?.erpHomeJump || resolved.erpHomeJump)
+
+    if (chatTargetId) {
       markBellItemRead(n.id)
       setNotifOpen(false)
       navigateToTab('chat', { sub: null })
-      setPendingChatOpenId(n.chatTargetId)
+      setPendingChatOpenId(chatTargetId)
       setChatComposerFocusNonce((v) => v + 1)
       return
     }
-    if (n?.erpEnquiryAccountCode) {
+    if (erpEnquiryAccountCode) {
       markBellItemRead(n.id)
       setNotifOpen(false)
       navigateToTab('erp', { erpSub: 'enquiry', sub: null })
       setPendingErpJumpTransactionId(null)
       setPendingErpVoucherJump(null)
-      setPendingErpEnquiryAccountCode(n.erpEnquiryAccountCode)
+      setPendingErpJvJump(null)
+      setPendingErpEnquiryAccountCode(erpEnquiryAccountCode)
       return
     }
-    if (n?.erpTransactionId) {
+    if (erpJvJump && (erpJvJump.ledgerId || erpJvJump.referenceId || erpJvJump.docNo)) {
       markBellItemRead(n.id)
       setNotifOpen(false)
-      const sub = n.erpJumpSubTab === 'vouchers' ? 'vouchers' : 'transactions'
+      navigateToTab('erp', { erpSub: 'ledger', sub: null })
+      setPendingErpJumpTransactionId(null)
+      setPendingErpVoucherJump(null)
+      setPendingErpEnquiryAccountCode(null)
+      setPendingErpJvJump(erpJvJump)
+      return
+    }
+    if (erpTransactionId) {
+      markBellItemRead(n.id)
+      setNotifOpen(false)
+      const sub = erpJumpSubTab === 'vouchers' ? 'vouchers' : 'transactions'
       navigateToTab('erp', { erpSub: sub, sub: null })
       setPendingErpEnquiryAccountCode(null)
+      setPendingErpJvJump(null)
       if (sub === 'vouchers') {
         setPendingErpJumpTransactionId(null)
         setPendingErpVoucherJump({
-          id: n.erpTransactionId,
-          type: n.erpTransactionType || 'payment',
+          id: erpTransactionId,
+          type: erpTransactionType || 'payment',
         })
       } else {
         setPendingErpVoucherJump(null)
-        setPendingErpJumpTransactionId(n.erpTransactionId)
+        setPendingErpJumpTransactionId(erpTransactionId)
       }
+      return
+    }
+    if (erpHomeJump || erpJumpSubTab === 'dashboard' || erpJumpSubTab === 'reports') {
+      markBellItemRead(n.id)
+      setNotifOpen(false)
+      navigateToTab('erp', { erpSub: erpJumpSubTab || 'dashboard', sub: null })
+      setPendingErpJumpTransactionId(null)
+      setPendingErpVoucherJump(null)
+      setPendingErpEnquiryAccountCode(null)
+      setPendingErpJvJump(null)
     }
   }, [navigateToTab, markBellItemRead])
 
@@ -1490,7 +1603,21 @@ function Dashboard() {
                           {t('noNotificationsYet')}
                         </div>
                       ) : notifications.map((n) => {
-                        const actionable = Boolean(n.chatTargetId || n.erpTransactionId || n.erpEnquiryAccountCode)
+                        const actionable = Boolean(
+                          n.chatTargetId
+                          || n.erpTransactionId
+                          || n.erpEnquiryAccountCode
+                          || n.erpJvJump?.ledgerId
+                          || n.erpJvJump?.referenceId
+                          || n.erpJvJump?.docNo
+                          || n.erpHomeJump
+                          || n.erpJumpSubTab === 'dashboard'
+                          || n.erpJumpSubTab === 'reports'
+                          || n.type === 'jv_posted'
+                          || n.type === 'gold_price_alert'
+                          || (String(n.title || '').toLowerCase() === 'nexa' && /^gold\b/i.test(String(n.msg || '')))
+                          || /^journal posted$/i.test(String(n.title || '')),
+                        )
                         return (
                         <div
                           key={n.id}
