@@ -13,6 +13,7 @@ import {
   validateJvLines,
 } from './journalVoucherHelpers'
 import { accountLookupText, resolveAccountIdFromInput } from './erpTabUtils'
+import { defaultLedgerQuery, peekSharedLedgerPage } from '../../../utils/erpSharedLedger'
 
 /**
  * Journal / Bank JV line editing, validation, edit-load, and multi-line save.
@@ -380,7 +381,20 @@ export function useJournalVoucher(props) {
     const referenceId = String(jump.referenceId || '').trim()
     const mode = String(jump.referenceType || '').toLowerCase() === 'bank_jv' ? 'bank_jv' : 'journal'
     const targetAmount = Number(jump.amount)
-    const cachedLedger = Array.isArray(p.ledger) ? p.ledger : []
+    const collectCachedLedgerRows = () => {
+      const byId = new Map()
+      const pushAll = (rows) => {
+        for (const row of rows || []) {
+          const id = String(row?._id || '')
+          if (id) byId.set(id, row)
+        }
+      }
+      pushAll(p.ledger)
+      // Shared journal cache from Ledger tab load — same key shape as useErpLedger.
+      pushAll(peekSharedLedgerPage(defaultLedgerQuery())?.entries)
+      return [...byId.values()]
+    }
+    const cachedLedger = collectCachedLedgerRows()
 
     const pickBest = (rows = []) => {
       const list = Array.isArray(rows) ? rows.filter((row) => row?._id) : []
@@ -437,8 +451,10 @@ export function useJournalVoucher(props) {
           if (best) rows = best
         }
       }
-      const usable = rows.filter((row) => row?._id && (row?.debitAccountId || row?.creditAccountId))
-      return usable.length ? usable : []
+      // Prefer rows that already have account refs (ready to paint). Fall back to any id match.
+      const withAccounts = rows.filter((row) => row?._id && (row?.debitAccountId || row?.creditAccountId))
+      if (withAccounts.length) return withAccounts
+      return rows.filter((row) => row?._id)
     }
 
     // Paint modal shell immediately so the click feels instant.
