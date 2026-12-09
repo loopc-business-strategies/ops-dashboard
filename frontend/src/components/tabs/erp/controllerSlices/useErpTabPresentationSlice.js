@@ -94,6 +94,7 @@ export function useErpTabPresentationSlice(scope) {
     fetchAccountEnquiryByCode,
     fetchFullAccountStatement,
     handleJumpToTransaction,
+    ledger,
     ledgerReportRows,
     loadEnquiryHistory,
     loadLedger,
@@ -235,6 +236,7 @@ export function useErpTabPresentationSlice(scope) {
     buildJvDocNo,
     ledgerVoucherTab,
     canCloseLedgerPeriod,
+    ledger,
   })
   const _escapeHtml = (value) => String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -350,26 +352,17 @@ export function useErpTabPresentationSlice(scope) {
       return undefined
     }
     let alive = true
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        if (!alive) return
-        setActiveTabGuarded('ledger')
-        // Give Ledger panel a moment to mount, then open the exact VIEW JV modal.
-        await new Promise((resolve) => {
-          window.setTimeout(resolve, 120)
-        })
-        if (!alive) return
-        const opened = await openJvFromBellJump(jump)
-        if (!alive) return
-        if (!opened && typeof showNotification === 'function') {
-          showNotification(`Could not open ${jump.docNo || 'journal voucher'} from notification`)
-        }
-        onJumpToJvConsumed()
-      })()
-    }, 30)
+    setActiveTabGuarded('ledger')
+    void (async () => {
+      const opened = await openJvFromBellJump(jump)
+      if (!alive) return
+      if (!opened && typeof showNotification === 'function') {
+        showNotification(`Could not open ${jump.docNo || 'journal voucher'} from notification`)
+      }
+      onJumpToJvConsumed()
+    })()
     return () => {
       alive = false
-      window.clearTimeout(timer)
     }
     // One-shot deep link from notification bell — key on jump identity fields.
     // eslint-disable-next-line react-hooks/exhaustive-deps
