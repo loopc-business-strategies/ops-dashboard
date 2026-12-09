@@ -371,9 +371,9 @@ export function useErpTabPresentationSlice(scope) {
       alive = false
       window.clearTimeout(timer)
     }
-    // One-shot deep link from notification bell.
+    // One-shot deep link from notification bell — key on jump identity fields.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jumpToJv, onJumpToJvConsumed])
+  }, [jumpToJv?._t, jumpToJv?.docNo, jumpToJv?.ledgerId, jumpToJv?.referenceId, jumpToJv?.amount, onJumpToJvConsumed])
 
   const handleOpenStatementVoucher = useCallback((voucher) => {
     if (!voucher) return

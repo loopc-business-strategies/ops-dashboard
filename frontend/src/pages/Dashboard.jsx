@@ -596,6 +596,8 @@ function renderTab(
           onJumpToVoucherConsumed={erpTabProps.onJumpToVoucherConsumed}
           jumpToEnquiryAccountCode={erpTabProps.jumpToEnquiryAccountCode}
           onJumpToEnquiryConsumed={erpTabProps.onJumpToEnquiryConsumed}
+          jumpToJv={erpTabProps.jumpToJv}
+          onJumpToJvConsumed={erpTabProps.onJumpToJvConsumed}
           onOpenVoucher={erpTabProps.onOpenVoucher}
         />
       )
