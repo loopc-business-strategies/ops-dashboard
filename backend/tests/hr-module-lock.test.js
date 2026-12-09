@@ -411,6 +411,71 @@ describe('HR module lock', () => {
     expect(status.body.username).toBe(gen.body.username)
   })
 
+  test('generate/save/regenerate keep a single default credential document', async () => {
+    const admin = await createUser({
+      role: 'super_admin',
+      department: '',
+      name: 'Cred Admin',
+      email: 'cred-singleton@example.com',
+    })
+    const token = tokenFor(admin)
+    const TenantCred = await HrUnlockCredential.getTenantModel(TEST_TENANT)
+
+    const gen1 = await request(app)
+      .post('/api/hr/auth-credentials/regenerate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ regenerateUsername: true, regeneratePassword: true })
+    expect(gen1.status).toBe(200)
+    expect(gen1.body.plainPassword).toBeTruthy()
+    const id1 = (await TenantCred.findOne({ key: 'default' }).lean())._id.toString()
+
+    const gen2 = await request(app)
+      .post('/api/hr/auth-credentials/regenerate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ regenerateUsername: true, regeneratePassword: true })
+    expect(gen2.status).toBe(200)
+    expect(gen2.body.username).not.toBe(gen1.body.username)
+
+    const save = await request(app)
+      .put('/api/hr/auth-credentials')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ username: 'hr-auth-custom', password: 'CustomPass!234' })
+    expect(save.status).toBe(200)
+    expect(save.body.username).toBe('hr-auth-custom')
+    expect(save.body.plainPassword).toBe('CustomPass!234')
+
+    const reset = await request(app)
+      .put('/api/hr/auth-credentials')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ generatePassword: true })
+    expect(reset.status).toBe(200)
+    expect(reset.body.plainPassword).toBeTruthy()
+    expect(reset.body.username).toBe('hr-auth-custom')
+
+    const regenPw = await request(app)
+      .post('/api/hr/auth-credentials/regenerate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ regenerateUsername: false, regeneratePassword: true })
+    expect(regenPw.status).toBe(200)
+    expect(regenPw.body.username).toBe('hr-auth-custom')
+    expect(regenPw.body.plainPassword).toBeTruthy()
+
+    const docs = await TenantCred.find({}).lean()
+    expect(docs).toHaveLength(1)
+    expect(docs[0].key).toBe('default')
+    expect(docs[0]._id.toString()).toBe(id1)
+    expect(docs[0].username).toBe('hr-auth-custom')
+    expect(docs[0].passwordHash).toBeUndefined()
+
+    const status = await request(app)
+      .get('/api/hr/auth-credentials')
+      .set('Authorization', `Bearer ${token}`)
+    expect(status.status).toBe(200)
+    expect(status.body.configured).toBe(true)
+    expect(status.body.username).toBe('hr-auth-custom')
+    expect(status.body.plainPassword).toBeUndefined()
+  })
+
   test('logout revokes active HR unlock session', async () => {
     const hrHead = await createUser({ role: 'department_head', department: 'hr' })
     const admin = await createUser({ role: 'super_admin', department: '', name: 'Approver' })

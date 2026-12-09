@@ -1,7 +1,9 @@
 const crypto = require('crypto')
+const bcrypt = require('bcryptjs')
 const HrUnlockCredential = require('../../models/HrUnlockCredential')
 
 const CREDENTIAL_KEY = 'default'
+const BCRYPT_ROUNDS = 12
 
 function generateUsername() {
   const suffix = crypto.randomBytes(4).toString('hex')
@@ -39,6 +41,27 @@ function toPublicStatus(doc) {
   }
 }
 
+function isDuplicateKeyError(err) {
+  return Boolean(err && (err.code === 11000 || err.code === 11001))
+}
+
+function duplicateIndexName(err) {
+  const key = err?.keyPattern ? Object.keys(err.keyPattern)[0] : ''
+  const msg = String(err?.message || '')
+  if (key) return key
+  if (msg.includes('username')) return 'username'
+  if (msg.includes('key_1') || msg.includes('{ key:')) return 'key'
+  return ''
+}
+
+async function hashPassword(plain) {
+  const raw = String(plain || '')
+  if (raw.length < 8) {
+    throw Object.assign(new Error('Password must be at least 8 characters.'), { status: 400 })
+  }
+  return bcrypt.hash(raw, BCRYPT_ROUNDS)
+}
+
 async function getCredentialDoc({ withHash = false } = {}) {
   const q = HrUnlockCredential.findOne({ key: CREDENTIAL_KEY })
   if (withHash) q.select('+passwordHash')
@@ -60,59 +83,117 @@ async function findActiveCredentialByUsername(username) {
   }).select('+passwordHash')
 }
 
+/**
+ * Atomic upsert of the tenant singleton credential (key=default).
+ * Never inserts a second default row; concurrent callers converge on one doc.
+ */
 async function upsertCredential({
   username,
   password,
   managedBy,
   isActive,
 } = {}) {
-  let doc = await getCredentialDoc({ withHash: true })
+  const existing = await getCredentialDoc({ withHash: true })
   const now = new Date()
+
   const nextUsername = username != null
     ? String(username).trim().toLowerCase()
-    : (doc?.username || generateUsername())
+    : (existing?.username || generateUsername())
 
   if (!nextUsername) {
     throw Object.assign(new Error('Username is required.'), { status: 400 })
   }
 
-  if (!doc) {
-    if (!password) {
-      throw Object.assign(new Error('Password is required when creating credentials.'), { status: 400 })
-    }
-    doc = new HrUnlockCredential({
-      key: CREDENTIAL_KEY,
-      username: nextUsername,
-      passwordHash: 'pending',
-      isActive: isActive !== false,
-      managedById: managedBy?._id || null,
-      managedByName: managedBy?.name || '',
-      lastRotatedAt: now,
-    })
-    await doc.setPassword(password)
-  } else {
-    doc.username = nextUsername
-    if (password) await doc.setPassword(password)
-    if (typeof isActive === 'boolean') doc.isActive = isActive
-    doc.managedById = managedBy?._id || doc.managedById
-    doc.managedByName = managedBy?.name || doc.managedByName || ''
+  if (!existing && !password) {
+    throw Object.assign(new Error('Password is required when creating credentials.'), { status: 400 })
   }
 
-  await doc.save()
-  return doc
+  const $set = {
+    username: nextUsername,
+  }
+  if (typeof isActive === 'boolean') {
+    $set.isActive = isActive
+  } else if (!existing) {
+    $set.isActive = true
+  }
+
+  if (managedBy?._id) {
+    $set.managedById = managedBy._id
+    $set.managedByName = managedBy.name || ''
+  } else if (managedBy?.name) {
+    $set.managedByName = managedBy.name
+  }
+
+  if (password) {
+    $set.passwordHash = await hashPassword(password)
+    $set.lastRotatedAt = now
+  }
+
+  const filter = { key: CREDENTIAL_KEY }
+  const update = {
+    $set,
+    $setOnInsert: {
+      key: CREDENTIAL_KEY,
+    },
+  }
+  const options = {
+    upsert: true,
+    returnDocument: 'after',
+    runValidators: true,
+    setDefaultsOnInsert: true,
+    context: 'query',
+  }
+
+  try {
+    const doc = await HrUnlockCredential.findOneAndUpdate(filter, update, options)
+    if (!doc) {
+      throw Object.assign(new Error('Failed to save HR authorization credentials.'), { status: 500 })
+    }
+    return doc
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) throw err
+
+    const index = duplicateIndexName(err)
+    if (index === 'username') {
+      throw Object.assign(new Error('That HR auth username is already in use.'), { status: 400 })
+    }
+
+    // Rare upsert race on key_1: retry as update-only against the existing singleton.
+    if (index === 'key' || !index) {
+      const retryUpdate = { $set: { ...$set } }
+      // key must not be in $set for a pure update; already filtered by key
+      const doc = await HrUnlockCredential.findOneAndUpdate(filter, retryUpdate, {
+        returnDocument: 'after',
+        runValidators: true,
+        context: 'query',
+      })
+      if (!doc) {
+        throw Object.assign(new Error('HR authorization credentials are not configured.'), { status: 404 })
+      }
+      return doc
+    }
+
+    throw Object.assign(new Error('Could not save HR authorization credentials (duplicate key).'), {
+      status: 400,
+    })
+  }
 }
 
 async function setCredentialActive({ isActive, managedBy }) {
-  const doc = await getCredentialDoc()
+  const $set = { isActive: Boolean(isActive) }
+  if (managedBy?._id) {
+    $set.managedById = managedBy._id
+    $set.managedByName = managedBy.name || ''
+  }
+
+  const doc = await HrUnlockCredential.findOneAndUpdate(
+    { key: CREDENTIAL_KEY },
+    { $set },
+    { returnDocument: 'after', runValidators: true, context: 'query' },
+  )
   if (!doc) {
     throw Object.assign(new Error('HR authorization credentials are not configured.'), { status: 404 })
   }
-  doc.isActive = Boolean(isActive)
-  if (managedBy?._id) {
-    doc.managedById = managedBy._id
-    doc.managedByName = managedBy.name || doc.managedByName || ''
-  }
-  await doc.save()
   return doc
 }
 
