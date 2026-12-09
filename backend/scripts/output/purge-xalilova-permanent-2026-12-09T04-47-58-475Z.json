@@ -1,0 +1,21 @@
+{
+  "tenant": "mg",
+  "action": "permanent_purge",
+  "verifiedAt": "2026-12-09T04:47:58.474Z",
+  "targetId": "6ae96ac208d2af76d2049b79",
+  "expectedName": "XALILOVA MUNOJAT",
+  "beforeNote": "At purge: ARCH-EMP-024-049b79 soft-deleted; attendance purged with employee",
+  "deleted": {
+    "employees": 1,
+    "attendancerecords": 39
+  },
+  "backupId": "6ae96ac208d2af76d2049b79_1796791666701_2291e351",
+  "verification": {
+    "employeeDocGone": true,
+    "nameMatchesRemaining": [],
+    "emp024Holders": [],
+    "attendanceForId": 0,
+    "asOfNovIncludes": false,
+    "asOfDecIncludes": false
+  }
+}
