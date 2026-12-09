@@ -61,6 +61,16 @@ function buildCopy(type, data = {}) {
       const title = buildVoucherNotificationTitle(type, data.type).slice(0, MAX_TITLE)
       return { title, body: msg.slice(0, MAX_BODY) }
     }
+    // Typed alerts with a message must keep their real titles (not fall through to "Nexa").
+    if (String(type || '') === 'gold_price_alert') {
+      return { title: 'Gold price alert', body: msg.slice(0, MAX_BODY) }
+    }
+    if (String(type || '') === 'mt4_feed_alert') {
+      return {
+        title: data.status === 'online' ? 'MT4 prices back' : 'MT4 price feed offline',
+        body: msg.slice(0, MAX_BODY),
+      }
+    }
     return { title: MOBILE_APP_NAME, body: msg.slice(0, MAX_BODY) }
   }
   switch (type) {

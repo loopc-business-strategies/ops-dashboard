@@ -45,5 +45,7 @@ describe('expoPushNotifications', () => {
     expect(buildCopy('report_digest', { title: `${MOBILE_APP_NAME} report`, message: 'line1' }).title).toBe(`${MOBILE_APP_NAME} report`)
     expect(buildCopy('report_digest', { message: 'line1' }).title).toBe(`${MOBILE_APP_NAME} report`)
     expect(buildCopy('gold_price_alert', { message: '' }).title).toBe('Gold price alert')
+    expect(buildCopy('gold_price_alert', { message: 'Gold 121.58 G' }).title).toBe('Gold price alert')
+    expect(buildCopy('gold_price_alert', { message: 'Gold 121.58 G' }).body).toBe('Gold 121.58 G')
   })
 })

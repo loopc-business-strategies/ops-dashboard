@@ -74,6 +74,7 @@ function mapInboxRowToBellItem(row) {
   const createdAt = new Date(row?.createdAt || Date.now()).getTime()
   return {
     id: String(row?.id || `rt-${createdAt}`),
+    type: String(row?.type || payload?.type || ''),
     title: String(row?.title || mapped.title || 'Notification'),
     msg: String(row?.message || mapped.msg || ''),
     time: formatBellRelativeTime(createdAt),
@@ -86,6 +87,17 @@ function mapInboxRowToBellItem(row) {
     erpTransactionType: erp.erpTransactionType,
     erpEnquiryAccountCode: erp.erpEnquiryAccountCode,
   }
+}
+
+function isGoldPriceBellItem(item) {
+  if (!item) return false
+  if (String(item.type || '') === 'gold_price_alert') return true
+  const title = String(item.title || '').trim()
+  const msg = String(item.msg || '').trim()
+  if (/^gold price alert$/i.test(title)) return true
+  // Legacy rows were stored as title "Nexa" + body "Gold …" via buildCopy fallback.
+  if (/^nexa$/i.test(title) && /^gold\b/i.test(msg)) return true
+  return false
 }
 
 function mergeBellNotifications(incoming, existing = []) {
@@ -105,11 +117,24 @@ function mergeBellNotifications(incoming, existing = []) {
       ...prefer,
       read: Boolean(prev.read || item.read),
       id: isStableBellId(item.id) ? item.id : isStableBellId(prev.id) ? prev.id : prefer.id,
+      type: prefer.type || item.type || prev.type,
     })
   }
-  return Array.from(byKey.values())
+  const merged = Array.from(byKey.values())
     .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
-    .slice(0, BELL_INBOX_MAX)
+
+  // Keep a single latest gold price alert; leave other notification types intact.
+  let keptGold = false
+  const collapsed = []
+  for (const item of merged) {
+    if (isGoldPriceBellItem(item)) {
+      if (keptGold) continue
+      keptGold = true
+    }
+    collapsed.push(item)
+  }
+
+  return collapsed.slice(0, BELL_INBOX_MAX)
 }
 
 // Import tab content components
@@ -1038,6 +1063,7 @@ function Dashboard() {
           setNotifications((prev) => mergeBellNotifications([
             {
               id: stableId || `rt-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+              type: String(payload?.type || ''),
               title,
               msg,
               time: 'Just now',
