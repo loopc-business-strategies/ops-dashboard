@@ -115,6 +115,16 @@ export function cashBankBalanceGroups(dashboard) {
   return categorizeCashBankBalances(collectCashBankBalanceRows(dashboard))
 }
 
+/** Bank + Cash sections only (no VAT / stock / other COA) for the dashboard card. */
+export function cashBankBalanceSections(dashboard, { hideZero = true, currencyCode = 'USD' } = {}) {
+  const groups = categorizeCashBankBalances(collectCashBankBalanceRows(dashboard))
+  const keep = (rows) => (hideZero ? rows.filter((row) => hasNonZeroBalance(row, currencyCode)) : rows)
+  return [
+    { key: 'bank', label: 'Bank', rows: keep(groups.bank) },
+    { key: 'cash', label: 'Cash', rows: keep(groups.cash) },
+  ].filter((section) => section.rows.length > 0)
+}
+
 export function accountBalanceSections(dashboard, options = {}) {
   return categorizeAccountBalances(collectAccountBalanceRows(dashboard), options)
 }

@@ -12,7 +12,7 @@ import { useLanguage } from '../../../context/LanguageContext'
 import { formatAmount, formatMoney } from '../../../utils/money'
 import { ERP_TAB_COLORS } from './erpTabPresentation'
 import { filterAndSortDashboardMarginRows } from './dashboardMarginRows'
-import { accountBalanceSections } from './categorizeCashBankBalances'
+import { cashBankBalanceSections } from './categorizeCashBankBalances'
 
 const ERP_LINK = ERP_TAB_COLORS.link
 const ERP_POSITIVE = ERP_TAB_COLORS.positive
@@ -555,13 +555,12 @@ function AccountBalancesWidget({ dashboard, onNavigate = null, baseCurrencyCode 
   const { t } = useLanguage()
   const muted = '#6B7280'
   const ink = '#111827'
-  const sections = accountBalanceSections(dashboard, { hideZero: true, currencyCode: baseCurrencyCode })
+  // Bank & Cash card — liquid accounts only (not full COA Assets/VAT/stock).
+  const sections = cashBankBalanceSections(dashboard, { hideZero: true, currencyCode: baseCurrencyCode })
   const sectionKeyList = sections.map((section) => section.key).join('|')
   const allRows = sections.flatMap((section) => section.rows)
   // Ledger outstanding is already in tenant base currency — never label with account native FX.
-  // Footer total = Assets only (summing all types nets ≈ 0 on a balanced book).
-  const assetRows = sections.find((section) => section.key === 'asset')?.rows || []
-  const total = (assetRows.length ? assetRows : allRows).reduce((s, a) => s + Number(a.balance || 0), 0)
+  const total = allRows.reduce((s, a) => s + Number(a.balance || 0), 0)
   const [openByKey, setOpenByKey] = useState(() => (
     Object.fromEntries(sections.map((section) => [section.key, true]))
   ))

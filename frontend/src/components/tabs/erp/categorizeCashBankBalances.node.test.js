@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
   accountBalanceSections,
   cashBankBalanceGroups,
+  cashBankBalanceSections,
   categorizeAccountBalances,
   categorizeCashBankBalances,
   collectAccountBalanceRows,
@@ -55,6 +56,29 @@ describe('categorizeCashBankBalances', () => {
     })
     expect(groups.bank).toHaveLength(1)
     expect(groups.cash).toHaveLength(1)
+  })
+
+  test('cashBankBalanceSections shows bank+cash only and hides zeros', () => {
+    const sections = cashBankBalanceSections({
+      allCashBankBalances: [
+        { accountCode: '101001', accountName: 'NATIONAL BANK OF UZBEKISTAN-USD', balance: 13_343.9 },
+        { accountCode: '100001', accountName: 'cash-soms', balance: 1_819.03 },
+        { accountCode: '101003', accountName: 'KAPITAL BANK - USD', balance: 0 },
+        { accountCode: '1099', accountName: 'Treasury Float', balance: 50 },
+        { accountCode: '1190', accountName: 'VAT Receivable', balance: 13_802.19 },
+      ],
+      allAccountBalances: [
+        { accountCode: '1190', accountName: 'VAT Receivable', accountType: 'Asset', balance: 13_802.19 },
+        { accountCode: '12004', accountName: '14 k chain Stock', accountType: 'Asset', balance: 1_000 },
+      ],
+    })
+    expect(sections.map((s) => s.key)).toEqual(['bank', 'cash'])
+    expect(sections.find((s) => s.key === 'bank').rows.map((r) => r.accountCode)).toEqual(['101001'])
+    expect(sections.find((s) => s.key === 'cash').rows.map((r) => r.accountCode)).toEqual(['100001'])
+    const codes = sections.flatMap((s) => s.rows.map((r) => r.accountCode))
+    expect(codes).not.toContain('1190')
+    expect(codes).not.toContain('12004')
+    expect(codes).not.toContain('1099')
   })
 })
 

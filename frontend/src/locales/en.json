@@ -683,7 +683,7 @@
   "erpDashWidgetsPartial": "{n} of {total} widgets",
   "erpDashWidgetsSelected": "{n} widgets selected",
   "widgetMargins": "Customer & Supplier Margins",
-  "widgetBankCash": "Account Balances",
+  "widgetBankCash": "Bank & Cash Balance",
   "widgetVolume": "Total Volume Traded",
   "widgetApar": "Accounts Payable & Receivable",
   "widgetNotif": "Notifications & Alerts",
