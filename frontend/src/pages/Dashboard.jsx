@@ -1417,61 +1417,147 @@ function Dashboard() {
 
                 {notifOpen && (
                   <div
-                    className="topbar-dropdown absolute mt-1 py-1 rounded-xl shadow-2xl"
+                    className="topbar-dropdown absolute mt-2 rounded-2xl shadow-2xl"
                     style={{
                       right: 0,
                       top: '100%',
-                      minWidth: 320,
+                      width: 'min(380px, calc(100vw - 1.5rem))',
+                      maxHeight: 'min(70vh, 480px)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      overflow: 'hidden',
                       zIndex: 9999,
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      boxShadow: '0 18px 40px rgba(15, 23, 42, 0.16)',
                     }}>
                     <div
-                      className="flex items-center justify-between gap-2 px-3 py-2.5"
-                      style={{ borderBottom: '1px solid var(--border)' }}
+                      className="flex shrink-0 items-center justify-between gap-3"
+                      style={{
+                        padding: '14px 16px 12px',
+                        borderBottom: '1px solid #e2e8f0',
+                        background: '#f8fafc',
+                      }}
                     >
-                      <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{t('notifications')}</span>
+                      <span className="text-sm font-bold" style={{ color: '#0f172a' }}>{t('notifications')}</span>
                       {notifUnreadCount > 0 && (
                         <button
                           type="button"
                           onClick={handleMarkAllNotificationsRead}
                           className="text-[11px] font-semibold"
-                          style={{ color: 'var(--brand-primary)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px' }}
+                          style={{
+                            color: 'var(--brand-primary)',
+                            background: 'none',
+                            border: 'none',
+                            cursor: 'pointer',
+                            padding: '4px 6px',
+                            borderRadius: 8,
+                          }}
                         >
                           {t('markAllRead')}
                         </button>
                       )}
                     </div>
-                    {notifications.length === 0 ? (
-                      <div className="px-3 py-3.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {t('noNotificationsYet')}
-                      </div>
-                    ) : notifications.map((n) => {
-                      const actionable = Boolean(n.chatTargetId || n.erpTransactionId || n.erpEnquiryAccountCode)
-                      return (
-                      <div
-                        key={n.id}
-                        role={actionable ? 'button' : undefined}
-                        tabIndex={actionable ? 0 : undefined}
-                        onClick={() => { if (actionable) handleNotificationRowActivate(n) }}
-                        onKeyDown={(e) => {
-                          if (!actionable) return
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            handleNotificationRowActivate(n)
-                          }
-                        }}
-                        className="px-3 py-2.5"
-                        style={{
-                          borderBottom: '1px solid var(--border-subtle, var(--border))',
-                          cursor: actionable ? 'pointer' : 'default',
-                          opacity: n.read ? 0.72 : 1,
-                        }}
-                      >
-                        <p className="text-[13px] font-semibold m-0" style={{ color: 'var(--text-primary)' }}>{n.title}</p>
-                        {n.msg && <p className="text-xs m-0 mt-0.5" style={{ color: 'var(--text-secondary)' }}>{n.msg}</p>}
-                        <p className="text-xs m-0 mt-0.5" style={{ color: 'var(--text-muted)' }}>{n.time}</p>
-                      </div>
-                      )
-                    })}
+                    <div style={{ overflowY: 'auto', overflowX: 'hidden', minHeight: 0, flex: 1, padding: '6px 8px 10px' }}>
+                      {notifications.length === 0 ? (
+                        <div style={{ padding: '18px 12px', fontSize: 12, color: '#64748b', textAlign: 'center' }}>
+                          {t('noNotificationsYet')}
+                        </div>
+                      ) : notifications.map((n) => {
+                        const actionable = Boolean(n.chatTargetId || n.erpTransactionId || n.erpEnquiryAccountCode)
+                        return (
+                        <div
+                          key={n.id}
+                          role={actionable ? 'button' : undefined}
+                          tabIndex={actionable ? 0 : undefined}
+                          onClick={() => { if (actionable) handleNotificationRowActivate(n) }}
+                          onKeyDown={(e) => {
+                            if (!actionable) return
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              handleNotificationRowActivate(n)
+                            }
+                          }}
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: '8px minmax(0, 1fr)',
+                            gap: '10px',
+                            alignItems: 'start',
+                            padding: '10px 12px',
+                            marginBottom: 4,
+                            borderRadius: 12,
+                            background: n.read ? '#ffffff' : '#fff7ed',
+                            border: n.read ? '1px solid transparent' : '1px solid #ffedd5',
+                            cursor: actionable ? 'pointer' : 'default',
+                            opacity: n.read ? 0.88 : 1,
+                            boxSizing: 'border-box',
+                            width: '100%',
+                            maxWidth: '100%',
+                          }}
+                          onMouseEnter={(e) => {
+                            if (actionable) e.currentTarget.style.background = n.read ? '#f8fafc' : '#ffedd5'
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = n.read ? '#ffffff' : '#fff7ed'
+                          }}
+                        >
+                          <span
+                            aria-hidden
+                            style={{
+                              width: 8,
+                              height: 8,
+                              marginTop: 5,
+                              borderRadius: 999,
+                              background: n.read ? '#cbd5e1' : 'var(--brand-primary, #F4510B)',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <div style={{ minWidth: 0, maxWidth: '100%' }}>
+                            <p
+                              className="m-0"
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 700,
+                                color: '#0f172a',
+                                lineHeight: 1.35,
+                                overflowWrap: 'anywhere',
+                                wordBreak: 'break-word',
+                              }}
+                            >
+                              {n.title}
+                            </p>
+                            {n.msg ? (
+                              <p
+                                className="m-0"
+                                title={n.msg}
+                                style={{
+                                  marginTop: 4,
+                                  fontSize: 12,
+                                  color: '#475569',
+                                  lineHeight: 1.45,
+                                  overflowWrap: 'anywhere',
+                                  wordBreak: 'break-word',
+                                }}
+                              >
+                                {n.msg}
+                              </p>
+                            ) : null}
+                            <p
+                              className="m-0"
+                              style={{
+                                marginTop: 6,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                color: '#94a3b8',
+                              }}
+                            >
+                              {n.time}
+                            </p>
+                          </div>
+                        </div>
+                        )
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
