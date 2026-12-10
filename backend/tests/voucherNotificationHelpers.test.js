@@ -52,7 +52,7 @@ describe('voucherNotificationHelpers', () => {
     }
     const message = buildVoucherWorkflowMessage(tx, { action: 'posted', actorName: 'ADMIN' })
     expect(message).toBe(
-      'Pay/2026/0052 · $12,500.00 USD to LOOP C Creditor · Rent Expense (9002) → Bank USD (101001) · Office rent · posted by ADMIN',
+      'Pay/2026/0052 · Office rent · $12,500.00 USD to LOOP C Creditor · Rent Expense (9002) → Bank USD (101001) · posted by ADMIN',
     )
   })
 
@@ -93,7 +93,7 @@ describe('voucherNotificationHelpers', () => {
       narration: 'Salary advance',
     })
     expect(message).toBe(
-      'Jv/2026/0020 · $3,000.00 USD · advance payment-payroll (620001) → LOOP C Creditor (2308) · Salary advance',
+      'Jv/2026/0020 · Salary advance · $3,000.00 USD · advance payment-payroll (620001) → LOOP C Creditor (2308)',
     )
   })
 

@@ -143,11 +143,11 @@ function buildVoucherWorkflowMessage(tx, { action, actorName = '', comment = '' 
 
   const parts = []
   if (ref) parts.push(ref)
+  if (narration) parts.push(narration)
   parts.push(counterparty ? `${amount} ${counterparty}` : amount)
   if (debit && credit) parts.push(`${debit} → ${credit}`)
   else if (debit) parts.push(`DR ${debit}`)
   else if (credit) parts.push(`CR ${credit}`)
-  if (narration) parts.push(narration)
   if (actor) parts.push(`${verb} by ${actor}`)
 
   let message = parts.join(' · ')
@@ -176,11 +176,13 @@ function buildJvPostedMessage({
   const credit = String(creditLabel || '').trim()
   const detail = String(narration || '').trim()
 
-  const parts = [ref, money]
+  // Doc no + narration first so the bell list shows what the JV is about.
+  const parts = [ref]
+  if (detail) parts.push(detail)
+  parts.push(money)
   if (debit && credit) parts.push(`${debit} → ${credit}`)
   else if (debit) parts.push(`DR ${debit}`)
   else if (credit) parts.push(`CR ${credit}`)
-  if (detail) parts.push(detail)
 
   return truncateNotificationBody(parts.join(' · '))
 }

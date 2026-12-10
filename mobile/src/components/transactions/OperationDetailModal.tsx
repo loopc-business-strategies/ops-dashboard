@@ -34,13 +34,6 @@ function resolveAccountDisplay(
   return formatJvAccountLabel({ accountCode: code, accountName: name }) || code
 }
 
-function splitAccountLabels(summary = ''): string[] {
-  return String(summary || '')
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part && part !== '—')
-}
-
 export default function OperationDetailModal({
   entry,
   styles,
@@ -192,18 +185,6 @@ function JvDetail({
   onClose: () => void
 }) {
   const v = entry.voucher
-  const debitLabels = splitAccountLabels(v.debitAccounts).map((label) => {
-    const code = label.split(/\s+[—–\-]\s+/)[0]?.trim() || label
-    if (label.includes('—') || label.includes('–') || label.includes(' - ')) return label
-    const name = namesByCode.get(code) || ''
-    return formatJvAccountLabel({ accountCode: code, accountName: name }) || label
-  })
-  const creditLabels = splitAccountLabels(v.creditAccounts).map((label) => {
-    const code = label.split(/\s+[—–\-]\s+/)[0]?.trim() || label
-    if (label.includes('—') || label.includes('–') || label.includes(' - ')) return label
-    const name = namesByCode.get(code) || ''
-    return formatJvAccountLabel({ accountCode: code, accountName: name }) || label
-  })
 
   return (
     <>
@@ -220,24 +201,6 @@ function JvDetail({
         styles={styles}
       />
       <DetailRow label="Narration" value={v.narration} styles={styles} />
-      <DetailRow label="Lines" value={String(v.lineCount)} styles={styles} />
-
-      <Text style={[styles.detailLine, styles.detailLabel]}>Debit accounts</Text>
-      {debitLabels.length ? (
-        debitLabels.map((label) => (
-          <Text key={`dr-${label}`} style={styles.detailLine}>{label}</Text>
-        ))
-      ) : (
-        <Text style={styles.detailLine}>—</Text>
-      )}
-      <Text style={[styles.detailLine, styles.detailLabel]}>Credit accounts</Text>
-      {creditLabels.length ? (
-        creditLabels.map((label) => (
-          <Text key={`cr-${label}`} style={styles.detailLine}>{label}</Text>
-        ))
-      ) : (
-        <Text style={styles.detailLine}>—</Text>
-      )}
 
       {(v.entries || []).length > 0 ? (
         <View style={{ marginTop: 4, marginBottom: 4 }}>

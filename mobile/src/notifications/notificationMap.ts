@@ -31,11 +31,21 @@ function voucherActionTitle(notificationType: string, voucherType: string): stri
   return ''
 }
 
+function appendNarration(message: string, narration: string): string {
+  const msg = String(message || '').trim()
+  const detail = String(narration || '').trim()
+  if (!detail) return msg
+  if (!msg) return detail
+  if (msg.toLowerCase().includes(detail.toLowerCase())) return msg
+  const parts = msg.split(' · ')
+  if (parts.length >= 2 && /^(jv|bnkjv|pay|rec|pur|sal)\b/i.test(parts[0])) {
+    return [parts[0], detail, ...parts.slice(1)].join(' · ')
+  }
+  return `${msg} · ${detail}`
+}
+
 function fallbackVoucherMessage(data: Record<string, unknown>): string {
   const message = typeof data.message === 'string' ? data.message.trim() : ''
-  if (message) return message
-
-  const parts: string[] = []
   const vocNo = typeof data.vocNo === 'string' ? data.vocNo.trim() : ''
   const formattedAmount = typeof data.formattedAmount === 'string' ? data.formattedAmount.trim() : ''
   const partyLabel = typeof data.partyLabel === 'string' ? data.partyLabel.trim() : ''
@@ -43,13 +53,16 @@ function fallbackVoucherMessage(data: Record<string, unknown>): string {
   const creditAccountName = typeof data.creditAccountName === 'string' ? data.creditAccountName.trim() : ''
   const narration = typeof data.narration === 'string' ? data.narration.trim() : ''
 
+  if (message) return appendNarration(message, narration)
+
+  const parts: string[] = []
   if (vocNo) parts.push(vocNo)
+  if (narration) parts.push(narration)
   if (formattedAmount) parts.push(formattedAmount)
   if (partyLabel) parts.push(partyLabel)
   if (debitAccountName && creditAccountName) parts.push(`${debitAccountName} → ${creditAccountName}`)
   else if (debitAccountName) parts.push(debitAccountName)
   else if (creditAccountName) parts.push(creditAccountName)
-  if (narration) parts.push(narration)
 
   return parts.join(' · ') || 'Notification received'
 }
