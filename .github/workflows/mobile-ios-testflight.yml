@@ -29,6 +29,48 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # ITMS-90725: App Store will require iOS 27 SDK (Xcode 27+) from April 2027.
+      # Prefer 27.2 to match mobile/eas.json production image; fall back to any 27.x.
+      - name: Select Xcode 27 (iOS 27 SDK)
+        run: |
+          set -euo pipefail
+          echo "Installed Xcode apps:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          selected=""
+          for candidate in \
+            /Applications/Xcode_27.2.app \
+            /Applications/Xcode_27.1.app \
+            /Applications/Xcode_27.0.1.app \
+            /Applications/Xcode_27.0.app \
+            /Applications/Xcode_27.app
+          do
+            if [[ -d "$candidate/Contents/Developer" ]]; then
+              selected="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$selected" ]]; then
+            # Last resort: newest installed Xcode whose version major is >= 27
+            while IFS= read -r app; do
+              [[ -z "$app" ]] && continue
+              ver="$(DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version 2>/dev/null | awk '/Xcode/ {print $2; exit}')"
+              major="${ver%%.*}"
+              if [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 27 )); then
+                selected="$app"
+                break
+              fi
+            done < <(ls -1d /Applications/Xcode*.app 2>/dev/null | sort -V -r)
+          fi
+          if [[ -z "$selected" ]]; then
+            echo "::error::Xcode 27+ not found (needed for iOS 27 SDK / ITMS-90725). Runner default:"
+            xcodebuild -version || true
+            exit 1
+          fi
+          sudo xcode-select -s "$selected/Contents/Developer"
+          echo "Selected $selected"
+          xcodebuild -version
+          echo "iPhoneOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
