@@ -8,7 +8,11 @@ import {
   useNotifications,
 } from '@/src/context/NotificationsContext'
 import { mapPayloadToItem } from '@/src/notifications/notificationMap'
-import { wantsInlineNotificationDetail } from '@/src/notifications/resolveNotificationRoute'
+import { notificationPayloadToDeepLink } from '@/src/notifications/notificationNavigation'
+import {
+  consumePendingNotificationDetail,
+  setPendingNotificationDetail,
+} from '@/src/notifications/pendingNotificationDetail'
 import { parseIncomingDeepLink } from './dashboardDeepLink'
 import { consumePendingDeepLink, setPendingDeepLink } from './pendingDeepLink'
 import { navigateDeepLink } from './deepLinkRouter'
@@ -29,12 +33,12 @@ function handleIncomingUrl(router: ReturnType<typeof useRouter>, rawUrl: string,
 
 /**
  * URL deep links keep screen routing.
- * OS push taps: report/gold/MT4 open an in-place detail sheet; other types open the bell list.
+ * OS push taps open the matching detail destination directly (voucher/JV/report/gold/etc).
  */
 export function useDeepLinkNavigation() {
   const router = useRouter()
   const { isAuthenticated, isLoading } = useAuth()
-  const { requestOpenInbox, requestOpenNotificationDetail } = useNotifications()
+  const { requestOpenNotificationDetail, markRead } = useNotifications()
   const didCheckColdPushRef = useRef(false)
 
   useEffect(() => {
@@ -43,6 +47,12 @@ export function useDeepLinkNavigation() {
     const pending = consumePendingDeepLink()
     if (pending && isAuthenticated) {
       navigateDeepLink(router, pending)
+    }
+
+    const pendingDetail = consumePendingNotificationDetail()
+    if (pendingDetail && isAuthenticated) {
+      if (pendingDetail.id) markRead(pendingDetail.id)
+      requestOpenNotificationDetail(pendingDetail)
     }
 
     let active = true
@@ -56,15 +66,33 @@ export function useDeepLinkNavigation() {
     })
 
     const openFromPush = (response: Notifications.NotificationResponse | null | undefined) => {
-      if (!isAuthenticated || !response?.notification) return
-      router.navigate('/(tabs)/home')
+      if (!response?.notification) return
       const payload = expoNotificationToPayload(response.notification)
       const item = mapPayloadToItem(payload)
-      if (wantsInlineNotificationDetail(item.type)) {
-        requestOpenNotificationDetail(item)
+      if (item.id) markRead(item.id)
+
+      // Voucher/JV/chat/ERP → that screen's detail. Report/gold/MT4/other → in-place detail sheet.
+      const deepLink = notificationPayloadToDeepLink(payload)
+      const hasScreenDeepLink = Boolean(deepLink && deepLink.screen !== 'home')
+
+      if (!isAuthenticated) {
+        if (hasScreenDeepLink && deepLink) {
+          setPendingDeepLink(deepLink)
+        } else {
+          setPendingNotificationDetail(item)
+        }
+        router.replace('/login')
         return
       }
-      requestOpenInbox()
+
+      if (hasScreenDeepLink && deepLink) {
+        navigateDeepLink(router, deepLink)
+        return
+      }
+
+      // Ensure tabs/header are mounted so the detail sheet can open.
+      router.navigate('/(tabs)/home')
+      requestOpenNotificationDetail(item)
     }
 
     // expo-notifications deep-link helpers are native-only.
@@ -88,5 +116,5 @@ export function useDeepLinkNavigation() {
       sub.remove()
       pushSub?.remove()
     }
-  }, [isAuthenticated, isLoading, router, requestOpenInbox, requestOpenNotificationDetail])
+  }, [isAuthenticated, isLoading, router, requestOpenNotificationDetail, markRead])
 }
