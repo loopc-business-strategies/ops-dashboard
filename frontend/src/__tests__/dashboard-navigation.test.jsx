@@ -102,9 +102,18 @@ vi.mock('../components/tabs/PlaceholderTab', () => ({
   ),
 }))
 vi.mock('../components/tabs/ERPTab', () => ({
-  default: ({ focusTab, jumpToTransactionId }) => (
-    <div>{`erp-tab-focus:${focusTab}`}{jumpToTransactionId ? `|jump:${jumpToTransactionId}` : ''}</div>
-  ),
+  default: ({ focusTab, jumpToTransactionId }) => {
+    const jumpId =
+      jumpToTransactionId && typeof jumpToTransactionId === 'object'
+        ? jumpToTransactionId.id
+        : jumpToTransactionId
+    return (
+      <div>
+        {`erp-tab-focus:${focusTab}`}
+        {jumpId ? `|jump:${jumpId}` : ''}
+      </div>
+    )
+  },
 }))
 
 function renderDashboard(initialEntry = '/dashboard') {

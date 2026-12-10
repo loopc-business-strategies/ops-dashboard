@@ -32,9 +32,8 @@ import { buildVoucherTypeConfigs } from './voucher/voucherTypeConfigs'
 import VoucherListPanel from './voucher/VoucherListPanel'
 import VoucherFixingModal from './voucher/VoucherFixingModal'
 import { useVoucherPrintModel } from './voucher/useVoucherPrintModel'
-import VoucherPrintPanel from './voucher/VoucherPrintPanel'
 import { getVoucherPrintMediaCss } from './voucher/voucherPrintStyles'
-import VoucherPreviewModal from './voucher/VoucherPreviewModal'
+import VoucherTabPrintOverlays from './voucher/VoucherTabPrintOverlays'
 import VoucherEditorPanel from './voucher/VoucherEditorPanel'
 import { useVoucherPendingOpen } from './voucher/useVoucherPendingOpen'
 import { isLikelyUnloadedReportBranding } from './erp/ERPBrandingUtils'
@@ -1588,17 +1587,11 @@ export default function VoucherTab({
         onPrintPreview={handlePrintPreview}
       />
     </div>
-
-    <VoucherPreviewModal
-      open={showVoucherPreview}
-      onClose={() => setShowVoucherPreview(false)}
-      mode="live"
-      title={printModel.printTitle || 'Voucher Preview'}
+    <VoucherTabPrintOverlays
+      showVoucherPreview={showVoucherPreview}
+      onClosePreview={() => setShowVoucherPreview(false)}
       printModel={printModel}
-      onPrint={() => window.print()}
     />
-
-    <VoucherPrintPanel printModel={printModel} />
     </>
   )
 }
