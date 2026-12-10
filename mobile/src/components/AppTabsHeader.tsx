@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import NotificationDetailSheet from '@/src/components/notifications/NotificationDetailSheet'
 import { SymbolView } from 'expo-symbols'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -22,7 +23,10 @@ import {
 } from '@/src/api/notificationPreferences'
 import { LiveMetalPricesBar } from '@/src/components/dashboard/LiveMetalPricesBar'
 import { navigateDeepLink } from '@/src/navigation/deepLinkRouter'
-import { resolveMobileNotificationRoute } from '@/src/notifications/resolveNotificationRoute'
+import {
+  resolveMobileNotificationRoute,
+  wantsInlineNotificationDetail,
+} from '@/src/notifications/resolveNotificationRoute'
 
 export type AppTabsHeaderProps = {
   options: { title?: string }
@@ -203,9 +207,20 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
   const title = titleKey ? t(titleKey) : String(options.title ?? '').trim() || route.name
   const showLivePricesInHeader = route.name === 'home'
   const { unreadCount: chatUnreadCount } = useChat()
-  const { items, unreadCount, markRead, markAllRead, refreshInbox, inboxOpenNonce } = useNotifications()
+  const {
+    items,
+    unreadCount,
+    markRead,
+    markAllRead,
+    refreshInbox,
+    inboxOpenNonce,
+    pendingDetailItem,
+    pendingDetailNonce,
+    clearPendingNotificationDetail,
+  } = useNotifications()
   const [notifModalOpen, setNotifModalOpen] = useState(false)
   const [langModalOpen, setLangModalOpen] = useState(false)
+  const [detailItem, setDetailItem] = useState<AppNotificationItem | null>(null)
 
   // OS push tap → open Notifications list (newest first); row tap still deep-links.
   useEffect(() => {
@@ -214,10 +229,24 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
     void refreshInbox()
   }, [inboxOpenNonce, refreshInbox])
 
+  // Push / cold-start for report/gold/MT4 → open full detail sheet in place.
+  useEffect(() => {
+    if (!pendingDetailNonce || !pendingDetailItem) return
+    markRead(pendingDetailItem.id)
+    setNotifModalOpen(false)
+    setDetailItem(pendingDetailItem)
+    clearPendingNotificationDetail()
+  }, [pendingDetailNonce, pendingDetailItem, markRead, clearPendingNotificationDetail])
+
   const handleNotificationPress = (item: AppNotificationItem) => {
     markRead(item.id)
+    if (wantsInlineNotificationDetail(item.type)) {
+      setNotifModalOpen(false)
+      setDetailItem(item)
+      return
+    }
     const target = resolveMobileNotificationRoute(item)
-    if (!target) return
+    if (!target || target.screen === 'notification_detail') return
     setNotifModalOpen(false)
     if (target.screen === 'chat') {
       navigateDeepLink(router, { screen: 'chat', chatId: target.chatId })
@@ -405,6 +434,16 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <NotificationDetailSheet
+        item={detailItem}
+        styles={styles}
+        closeLabel={t('close')}
+        justNowLabel={t('justNow')}
+        bottomInset={insets.bottom}
+        formatRelativeTime={formatRelativeTime}
+        onClose={() => setDetailItem(null)}
+      />
     </View>
   )
 }

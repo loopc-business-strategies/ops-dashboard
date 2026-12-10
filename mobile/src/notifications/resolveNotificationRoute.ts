@@ -6,7 +6,15 @@ export type MobileNotificationRoute =
   | { screen: 'home' }
   | { screen: 'settings' }
   | { screen: 'erp'; account?: string; view?: string; erpSubTab?: string }
+  /** Show full notification body in-place (no tab navigation). */
+  | { screen: 'notification_detail' }
   | null
+
+/** Daily report / gold / MT4 alerts open a detail sheet instead of jumping tabs. */
+export function wantsInlineNotificationDetail(type: string): boolean {
+  const t = String(type || '').trim()
+  return t === 'report_digest' || t === 'gold_price_alert' || t === 'mt4_feed_alert'
+}
 
 function resolveChatTargetId(data: Record<string, unknown>, type: string): string | null {
   if (type !== 'chat_message' && type !== 'chat_mention') return null
@@ -77,13 +85,8 @@ export function resolveMobileNotificationRoute(item: AppNotificationItem): Mobil
     return { screen: 'transactions', ...(vocNo ? { vocNo } : {}) }
   }
 
-  if (type === 'report_digest') {
-    // Digest body is the report; Home shows live prices / inventory / ops widgets.
-    return { screen: 'home' }
-  }
-
-  if (type === 'gold_price_alert' || type === 'mt4_feed_alert') {
-    return { screen: 'home' }
+  if (wantsInlineNotificationDetail(type)) {
+    return { screen: 'notification_detail' }
   }
 
   if (type === 'task_due' || type === 'task_overdue') {

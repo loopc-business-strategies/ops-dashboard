@@ -63,6 +63,11 @@ type NotificationsContextValue = {
   /** Bumped when an OS push is tapped — header opens the bell list (newest first). */
   inboxOpenNonce: number
   requestOpenInbox: () => void
+  /** Set when a push/bell should open the in-place detail sheet (report / gold / MT4). */
+  pendingDetailItem: AppNotificationItem | null
+  pendingDetailNonce: number
+  requestOpenNotificationDetail: (item: AppNotificationItem) => void
+  clearPendingNotificationDetail: () => void
 }
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(null)
@@ -73,6 +78,8 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   const sessionReady = useTenantSessionReady()
   const [items, setItems] = useState<AppNotificationItem[]>([])
   const [inboxOpenNonce, setInboxOpenNonce] = useState(0)
+  const [pendingDetailItem, setPendingDetailItem] = useState<AppNotificationItem | null>(null)
+  const [pendingDetailNonce, setPendingDetailNonce] = useState(0)
   const seenPushIdsRef = useRef<Set<string>>(new Set())
   const pushBootstrapRef = useRef(false)
   const tokenRef = useRef(token)
@@ -97,6 +104,17 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     setInboxOpenNonce((n) => n + 1)
     void refreshInbox()
   }, [refreshInbox])
+
+  const requestOpenNotificationDetail = useCallback((item: AppNotificationItem) => {
+    setPendingDetailItem(item)
+    setPendingDetailNonce((n) => n + 1)
+    setInboxOpenNonce((n) => n + 1)
+    void refreshInbox()
+  }, [refreshInbox])
+
+  const clearPendingNotificationDetail = useCallback(() => {
+    setPendingDetailItem(null)
+  }, [])
 
   useEffect(() => {
     if (!token || !user || !sessionReady) {
@@ -177,8 +195,24 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       refreshInbox,
       inboxOpenNonce,
       requestOpenInbox,
+      pendingDetailItem,
+      pendingDetailNonce,
+      requestOpenNotificationDetail,
+      clearPendingNotificationDetail,
     }),
-    [items, unreadCount, markRead, markAllRead, refreshInbox, inboxOpenNonce, requestOpenInbox],
+    [
+      items,
+      unreadCount,
+      markRead,
+      markAllRead,
+      refreshInbox,
+      inboxOpenNonce,
+      requestOpenInbox,
+      pendingDetailItem,
+      pendingDetailNonce,
+      requestOpenNotificationDetail,
+      clearPendingNotificationDetail,
+    ],
   )
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>

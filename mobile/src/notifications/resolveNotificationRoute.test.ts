@@ -59,15 +59,15 @@ describe('resolveMobileNotificationRoute', () => {
     }))).toEqual({ screen: 'erp', erpSubTab: 'enquiry', account: '1000' })
   })
 
-  it('routes report digest to Home', () => {
+  it('opens report digest as in-place notification detail', () => {
     expect(resolveMobileNotificationRoute(baseItem({ type: 'report_digest' }))).toEqual({
-      screen: 'home',
+      screen: 'notification_detail',
     })
   })
 
-  it('routes gold price alert to Home', () => {
+  it('opens gold price alert as in-place notification detail', () => {
     expect(resolveMobileNotificationRoute(baseItem({ type: 'gold_price_alert' }))).toEqual({
-      screen: 'home',
+      screen: 'notification_detail',
     })
   })
 })

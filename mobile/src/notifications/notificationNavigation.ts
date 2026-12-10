@@ -28,6 +28,11 @@ export function notificationPayloadToDeepLink(payload: NotificationPayload): Mob
     return { screen: 'home' }
   }
 
+  if (route.screen === 'notification_detail') {
+    // Handled in-app via NotificationDetailSheet (bell / push), not a tab route.
+    return null
+  }
+
   return {
     screen: 'erp',
     erpSubTab: route.erpSubTab,
