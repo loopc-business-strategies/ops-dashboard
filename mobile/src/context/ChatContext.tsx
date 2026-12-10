@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { AppState, type AppStateStatus } from 'react-native'
 import {
   createGroup as createGroupApi,
   createMessage,
@@ -113,13 +114,41 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }, [token])
 
   useEffect(() => {
-    if (!token || !sessionReady) return
+    if (!token || !sessionReady) return undefined
     setLoading(true)
-    refresh()
-    const interval = setInterval(() => {
-      refresh().catch(() => undefined)
-    }, 20000)
-    return () => clearInterval(interval)
+    void refresh()
+    // SSE carries live messages; HTTP poll is a slow safety net only while foregrounded.
+    const CHAT_POLL_MS = 60_000
+    let interval: ReturnType<typeof setInterval> | null = null
+    const appActiveRef = { current: AppState.currentState === 'active' }
+    const startPoll = () => {
+      if (interval) return
+      interval = setInterval(() => {
+        if (!appActiveRef.current) return
+        refresh().catch(() => undefined)
+      }, CHAT_POLL_MS)
+    }
+    const stopPoll = () => {
+      if (interval) {
+        clearInterval(interval)
+        interval = null
+      }
+    }
+    if (appActiveRef.current) startPoll()
+    const onAppState = (state: AppStateStatus) => {
+      appActiveRef.current = state === 'active'
+      if (state === 'active') {
+        startPoll()
+        refresh().catch(() => undefined)
+      } else {
+        stopPoll()
+      }
+    }
+    const sub = AppState.addEventListener('change', onAppState)
+    return () => {
+      stopPoll()
+      sub.remove()
+    }
   }, [token, sessionReady, companyCode, refresh])
 
   useEffect(() => {

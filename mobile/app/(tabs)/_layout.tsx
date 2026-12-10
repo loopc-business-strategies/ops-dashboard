@@ -17,6 +17,10 @@ const TAB_INNER_HEIGHT = Platform.OS === 'ios' ? 56 : 48
  */
 const ANDROID_TAB_BAR_BOTTOM_MIN = 52
 
+function renderAppTabsHeader(props: { options: { title?: string }; route: { name: string } }) {
+  return <AppTabsHeader options={props.options} route={props.route} />
+}
+
 export default function TabLayout() {
   const insets = useSafeAreaInsets()
   const bootBottom = initialWindowMetrics?.insets.bottom ?? 0
@@ -45,9 +49,10 @@ export default function TabLayout() {
       key={tenantSessionKey}
       screenOptions={{
         headerShown: true,
-        header: (props) => (
-          <AppTabsHeader options={props.options} route={props.route} />
-        ),
+        header: renderAppTabsHeader,
+        // Keep inactive tabs mounted but frozen — instant switch, less JS work.
+        lazy: true,
+        freezeOnBlur: true,
         headerShadowVisible: false,
         headerStyle: { backgroundColor: branding.colors.primary },
         headerTintColor: '#FFFFFF',

@@ -16,10 +16,12 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { useTenant } from '@/src/context/TenantContext'
 import { useTenantSessionReady } from '@/src/hooks/useTenantSessionReady'
 import { useTenantSessionKey } from '@/src/hooks/useTenantSessionKey'
-import { useLiveMetalRates } from '@/src/hooks/useLiveMetalRates'
+import { useLiveMetalRatesRefresh } from '@/src/context/LiveMetalRatesContext'
 import { useErpLiveMetalSpotPrices } from '@/src/hooks/useErpLiveMetalSpotPrices'
 import { fetchDashboard, type DashboardPayload } from '@/src/api/dashboard'
 import { fetchCurrencies, resolveBaseCurrencyCode } from '@/src/api/currencies'
+
+const HOME_STALE_MS = 60_000
 
 export default function HomeScreen() {
   const { token } = useAuth()
@@ -29,8 +31,11 @@ export default function HomeScreen() {
   const tenantSessionKey = useTenantSessionKey()
   const tenantSessionKeyRef = useRef(tenantSessionKey)
   tenantSessionKeyRef.current = tenantSessionKey
-  const { refresh: refreshLiveMetalRates } = useLiveMetalRates()
+  const refreshLiveMetalRates = useLiveMetalRatesRefresh()
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null)
+  const dashboardRef = useRef<DashboardPayload | null>(null)
+  dashboardRef.current = dashboard
+  const lastLoadedAtRef = useRef(0)
   const [baseCurrencyCode, setBaseCurrencyCode] = useState('USD')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -39,46 +44,59 @@ export default function HomeScreen() {
 
   useEffect(() => {
     setDashboard(null)
+    dashboardRef.current = null
+    lastLoadedAtRef.current = 0
     setError('')
     setLoading(true)
   }, [tenantSessionKey])
 
-  const load = useCallback(async (isRefresh = false) => {
+  const load = useCallback(async (mode: 'blocking' | 'silent' | 'pull' = 'blocking') => {
     if (!token || !sessionReady) {
       setLoading(false)
       setRefreshing(false)
       return
     }
     const sessionAtStart = tenantSessionKeyRef.current
-    if (isRefresh) setRefreshing(true)
-    else setLoading(true)
-    setError('')
+    if (mode === 'pull') setRefreshing(true)
+    else if (mode === 'blocking') setLoading(true)
+    if (mode !== 'silent') setError('')
     try {
       const [dash, currenciesRes] = await Promise.all([
         fetchDashboard(token),
         fetchCurrencies(token).catch(() => null),
-        isRefresh ? refreshLiveMetalRates() : Promise.resolve(),
+        mode === 'pull' ? refreshLiveMetalRates() : Promise.resolve(),
       ])
       if (sessionAtStart !== tenantSessionKeyRef.current) return
       setDashboard(dash)
+      dashboardRef.current = dash
+      lastLoadedAtRef.current = Date.now()
       if (currenciesRes) {
         setBaseCurrencyCode(resolveBaseCurrencyCode(currenciesRes.currencies, 'USD'))
       }
       setRefreshKey((k) => k + 1)
     } catch (err) {
       if (sessionAtStart !== tenantSessionKeyRef.current) return
-      setError(err instanceof Error ? err.message : t('homeLoadFailed'))
+      if (mode !== 'silent' || !dashboardRef.current) {
+        setError(err instanceof Error ? err.message : t('homeLoadFailed'))
+      }
     } finally {
       if (sessionAtStart === tenantSessionKeyRef.current) {
         setLoading(false)
         setRefreshing(false)
       }
     }
-  }, [token, sessionReady, tenantSessionKey, refreshLiveMetalRates, t])
+  }, [token, sessionReady, refreshLiveMetalRates, t])
 
+  // Instant tab return: keep cached dashboard; only block on first load.
   useFocusEffect(
     useCallback(() => {
-      load(false)
+      if (!dashboardRef.current) {
+        void load('blocking')
+        return
+      }
+      if (Date.now() - lastLoadedAtRef.current >= HOME_STALE_MS) {
+        void load('silent')
+      }
     }, [load]),
   )
 
@@ -98,7 +116,7 @@ export default function HomeScreen() {
     <ScrollView
       style={[styles.root, { backgroundColor: branding.colors.background }]}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load('pull')} />}
     >
       {loading && !refreshing && !dashboard ? (
         <View style={styles.centerInline}>

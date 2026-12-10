@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -46,6 +47,8 @@ type LiveMetalRatesContextValue = {
 }
 
 const LiveMetalRatesContext = createContext<LiveMetalRatesContextValue | null>(null)
+/** Stable actions only — avoids re-rendering Home on every price tick. */
+const LiveMetalRatesActionsContext = createContext<{ refresh: () => Promise<void> } | null>(null)
 
 function normalizeInboundRates(rates: Record<string, unknown> | null | undefined) {
   if (!rates || typeof rates !== 'object') return null
@@ -158,8 +161,25 @@ function useLiveMetalRatesState(
 
   const schedulePollRef = useRef(() => {})
 
+  const clearPollTimer = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+    pollIntervalMsRef.current = null
+  }, [])
+
   const schedulePoll = useCallback(() => {
-    const intervalMs = resolveLiveMetalPollIntervalMs(streamConnectedRef.current, sourceRef.current)
+    if (!enabled || !appActiveRef.current) {
+      clearPollTimer()
+      return
+    }
+
+    const intervalMs = resolveLiveMetalPollIntervalMs(
+      streamConnectedRef.current,
+      sourceRef.current,
+      socketConnectedRef.current,
+    )
     const needsReset = pollIntervalMsRef.current !== intervalMs || !pollTimerRef.current
     pollIntervalMsRef.current = intervalMs
 
@@ -169,26 +189,22 @@ function useLiveMetalRatesState(
       clearInterval(pollTimerRef.current)
       pollTimerRef.current = null
     }
-    if (!enabled) return
 
     void load()
     pollTimerRef.current = setInterval(() => {
+      if (!appActiveRef.current) return
       void load()
     }, intervalMs)
-  }, [enabled, load])
+  }, [clearPollTimer, enabled, load])
 
   schedulePollRef.current = schedulePoll
 
   useEffect(() => {
     schedulePoll()
     return () => {
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current)
-        pollTimerRef.current = null
-      }
-      pollIntervalMsRef.current = null
+      clearPollTimer()
     }
-  }, [schedulePoll])
+  }, [clearPollTimer, schedulePoll])
 
   useEffect(() => {
     if (!enabled) return undefined
@@ -196,12 +212,17 @@ function useLiveMetalRatesState(
     const handleAppState = (state: AppStateStatus) => {
       const active = state === 'active'
       appActiveRef.current = active
-      if (active) void load()
+      if (active) {
+        schedulePoll()
+        void load()
+      } else {
+        clearPollTimer()
+      }
     }
     const sub = AppState.addEventListener('change', handleAppState)
     appActiveRef.current = AppState.currentState === 'active'
     return () => sub.remove()
-  }, [enabled, load])
+  }, [clearPollTimer, enabled, load, schedulePoll])
 
   useEffect(() => {
     setSnapshot(EMPTY_SNAPSHOT)
@@ -280,9 +301,18 @@ export function LiveMetalRatesProvider({ children }: { children: React.ReactNode
   const sessionReady = useTenantSessionReady()
   const tenantSessionKey = useTenantSessionKey()
   const enabled = Boolean(token && isAuthenticated)
-  const value = useLiveMetalRatesState(token, enabled, companyCode, sessionReady, tenantSessionKey)
+  const state = useLiveMetalRatesState(token, enabled, companyCode, sessionReady, tenantSessionKey)
+  const value = useMemo(
+    () => ({ snapshot: state.snapshot, error: state.error, refresh: state.refresh }),
+    [state.snapshot, state.error, state.refresh],
+  )
+  const actions = useMemo(() => ({ refresh: state.refresh }), [state.refresh])
 
-  return <LiveMetalRatesContext.Provider value={value}>{children}</LiveMetalRatesContext.Provider>
+  return (
+    <LiveMetalRatesActionsContext.Provider value={actions}>
+      <LiveMetalRatesContext.Provider value={value}>{children}</LiveMetalRatesContext.Provider>
+    </LiveMetalRatesActionsContext.Provider>
+  )
 }
 
 export function useLiveMetalRates(): LiveMetalRatesContextValue {
@@ -291,6 +321,15 @@ export function useLiveMetalRates(): LiveMetalRatesContextValue {
     throw new Error('useLiveMetalRates must be used within LiveMetalRatesProvider')
   }
   return ctx
+}
+
+/** Subscribe only to refresh() — does not re-render when spot prices tick. */
+export function useLiveMetalRatesRefresh(): () => Promise<void> {
+  const ctx = useContext(LiveMetalRatesActionsContext)
+  if (!ctx) {
+    throw new Error('useLiveMetalRatesRefresh must be used within LiveMetalRatesProvider')
+  }
+  return ctx.refresh
 }
 
 export default LiveMetalRatesContext

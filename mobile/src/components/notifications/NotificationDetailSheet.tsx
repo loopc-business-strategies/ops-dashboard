@@ -92,7 +92,9 @@ export default function NotificationDetailSheet({
         ? mt4DetailRows(item!)
         : []
 
-  const body = String(item?.message || '').trim() || '—'
+  // Gold sheet already lists 1g / 1oz / 1kg — skip the duplicated message string.
+  const showBody = type !== 'gold_price_alert' || extraRows.length === 0
+  const body = showBody ? String(item?.message || '').trim() || '—' : ''
 
   return (
     <Modal visible={Boolean(item)} animationType="slide" transparent onRequestClose={onClose}>
@@ -117,7 +119,9 @@ export default function NotificationDetailSheet({
                 {extraRows.map((row) => (
                   <DetailRow key={row.label} label={row.label} value={row.value} styles={styles} />
                 ))}
-                <Text style={[styles.notifMsg, { marginBottom: 10 }]}>{body}</Text>
+                {showBody ? (
+                  <Text style={[styles.notifMsg, { marginBottom: 10 }]}>{body}</Text>
+                ) : null}
                 <Text style={styles.notifTime}>
                   {formatRelativeTime(item.createdAt, justNowLabel)}
                 </Text>

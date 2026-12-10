@@ -168,26 +168,41 @@ function formatMoneyAmount(n, digits = 2) {
 }
 
 /**
- * Push / inbox copy with 1g, 1oz (troy), and 1kg prices.
+ * Inbox one-liner, e.g. `Gold(USD) - 1g 121.76, 1oz 3,787.28, 1kg 121,763.72`
+ * Push uses a short title + unit body so lock-screen trays do not clip 1kg.
  * Stored MetalRate goldPrice is usually per gram (priceUnit G).
  */
-function formatGoldPriceAlertMessage(goldPrice, { priceUnit = 'G', currency = 'USD', changePct } = {}) {
+function formatGoldPriceUnits(goldPrice, priceUnit = 'G') {
   const perG = goldPricePerGram(goldPrice, priceUnit)
-  if (!(perG > 0)) return 'Gold price alert'
-  const cur = normalizeCurrency(currency)
+  if (!(perG > 0)) return ''
   const perOz = perG * TROY_OUNCE_GRAMS
   const perKg = perG * GRAMS_PER_KG
-  const units = `1g ${cur} ${formatMoneyAmount(perG)} · 1oz ${cur} ${formatMoneyAmount(perOz)} · 1kg ${cur} ${formatMoneyAmount(perKg)}`
+  return `1g ${formatMoneyAmount(perG)}, 1oz ${formatMoneyAmount(perOz)}, 1kg ${formatMoneyAmount(perKg)}`
+}
+
+function formatGoldPriceAlertMessage(goldPrice, { priceUnit = 'G', currency = 'USD', changePct } = {}) {
+  const units = formatGoldPriceUnits(goldPrice, priceUnit)
+  if (!units) return 'Gold price alert'
+  const cur = normalizeCurrency(currency)
   if (Number.isFinite(Number(changePct)) && Number(changePct) !== 0) {
     const pct = Number(changePct)
-    return `Gold ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% · ${units}`
+    return `Gold(${cur}) ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% - ${units}`
   }
-  return `Gold · ${units}`
+  return `Gold(${cur}) - ${units}`
 }
 
 function buildGoldPriceAlertPayload(goldPrice, opts = {}) {
   const perG = goldPricePerGram(goldPrice, opts.priceUnit)
   const cur = normalizeCurrency(opts.currency)
+  const units = formatGoldPriceUnits(goldPrice, opts.priceUnit)
+  const changePct = opts.changePct
+  const hasMove = Number.isFinite(Number(changePct)) && Number(changePct) !== 0
+  const pctLabel = hasMove
+    ? `${Number(changePct) >= 0 ? '+' : ''}${Number(changePct).toFixed(2)}%`
+    : ''
+  // Title stays short; body ~40 chars so Android/iOS collapsed banners keep 1g+1oz+1kg.
+  const pushTitle = hasMove ? `Gold(${cur}) ${pctLabel}` : `Gold(${cur})`
+  const pushBody = units || 'Gold price alert'
   return {
     price: perG,
     unit: 'G',
@@ -195,8 +210,10 @@ function buildGoldPriceAlertPayload(goldPrice, opts = {}) {
     pricePerGram: perG,
     pricePerOz: perG > 0 ? perG * TROY_OUNCE_GRAMS : 0,
     pricePerKg: perG > 0 ? perG * GRAMS_PER_KG : 0,
-    changePct: opts.changePct,
+    changePct,
     message: formatGoldPriceAlertMessage(goldPrice, opts),
+    pushTitle,
+    pushBody,
   }
 }
 
@@ -209,6 +226,7 @@ module.exports = {
   resolveBridgeFanoutTenants,
   upsertBridgeRatesForTenant,
   goldPricePerGram,
+  formatGoldPriceUnits,
   formatGoldPriceAlertMessage,
   buildGoldPriceAlertPayload,
 }

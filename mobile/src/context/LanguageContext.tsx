@@ -80,11 +80,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const switchLanguage = useCallback(async (code: LangCode) => {
     const next = normalizeLang(code)
     setLangCode(next)
-    try {
-      await setSecureItem(STORAGE_KEY, next)
-    } catch {
+    // Persist off the critical path so language chips feel instant.
+    void setSecureItem(STORAGE_KEY, next).catch(() => {
       /* ignore persistence errors */
-    }
+    })
   }, [])
 
   const t = useCallback(

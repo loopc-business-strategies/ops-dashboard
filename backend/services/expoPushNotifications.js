@@ -63,7 +63,12 @@ function buildCopy(type, data = {}) {
     }
     // Typed alerts with a message must keep their real titles (not fall through to "Nexa").
     if (String(type || '') === 'gold_price_alert') {
-      return { title: 'Gold price alert', body: msg.slice(0, MAX_BODY) }
+      const pushTitle = String(data.pushTitle || '').trim()
+      const pushBody = String(data.pushBody || '').trim()
+      return {
+        title: (pushTitle || 'Gold price alert').slice(0, MAX_TITLE),
+        body: (pushBody || msg || 'Gold price moved significantly.').slice(0, MAX_BODY),
+      }
     }
     if (String(type || '') === 'mt4_feed_alert') {
       return {
@@ -111,8 +116,14 @@ function buildCopy(type, data = {}) {
       return { title: 'Vendor overdue', body: (msg || String(data.vendorName || 'Vendor payment overdue')).slice(0, MAX_BODY) }
     case 'report_digest':
       return { title: String(data.title || `${MOBILE_APP_NAME} report`).slice(0, MAX_TITLE), body: (msg || 'Daily report').slice(0, MAX_BODY) }
-    case 'gold_price_alert':
-      return { title: 'Gold price alert', body: (msg || 'Gold price moved significantly.').slice(0, MAX_BODY) }
+    case 'gold_price_alert': {
+      const pushTitle = String(data.pushTitle || '').trim()
+      const pushBody = String(data.pushBody || '').trim()
+      return {
+        title: (pushTitle || 'Gold price alert').slice(0, MAX_TITLE),
+        body: (pushBody || msg || 'Gold price moved significantly.').slice(0, MAX_BODY),
+      }
+    }
     case 'mt4_feed_alert':
       return {
         title: data.status === 'online' ? 'MT4 prices back' : 'MT4 price feed offline',

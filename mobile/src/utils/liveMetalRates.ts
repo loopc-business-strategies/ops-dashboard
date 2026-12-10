@@ -1,14 +1,19 @@
-export const MT4_LIVE_POLL_MS = 1_000
+/** Fallback HTTP poll when Socket/SSE/market stream are down (was 1s — drained battery). */
+export const MT4_LIVE_POLL_MS = 15_000
+/** Slow safety poll while realtime channels are connected. */
 export const LIVE_METAL_POLL_STREAM_MS = 60_000
 export const LIVE_METAL_RATE_LIMIT_BACKOFF_MS = 90_000
 export const MT4_BRIDGE_SOURCE = 'mt4-bridge'
 export const TOPBAR_MARKET_PARAMS = { currency: 'USD', unit: 'toz' }
 
-export function resolveLiveMetalPollIntervalMs(isMarketStreamConnected: boolean, source = '') {
-  if (isMt4BridgeRates({ source })) return MT4_LIVE_POLL_MS
-  if (isMarketStreamConnected && source && !isMt4BridgeRates({ source })) {
-    return LIVE_METAL_POLL_STREAM_MS
-  }
+export function resolveLiveMetalPollIntervalMs(
+  isMarketStreamConnected: boolean,
+  source = '',
+  isSocketConnected = false,
+) {
+  if (isSocketConnected || isMarketStreamConnected) return LIVE_METAL_POLL_STREAM_MS
+  // No realtime: still avoid 1Hz hammering — push/SSE should carry ticks when available.
+  void source
   return MT4_LIVE_POLL_MS
 }
 

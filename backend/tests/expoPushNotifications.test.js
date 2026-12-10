@@ -45,9 +45,20 @@ describe('expoPushNotifications', () => {
     expect(buildCopy('report_digest', { title: `${MOBILE_APP_NAME} report`, message: 'line1' }).title).toBe(`${MOBILE_APP_NAME} report`)
     expect(buildCopy('report_digest', { message: 'line1' }).title).toBe(`${MOBILE_APP_NAME} report`)
     expect(buildCopy('gold_price_alert', { message: '' }).title).toBe('Gold price alert')
-    expect(buildCopy('gold_price_alert', { message: 'Gold · 1g USD 121.08 · 1oz USD 3,766.01 · 1kg USD 121,080.00' }).title).toBe('Gold price alert')
-    expect(buildCopy('gold_price_alert', { message: 'Gold · 1g USD 121.08 · 1oz USD 3,766.01 · 1kg USD 121,080.00' }).body).toContain('1g USD 121.08')
-    expect(buildCopy('gold_price_alert', { message: 'Gold · 1g USD 121.08 · 1oz USD 3,766.01 · 1kg USD 121,080.00' }).body).toContain('1oz')
-    expect(buildCopy('gold_price_alert', { message: 'Gold · 1g USD 121.08 · 1oz USD 3,766.01 · 1kg USD 121,080.00' }).body).toContain('1kg')
+    expect(buildCopy('gold_price_alert', {
+      message: 'Gold(USD) - 1g 121.08, 1oz 3,766.01, 1kg 121,080.00',
+      pushTitle: 'Gold(USD)',
+      pushBody: '1g 121.08, 1oz 3,766.01, 1kg 121,080.00',
+    }).title).toBe('Gold(USD)')
+    expect(buildCopy('gold_price_alert', {
+      message: 'Gold(USD) - 1g 121.08, 1oz 3,766.01, 1kg 121,080.00',
+      pushTitle: 'Gold(USD)',
+      pushBody: '1g 121.08, 1oz 3,766.01, 1kg 121,080.00',
+    }).body).toBe('1g 121.08, 1oz 3,766.01, 1kg 121,080.00')
+    expect(buildCopy('gold_price_alert', {
+      message: 'Gold(USD) - 1g 121.08, 1oz 3,766.01, 1kg 121,080.00',
+      pushTitle: 'Gold(USD)',
+      pushBody: '1g 121.08, 1oz 3,766.01, 1kg 121,080.00',
+    }).body.length).toBeLessThanOrEqual(48)
   })
 })

@@ -276,21 +276,24 @@ export function AppTabsHeader({ options, route }: AppTabsHeaderProps) {
     })
   }
 
-  const handleSelectLanguage = async (code: LangCode) => {
-    await switchLanguage(code)
+  const handleSelectLanguage = (code: LangCode) => {
+    // Instant UI: close + switch locally; persist + digest sync in background.
     setLangModalOpen(false)
+    void switchLanguage(code)
     if (!token) return
-    try {
-      const data = await fetchNotificationPreferences(token)
-      const prefs = data.notificationPreferences
-      await saveNotificationPreferences(token, {
-        ...prefs,
-        language: code,
-        reportDigest: { ...prefs.reportDigest, language: code },
-      })
-    } catch {
-      /* language still applies locally for UI; digest sync can retry from Settings */
-    }
+    void (async () => {
+      try {
+        const data = await fetchNotificationPreferences(token)
+        const prefs = data.notificationPreferences
+        await saveNotificationPreferences(token, {
+          ...prefs,
+          language: code,
+          reportDigest: { ...prefs.reportDigest, language: code },
+        })
+      } catch {
+        /* language still applies locally for UI; digest sync can retry from Settings */
+      }
+    })()
   }
 
   const renderRow = ({ item }: { item: AppNotificationItem }) => (

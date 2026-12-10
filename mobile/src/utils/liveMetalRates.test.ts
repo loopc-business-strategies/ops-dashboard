@@ -53,10 +53,11 @@ describe('liveMetalRates helpers', () => {
     expect(isMt4BridgeRates({ source: 'metals.dev' })).toBe(false)
   })
 
-  test('resolveLiveMetalPollIntervalMs keeps MT4 on fast poll', () => {
-    expect(resolveLiveMetalPollIntervalMs(true, 'mt4-bridge')).toBe(MT4_LIVE_POLL_MS)
-    expect(resolveLiveMetalPollIntervalMs(true, 'metals.dev')).toBe(LIVE_METAL_POLL_STREAM_MS)
-    expect(resolveLiveMetalPollIntervalMs(true, '')).toBe(MT4_LIVE_POLL_MS)
-    expect(MT4_LIVE_POLL_MS).toBe(1000)
+  test('resolveLiveMetalPollIntervalMs slows down when realtime is connected', () => {
+    expect(resolveLiveMetalPollIntervalMs(true, 'mt4-bridge', true)).toBe(LIVE_METAL_POLL_STREAM_MS)
+    expect(resolveLiveMetalPollIntervalMs(true, 'metals.dev', false)).toBe(LIVE_METAL_POLL_STREAM_MS)
+    expect(resolveLiveMetalPollIntervalMs(false, 'mt4-bridge', false)).toBe(MT4_LIVE_POLL_MS)
+    expect(resolveLiveMetalPollIntervalMs(false, '', false)).toBe(MT4_LIVE_POLL_MS)
+    expect(MT4_LIVE_POLL_MS).toBe(15_000)
   })
 })
