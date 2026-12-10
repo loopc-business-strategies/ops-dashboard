@@ -208,18 +208,10 @@ function JvDetail({
           {(v.entries || []).map((line, idx) => {
             const amount = Number(line?.amount || 0)
             const cur = String(line?.currency || entry.currency || 'USD').toUpperCase()
-            const lineNarration =
-              String(line?.notes || '').trim()
-              || String(line?.description || '')
-                .split(/\s+[—–\-]\s+/)
-                .slice(1)
-                .join(' — ')
-                .trim()
             return (
               <View key={line._id || `jv-line-${idx}`} style={{ marginBottom: 8 }}>
                 <Text style={styles.detailLine}>
                   {idx + 1}. {formatMoneyAmount(amount, cur, true)}
-                  {lineNarration ? ` · ${lineNarration}` : ''}
                 </Text>
                 <Text style={styles.detailLine}>
                   <Text style={styles.detailLabel}>DR </Text>
