@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    # Dedicated Xcode 27 image (iOS 27 SDK). macos-latest still ships Xcode 26.x only.
+    runs-on: xcode-27
     timeout-minutes: 90
     permissions:
       contents: read
