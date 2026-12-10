@@ -8,6 +8,10 @@ cd "$ROOT"
 : "${APPLE_TEAM_ID:?APPLE_TEAM_ID is required}"
 : "${IOS_BUNDLE_ID:=com.loopc.nexa}"
 
+PROFILE_NAME="${IOS_PROVISIONING_PROFILE_NAME:-Nexa App Store}"
+PROFILE_UUID="${IOS_PROVISIONING_PROFILE_UUID:-}"
+CODE_SIGN_IDENTITY="${IOS_CODE_SIGN_IDENTITY:-Apple Distribution}"
+
 echo "==> Prebuild iOS native project"
 npx expo prebuild --platform ios --non-interactive
 
@@ -18,6 +22,7 @@ if [[ -z "$WORKSPACE" ]]; then
 fi
 SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
 echo "Using workspace=$WORKSPACE scheme=$SCHEME"
+echo "Using team=$APPLE_TEAM_ID profile=\"$PROFILE_NAME\" uuid=${PROFILE_UUID:-unknown}"
 
 echo "==> CocoaPods"
 cd ios
@@ -27,26 +32,57 @@ cd "$ROOT"
 ARCHIVE_PATH="$ROOT/build/Nexa.xcarchive"
 EXPORT_PATH="$ROOT/build/export"
 IPA_PATH="$EXPORT_PATH/Nexa.ipa"
+EXPORT_OPTIONS="$ROOT/build/export-options.plist"
 mkdir -p "$ROOT/build"
 
+# Keep export options in sync with the installed profile name (EAS/local names often include a timestamp).
+cat > "$EXPORT_OPTIONS" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key>
+  <string>app-store</string>
+  <key>uploadSymbols</key>
+  <true/>
+  <key>signingStyle</key>
+  <string>manual</string>
+  <key>teamID</key>
+  <string>${APPLE_TEAM_ID}</string>
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>${IOS_BUNDLE_ID}</key>
+    <string>${PROFILE_NAME}</string>
+  </dict>
+</dict>
+</plist>
+EOF
+
+ARCHIVE_ARGS=(
+  -workspace "$WORKSPACE"
+  -scheme "$SCHEME"
+  -configuration Release
+  -archivePath "$ARCHIVE_PATH"
+  -destination 'generic/platform=iOS'
+  CODE_SIGN_STYLE=Manual
+  DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
+  PRODUCT_BUNDLE_IDENTIFIER="$IOS_BUNDLE_ID"
+  CODE_SIGN_IDENTITY="$CODE_SIGN_IDENTITY"
+  PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
+)
+if [[ -n "$PROFILE_UUID" ]]; then
+  ARCHIVE_ARGS+=(PROVISIONING_PROFILE="$PROFILE_UUID")
+fi
+
 echo "==> xcodebuild archive"
-xcodebuild \
-  -workspace "$WORKSPACE" \
-  -scheme "$SCHEME" \
-  -configuration Release \
-  -archivePath "$ARCHIVE_PATH" \
-  -destination 'generic/platform=iOS' \
-  CODE_SIGN_STYLE=Manual \
-  DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-  PRODUCT_BUNDLE_IDENTIFIER="$IOS_BUNDLE_ID" \
-  archive
+xcodebuild "${ARCHIVE_ARGS[@]}" archive
 
 echo "==> xcodebuild exportArchive"
 xcodebuild \
   -exportArchive \
   -archivePath "$ARCHIVE_PATH" \
   -exportPath "$EXPORT_PATH" \
-  -exportOptionsPlist "$ROOT/scripts/ios-export-options.plist"
+  -exportOptionsPlist "$EXPORT_OPTIONS"
 
 if [[ ! -f "$IPA_PATH" ]]; then
   FOUND="$(find "$EXPORT_PATH" -maxdepth 1 -name '*.ipa' | head -n 1)"

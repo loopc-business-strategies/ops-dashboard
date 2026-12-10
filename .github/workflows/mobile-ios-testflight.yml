@@ -96,12 +96,20 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          cp "$PP_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/
+          # Xcode resolves profiles by UUID filename, not the original download name.
+          PP_UUID=$(security cms -D -i "$PP_PATH" | plutil -extract UUID raw -o - -)
+          PP_NAME=$(security cms -D -i "$PP_PATH" | plutil -extract Name raw -o - -)
+          cp "$PP_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PP_UUID}.mobileprovision"
+          echo "Installed provisioning profile UUID=$PP_UUID Name=$PP_NAME"
+          echo "IOS_PROVISIONING_PROFILE_UUID=$PP_UUID" >> "$GITHUB_ENV"
+          echo "IOS_PROVISIONING_PROFILE_NAME=$PP_NAME" >> "$GITHUB_ENV"
 
       - name: Build iOS IPA
         working-directory: mobile
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_PROVISIONING_PROFILE_NAME: ${{ env.IOS_PROVISIONING_PROFILE_NAME }}
+          IOS_PROVISIONING_PROFILE_UUID: ${{ env.IOS_PROVISIONING_PROFILE_UUID }}
         run: chmod +x scripts/gha-ios-build.sh && ./scripts/gha-ios-build.sh
 
       - name: Upload IPA artifact
