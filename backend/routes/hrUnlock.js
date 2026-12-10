@@ -287,7 +287,7 @@ router.patch('/auth-credentials/active', protect, restrictTo('super_admin'), val
   }
 })
 
-// POST /api/hr/unlock — separate HR auth credentials authorize current user for 5 minutes
+// POST /api/hr/unlock — separate HR auth credentials authorize current user for 1 hour
 router.post('/unlock', protect, validateBody(unlockBodySchema), async (req, res) => {
   try {
     const { hrAdminUsername, hrAdminPassword } = req.body
@@ -354,7 +354,7 @@ router.post('/unlock', protect, validateBody(unlockBodySchema), async (req, res)
 
     res.json({
       success: true,
-      message: 'HR module unlocked for 5 minutes.',
+      message: 'HR module unlocked for 1 hour.',
       ...unlockStatus,
       unlockDurationMs: HR_UNLOCK_MS,
     })

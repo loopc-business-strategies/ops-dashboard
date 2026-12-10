@@ -1,6 +1,6 @@
 const HrUnlockSession = require('../../models/HrUnlockSession')
 
-const HR_UNLOCK_MS = 5 * 60 * 1000
+const HR_UNLOCK_MS = 60 * 60 * 1000
 
 function remainingMs(expiresAt, now = new Date()) {
   const end = new Date(expiresAt).getTime()

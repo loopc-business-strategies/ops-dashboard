@@ -2137,7 +2137,7 @@ function HrUnlockModal({ open, onClose }) {
           Unlock HR module
         </h3>
         <p className="mt-1.5 text-sm text-slate-500">
-          Enter the separate HR Admin username and password. Unlock lasts 5 minutes for your session.
+          Enter the separate HR Admin username and password. Unlock lasts 1 hour for your session.
         </p>
         <label className="mt-4 flex flex-col gap-1.5 text-xs font-semibold text-slate-500">
           HR Admin Username
@@ -2221,7 +2221,7 @@ function HrModuleLockChrome() {
                 : 'bg-emerald-50 text-emerald-800'
             }`}
           >
-            {locked ? 'HR Locked' : `Unlocked ${formatUnlockCountdown(remainingMs)}`}
+            {locked ? 'HR Locked' : `HR Unlocked ${formatUnlockCountdown(remainingMs)}`}
           </span>
           {!locked && approvedByName ? (
             <span className="text-xs text-slate-500">Approved by {approvedByName}</span>
