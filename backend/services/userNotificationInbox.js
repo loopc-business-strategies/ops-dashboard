@@ -47,7 +47,7 @@ async function loadJvNarrationByVocNo(tenantKey, vocNos = []) {
 
     const map = new Map()
     for (const row of rows) {
-      const head = String(row?.description || '').split(/\s+[—–\-]\s+/)[0]?.trim() || ''
+      const head = String(row?.description || '').split(/\s+[—–-]\s+/)[0]?.trim() || ''
       if (!head || map.has(head)) continue
       const narration = String(row?.notes || '').trim() || extractDescriptionDetail(row?.description)
       if (narration) map.set(head, narration)
