@@ -168,8 +168,8 @@ function formatMoneyAmount(n, digits = 2) {
 }
 
 /**
- * Inbox one-liner, e.g. `Gold(USD) - 1g 121.76, 1oz 3,787.28, 1kg 121,763.72`
- * Push uses a short title + unit body so lock-screen trays do not clip 1kg.
+ * Unit line: `1g 121.76   1oz 3,787.28   1kg 121,763.72`
+ * Push title is `Gold(USD)`; inbox message is title + newline + units.
  * Stored MetalRate goldPrice is usually per gram (priceUnit G).
  */
 function formatGoldPriceUnits(goldPrice, priceUnit = 'G') {
@@ -177,7 +177,7 @@ function formatGoldPriceUnits(goldPrice, priceUnit = 'G') {
   if (!(perG > 0)) return ''
   const perOz = perG * TROY_OUNCE_GRAMS
   const perKg = perG * GRAMS_PER_KG
-  return `1g ${formatMoneyAmount(perG)}, 1oz ${formatMoneyAmount(perOz)}, 1kg ${formatMoneyAmount(perKg)}`
+  return `1g ${formatMoneyAmount(perG)}   1oz ${formatMoneyAmount(perOz)}   1kg ${formatMoneyAmount(perKg)}`
 }
 
 function formatGoldPriceAlertMessage(goldPrice, { priceUnit = 'G', currency = 'USD', changePct } = {}) {
@@ -186,9 +186,9 @@ function formatGoldPriceAlertMessage(goldPrice, { priceUnit = 'G', currency = 'U
   const cur = normalizeCurrency(currency)
   if (Number.isFinite(Number(changePct)) && Number(changePct) !== 0) {
     const pct = Number(changePct)
-    return `Gold(${cur}) ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% - ${units}`
+    return `Gold(${cur}) ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%\n${units}`
   }
-  return `Gold(${cur}) - ${units}`
+  return `Gold(${cur})\n${units}`
 }
 
 function buildGoldPriceAlertPayload(goldPrice, opts = {}) {
@@ -200,7 +200,6 @@ function buildGoldPriceAlertPayload(goldPrice, opts = {}) {
   const pctLabel = hasMove
     ? `${Number(changePct) >= 0 ? '+' : ''}${Number(changePct).toFixed(2)}%`
     : ''
-  // Title stays short; body ~40 chars so Android/iOS collapsed banners keep 1g+1oz+1kg.
   const pushTitle = hasMove ? `Gold(${cur}) ${pctLabel}` : `Gold(${cur})`
   const pushBody = units || 'Gold price alert'
   return {

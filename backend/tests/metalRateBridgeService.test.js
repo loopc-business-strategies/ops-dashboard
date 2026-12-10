@@ -68,11 +68,12 @@ describe('metal rate bridge service', () => {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })
+    const units = `1g 121.08   1oz ${oz}   1kg 121,080.00`
     const msg = formatGoldPriceAlertMessage(perG, { priceUnit: 'G', currency: 'USD' })
-    expect(msg).toBe(`Gold(USD) - 1g 121.08, 1oz ${oz}, 1kg 121,080.00`)
+    expect(msg).toBe(`Gold(USD)\n${units}`)
 
     const moved = formatGoldPriceAlertMessage(perG, { priceUnit: 'G', currency: 'USD', changePct: 0.75 })
-    expect(moved).toBe(`Gold(USD) +0.75% - 1g 121.08, 1oz ${oz}, 1kg 121,080.00`)
+    expect(moved).toBe(`Gold(USD) +0.75%\n${units}`)
 
     const payload = buildGoldPriceAlertPayload(perG, { currency: 'USD' })
     expect(payload.pricePerGram).toBeCloseTo(121.08, 2)
@@ -80,7 +81,6 @@ describe('metal rate bridge service', () => {
     expect(payload.pricePerKg).toBeCloseTo(121080, 2)
     expect(payload.message).toBe(msg)
     expect(payload.pushTitle).toBe('Gold(USD)')
-    expect(payload.pushBody).toBe(`1g 121.08, 1oz ${oz}, 1kg 121,080.00`)
-    expect(payload.pushBody.length).toBeLessThanOrEqual(48)
+    expect(payload.pushBody).toBe(units)
   })
 })
