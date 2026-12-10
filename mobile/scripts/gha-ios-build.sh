@@ -12,6 +12,15 @@ PROFILE_NAME="${IOS_PROVISIONING_PROFILE_NAME:-Nexa App Store}"
 PROFILE_UUID="${IOS_PROVISIONING_PROFILE_UUID:-}"
 CODE_SIGN_IDENTITY="${IOS_CODE_SIGN_IDENTITY:-Apple Distribution}"
 
+# App Store Connect rejects uploads unless CFBundleVersion > last uploaded (was 9).
+# Prefer explicit IOS_BUILD_NUMBER; otherwise GITHUB_RUN_NUMBER + 10.
+if [[ -z "${IOS_BUILD_NUMBER:-}" ]]; then
+  IOS_BUILD_NUMBER="$(( ${GITHUB_RUN_NUMBER:-0} + 10 ))"
+fi
+export IOS_BUILD_NUMBER
+MARKETING_VERSION="${IOS_MARKETING_VERSION:-1.0.2}"
+echo "Using iOS buildNumber=${IOS_BUILD_NUMBER} marketingVersion=${MARKETING_VERSION}"
+
 echo "==> Prebuild iOS native project"
 npx expo prebuild --platform ios --non-interactive
 
@@ -69,6 +78,8 @@ ARCHIVE_ARGS=(
   PRODUCT_BUNDLE_IDENTIFIER="$IOS_BUNDLE_ID"
   CODE_SIGN_IDENTITY="$CODE_SIGN_IDENTITY"
   PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
+  CURRENT_PROJECT_VERSION="$IOS_BUILD_NUMBER"
+  MARKETING_VERSION="$MARKETING_VERSION"
 )
 if [[ -n "$PROFILE_UUID" ]]; then
   ARCHIVE_ARGS+=(PROVISIONING_PROFILE="$PROFILE_UUID")

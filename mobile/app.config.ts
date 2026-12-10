@@ -42,6 +42,8 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.loopc.nexa',
+    // App Store / TestFlight require a monotonically increasing CFBundleVersion.
+    buildNumber: String(process.env.IOS_BUILD_NUMBER || '10').trim() || '10',
     associatedDomains: PORTAL_HOSTS.map((host) => `applinks:${host}`),
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
