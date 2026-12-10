@@ -27,7 +27,14 @@ export type TransactionRow = {
     partyCode?: string
     refNo?: string
     vocNo?: string
-    lineItems?: Array<{ narration?: string; exp?: string; acCode?: string }>
+    lineItems?: Array<{
+      narration?: string
+      exp?: string
+      acCode?: string
+      totalAmount?: number
+      type?: string
+      currCode?: string
+    }>
   }
   attachments?: unknown[]
 }

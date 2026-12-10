@@ -545,7 +545,12 @@ export default function TransactionsScreen({
         />
       ) : null}
 
-      <OperationDetailModal entry={selectedEntry} styles={styles} onClose={() => setSelectedEntry(null)} />
+      <OperationDetailModal
+        entry={selectedEntry}
+        styles={styles}
+        accounts={accounts}
+        onClose={() => setSelectedEntry(null)}
+      />
     </View>
   )
 }

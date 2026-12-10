@@ -57,14 +57,36 @@ export function jvLedgerGroupKey(entry: LedgerEntryRow): string {
   return `id:${entry?._id}`
 }
 
-function summarizeJvLedgerAccountCodes(entries: LedgerEntryRow[], side: 'debit' | 'credit'): string {
-  const codes = new Set<string>()
+/** Format ledger account as `CODE — Name` (code only when name missing). */
+export function formatJvAccountLabel(account?: {
+  accountCode?: string
+  accountName?: string
+} | null): string {
+  const code = String(account?.accountCode || '').trim()
+  if (!code) return ''
+  const name = String(account?.accountName || '').trim()
+  return name ? `${code} — ${name}` : code
+}
+
+/** Unique DR/CR labels with account names for JV detail sheets and search. */
+function summarizeJvLedgerAccounts(entries: LedgerEntryRow[], side: 'debit' | 'credit'): string {
+  const byCode = new Map<string, string>()
   for (const entry of entries || []) {
     const account = side === 'debit' ? entry?.debitAccountId : entry?.creditAccountId
     const code = String(account?.accountCode || '').trim()
-    if (code) codes.add(code)
+    if (!code || byCode.has(code)) continue
+    byCode.set(code, formatJvAccountLabel(account) || code)
   }
-  return [...codes].sort((a, b) => a.localeCompare(b)).join(', ') || '—'
+  return [...byCode.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([, label]) => label)
+    .join(', ') || '—'
+}
+
+/** First account code from a summarize label list (handles `CODE — Name`). */
+export function firstJvAccountCode(summary = ''): string {
+  const head = String(summary || '').split(',')[0] || ''
+  return head.split(/\s+[—–\-]\s+/)[0]?.trim() || head.trim()
 }
 
 function sumJvLedgerBaseAmount(entries: LedgerEntryRow[] = []): number {
@@ -146,8 +168,8 @@ export function groupJvLedgerEntries(
       date: representative?.date,
       referenceType: representative?.referenceType,
       narration,
-      debitAccounts: summarizeJvLedgerAccountCodes(sorted, 'debit'),
-      creditAccounts: summarizeJvLedgerAccountCodes(sorted, 'credit'),
+      debitAccounts: summarizeJvLedgerAccounts(sorted, 'debit'),
+      creditAccounts: summarizeJvLedgerAccounts(sorted, 'credit'),
       totalBaseAmount: sumJvLedgerBaseAmount(sorted),
       documentCurrencyCode: documentFaceAmount != null ? repCur : '',
       documentFaceAmount,

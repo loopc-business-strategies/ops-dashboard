@@ -1,5 +1,5 @@
 import type { TransactionRow } from '@/src/api/transactions'
-import type { GroupedJvVoucher } from '@/src/utils/jvLedgerGrouping'
+import { firstJvAccountCode, type GroupedJvVoucher } from '@/src/utils/jvLedgerGrouping'
 import {
   apiTypeToLabel,
   isIncomeTransactionType,
@@ -259,7 +259,10 @@ function jvToOperation(voucher: GroupedJvVoucher, baseCurrency: string): Operati
     title,
     subtitle: jvType === 'bank_jv' ? 'Bank JV' : 'Normal JV',
     narration: narration && narration !== title ? narration : '',
-    accountRef: resolveAccountRef(voucher.debitAccounts.split(',')[0], voucher.creditAccounts.split(',')[0]),
+    accountRef: resolveAccountRef(
+      firstJvAccountCode(voucher.debitAccounts),
+      firstJvAccountCode(voucher.creditAccounts),
+    ),
     isOutcome: true,
     isIncome: false,
     voucher,

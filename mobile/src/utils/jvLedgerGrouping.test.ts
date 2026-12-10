@@ -40,6 +40,20 @@ describe('groupJvLedgerEntries', () => {
     expect(grouped[0].lineCount).toBe(2)
     expect(grouped[0].voucherNo).toBe('Jv/2026/0001')
     expect(grouped[0].totalBaseAmount).toBe(100)
+    expect(grouped[0].debitAccounts).toBe('1000 — Cash')
+    expect(grouped[0].creditAccounts).toBe('2000 — Payable')
+  })
+
+  test('account labels fall back to code when name missing', () => {
+    const grouped = groupJvLedgerEntries([
+      line({
+        _id: '1',
+        debitAccountId: { accountCode: '9002' },
+        creditAccountId: { accountCode: '100001', accountName: 'Cash on Hand' },
+      }),
+    ])
+    expect(grouped[0].debitAccounts).toBe('9002')
+    expect(grouped[0].creditAccounts).toBe('100001 — Cash on Hand')
   })
 
   test('excludes system FX adjustment journal rows', () => {
