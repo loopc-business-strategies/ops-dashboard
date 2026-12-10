@@ -41,6 +41,7 @@ function fallbackVoucherMessage(data: Record<string, unknown>): string {
   const partyLabel = typeof data.partyLabel === 'string' ? data.partyLabel.trim() : ''
   const debitAccountName = typeof data.debitAccountName === 'string' ? data.debitAccountName.trim() : ''
   const creditAccountName = typeof data.creditAccountName === 'string' ? data.creditAccountName.trim() : ''
+  const narration = typeof data.narration === 'string' ? data.narration.trim() : ''
 
   if (vocNo) parts.push(vocNo)
   if (formattedAmount) parts.push(formattedAmount)
@@ -48,6 +49,7 @@ function fallbackVoucherMessage(data: Record<string, unknown>): string {
   if (debitAccountName && creditAccountName) parts.push(`${debitAccountName} → ${creditAccountName}`)
   else if (debitAccountName) parts.push(debitAccountName)
   else if (creditAccountName) parts.push(creditAccountName)
+  if (narration) parts.push(narration)
 
   return parts.join(' · ') || 'Notification received'
 }

@@ -16,7 +16,7 @@ try {
   ExpoCtor = null
 }
 
-const MAX_BODY = 220
+const MAX_BODY = 240
 const MAX_TITLE = 80
 const ANDROID_CHANNEL_ID = 'default'
 

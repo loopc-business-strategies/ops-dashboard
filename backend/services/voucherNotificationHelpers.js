@@ -1,6 +1,7 @@
 const { formatAmount } = require('../shared/money')
 
-const MAX_NOTIFICATION_BODY = 220
+/** Expo / OS tray bodies are short; keep under common push body limits. */
+const MAX_NOTIFICATION_BODY = 240
 
 function formatNotificationMoney(amount, currency = 'USD') {
   const cur = String(currency || 'USD').trim().toUpperCase() || 'USD'
@@ -17,6 +18,33 @@ function formatNotificationAccountLabel(account) {
   const code = String(account.accountCode || '').trim()
   if (name && code) return `${name} (${code})`
   return name || code || ''
+}
+
+/** Narration / detail after DocNo in "Jv/2026/0318 — Taxi (Bringing Tools)". */
+function extractDescriptionDetail(description = '') {
+  const raw = String(description || '').trim()
+  if (!raw) return ''
+  if (raw.includes(' — ')) return raw.split(' — ').slice(1).join(' — ').trim()
+  if (raw.includes(' – ')) return raw.split(' – ').slice(1).join(' – ').trim()
+  const dashParts = raw.split(' - ')
+  if (dashParts.length > 1) return dashParts.slice(1).join(' - ').trim()
+  return ''
+}
+
+function resolveVoucherNarration(tx) {
+  const lines = Array.isArray(tx?.voucherMeta?.lineItems) ? tx.voucherMeta.lineItems : []
+  for (const line of lines) {
+    const fromLine = String(line?.narration || line?.exp || '').trim()
+    if (fromLine) return fromLine
+  }
+  const headerNarration = String(tx?.voucherMeta?.narration || '').trim()
+  if (headerNarration) return headerNarration
+  const description = String(tx?.description || '').trim()
+  if (!description) return ''
+  // Skip generic "Payment voucher" style descriptions.
+  const type = String(tx?.type || '').trim().toLowerCase()
+  if (type && description.toLowerCase() === `${type} voucher`) return ''
+  return description
 }
 
 function resolvePopulatedName(ref) {
@@ -109,10 +137,17 @@ function buildVoucherWorkflowMessage(tx, { action, actorName = '', comment = '' 
   const counterparty = resolveVoucherCounterpartyPhrase(tx, partyLabel)
   const actor = String(actorName || '').trim()
   const verb = actionPastTense(action)
+  const debit = formatNotificationAccountLabel(tx?.debitAccountId)
+  const credit = formatNotificationAccountLabel(tx?.creditAccountId)
+  const narration = resolveVoucherNarration(tx)
 
   const parts = []
   if (ref) parts.push(ref)
   parts.push(counterparty ? `${amount} ${counterparty}` : amount)
+  if (debit && credit) parts.push(`${debit} → ${credit}`)
+  else if (debit) parts.push(`DR ${debit}`)
+  else if (credit) parts.push(`CR ${credit}`)
+  if (narration) parts.push(narration)
   if (actor) parts.push(`${verb} by ${actor}`)
 
   let message = parts.join(' · ')
@@ -125,17 +160,27 @@ function buildVoucherWorkflowMessage(tx, { action, actorName = '', comment = '' 
   return truncateNotificationBody(message)
 }
 
-function buildJvPostedMessage({ vocNo = '', amount = 0, currency = 'USD', debitLabel = '', creditLabel = '', isBankJv = false } = {}) {
+function buildJvPostedMessage({
+  vocNo = '',
+  amount = 0,
+  currency = 'USD',
+  debitLabel = '',
+  creditLabel = '',
+  narration = '',
+  isBankJv = false,
+} = {}) {
   const label = isBankJv ? 'Bank JV' : 'JV'
   const ref = String(vocNo || '').trim() || label
   const money = formatNotificationMoney(amount, currency)
   const debit = String(debitLabel || '').trim()
   const credit = String(creditLabel || '').trim()
+  const detail = String(narration || '').trim()
 
   const parts = [ref, money]
   if (debit && credit) parts.push(`${debit} → ${credit}`)
-  else if (debit) parts.push(debit)
-  else if (credit) parts.push(credit)
+  else if (debit) parts.push(`DR ${debit}`)
+  else if (credit) parts.push(`CR ${credit}`)
+  if (detail) parts.push(detail)
 
   return truncateNotificationBody(parts.join(' · '))
 }
@@ -157,6 +202,8 @@ module.exports = {
   MAX_NOTIFICATION_BODY,
   formatNotificationMoney,
   formatNotificationAccountLabel,
+  extractDescriptionDetail,
+  resolveVoucherNarration,
   resolveVoucherRef,
   resolveVoucherPartyLabel,
   resolveVoucherFallbackAccountLabel,

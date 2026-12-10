@@ -5,6 +5,7 @@ const {
   formatNotificationMoney,
   formatNotificationAccountLabel,
   resolveVoucherPartyLabel,
+  resolveVoucherNarration,
   resolveVoucherRef,
   buildVoucherWorkflowMessage,
 } = require('./voucherNotificationHelpers')
@@ -71,6 +72,7 @@ function buildVoucherNotificationData(tx, extra = {}) {
   const partyLabel = resolveVoucherPartyLabel(tx)
   const debitAccountName = formatNotificationAccountLabel(tx?.debitAccountId)
   const creditAccountName = formatNotificationAccountLabel(tx?.creditAccountId)
+  const narration = resolveVoucherNarration(tx)
   const formattedAmount = formatNotificationMoney(amount, currency)
   const actorName = String(extra.actorName || '').trim()
   const action = String(extra.action || '').trim()
@@ -89,6 +91,7 @@ function buildVoucherNotificationData(tx, extra = {}) {
     partyLabel,
     debitAccountName,
     creditAccountName,
+    narration,
     formattedAmount,
     status: tx?.status,
     actorName,

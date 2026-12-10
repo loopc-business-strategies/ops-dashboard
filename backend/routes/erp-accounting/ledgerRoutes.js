@@ -10,6 +10,7 @@ const {
   formatNotificationAccountLabel,
   formatNotificationMoney,
   buildJvPostedMessage,
+  extractDescriptionDetail,
 } = require('../../services/voucherNotificationHelpers')
 const { Joi, validateBodyStrict, validateParams } = require('../../middleware/validate')
 const { escapeRegex } = require('../../utils/escapeRegex')
@@ -68,27 +69,55 @@ async function loadAccountLabelMap(tenant, accountIds = []) {
   return new Map(rows.map((row) => [String(row._id), row]))
 }
 
+function uniqueAccountIds(...groups) {
+  const out = []
+  const seen = new Set()
+  for (const group of groups) {
+    for (const id of group || []) {
+      const key = String(id || '').trim()
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      out.push(key)
+    }
+  }
+  return out
+}
+
+function joinAccountLabels(accountMap, accountIds = []) {
+  return accountIds
+    .map((id) => formatNotificationAccountLabel(accountMap.get(String(id))))
+    .filter(Boolean)
+    .join(', ')
+}
+
 async function queueJvPostedNotify(tenantKey, {
   vocNo,
   amount,
   currency = FALLBACK_BASE_CURRENCY_CODE,
   debitAccountId,
   creditAccountId,
+  debitAccountIds = [],
+  creditAccountIds = [],
+  narration = '',
   isBankJv = false,
   ledgerEntryId = '',
   referenceId = '',
 }) {
-  const accountMap = await loadAccountLabelMap(tenantKey, [debitAccountId, creditAccountId])
-  const debitLabel = formatNotificationAccountLabel(accountMap.get(String(debitAccountId)))
-  const creditLabel = formatNotificationAccountLabel(accountMap.get(String(creditAccountId)))
+  const debitIds = uniqueAccountIds([debitAccountId], debitAccountIds)
+  const creditIds = uniqueAccountIds([creditAccountId], creditAccountIds)
+  const accountMap = await loadAccountLabelMap(tenantKey, [...debitIds, ...creditIds])
+  const debitLabel = joinAccountLabels(accountMap, debitIds)
+  const creditLabel = joinAccountLabels(accountMap, creditIds)
   const resolvedCurrency = String(currency || FALLBACK_BASE_CURRENCY_CODE || 'USD').toUpperCase()
   const referenceType = isBankJv ? 'bank_jv' : 'journal'
+  const detail = String(narration || '').trim()
   const payload = {
     vocNo,
     amount: Number(amount || 0),
     currency: resolvedCurrency,
     debitAccountName: debitLabel,
     creditAccountName: creditLabel,
+    narration: detail,
     formattedAmount: formatNotificationMoney(amount, resolvedCurrency),
     ledgerEntryId: String(ledgerEntryId || '').trim(),
     referenceId: String(referenceId || '').trim(),
@@ -99,6 +128,7 @@ async function queueJvPostedNotify(tenantKey, {
       currency: resolvedCurrency,
       debitLabel,
       creditLabel,
+      narration: detail,
       isBankJv,
     }),
   }
@@ -504,12 +534,14 @@ router.post('/ledger', protect, bankSlipUpload.single('attachment'), validateBod
     const refType = String(referenceType || 'journal').toLowerCase()
     if (refType === 'journal' || refType === 'bank_jv') {
       const vocNo = jvDescriptionHead(description)
+      const narration = String(notes || '').trim() || extractDescriptionDetail(description)
       void queueJvPostedNotify(tenantKey, {
         vocNo,
         amount: Number(entry.amount || 0),
         currency: entry.currency || posting?.currency || BASE_CURRENCY_CODE || 'USD',
         debitAccountId,
         creditAccountId,
+        narration,
         isBankJv: refType === 'bank_jv',
         ledgerEntryId: String(entry._id || ''),
         referenceId: String(entry.referenceId || ''),
@@ -692,12 +724,18 @@ router.post('/ledger/journal-voucher', protect, validateBody(journalVoucherBatch
     const vocNo = jvDescriptionHead(firstDescription)
     const totalAmount = createdEntries.reduce((sum, e) => sum + Number(e.amount || 0), 0)
     const firstEntry = createdEntries[0]
+    const narration = createdEntries
+      .map((entry) => String(entry?.notes || '').trim() || extractDescriptionDetail(entry?.description))
+      .find(Boolean) || ''
     void queueJvPostedNotify(tenantKey, {
       vocNo,
       amount: totalAmount,
       currency: firstEntry?.currency || BASE_CURRENCY_CODE || 'USD',
       debitAccountId: firstEntry?.debitAccountId,
       creditAccountId: firstEntry?.creditAccountId,
+      debitAccountIds: createdEntries.map((entry) => entry?.debitAccountId),
+      creditAccountIds: createdEntries.map((entry) => entry?.creditAccountId),
+      narration,
       isBankJv: mode === 'bank_jv',
       ledgerEntryId: String(firstEntry?._id || ''),
       referenceId: String(referenceId || firstEntry?.referenceId || ''),

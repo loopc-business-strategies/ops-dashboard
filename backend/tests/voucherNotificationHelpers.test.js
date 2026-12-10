@@ -42,10 +42,18 @@ describe('voucherNotificationHelpers', () => {
       type: 'payment',
       amount: 12500,
       currency: 'USD',
-      voucherMeta: { vocNo: 'Pay/2026/0052', partyName: 'LOOP C Creditor' },
+      voucherMeta: {
+        vocNo: 'Pay/2026/0052',
+        partyName: 'LOOP C Creditor',
+        lineItems: [{ narration: 'Office rent' }],
+      },
+      debitAccountId: { accountName: 'Rent Expense', accountCode: '9002' },
+      creditAccountId: { accountName: 'Bank USD', accountCode: '101001' },
     }
     const message = buildVoucherWorkflowMessage(tx, { action: 'posted', actorName: 'ADMIN' })
-    expect(message).toBe('Pay/2026/0052 · $12,500.00 USD to LOOP C Creditor · posted by ADMIN')
+    expect(message).toBe(
+      'Pay/2026/0052 · $12,500.00 USD to LOOP C Creditor · Rent Expense (9002) → Bank USD (101001) · Office rent · posted by ADMIN',
+    )
   })
 
   test('buildVoucherWorkflowMessage formats receipt with from party', () => {
@@ -54,9 +62,13 @@ describe('voucherNotificationHelpers', () => {
       amount: 500,
       currency: 'USD',
       voucherMeta: { vocNo: 'Rec/2026/0010', partyName: 'Acme Customer' },
+      debitAccountId: { accountName: 'Bank USD', accountCode: '101001' },
+      creditAccountId: { accountName: 'Receivable', accountCode: '1200' },
     }
     const message = buildVoucherWorkflowMessage(tx, { action: 'approved', actorName: 'Finance' })
-    expect(message).toBe('Rec/2026/0010 · $500.00 USD from Acme Customer · approved by Finance')
+    expect(message).toBe(
+      'Rec/2026/0010 · $500.00 USD from Acme Customer · Bank USD (101001) → Receivable (1200) · approved by Finance',
+    )
   })
 
   test('buildVoucherWorkflowMessage truncates long bodies', () => {
@@ -71,15 +83,18 @@ describe('voucherNotificationHelpers', () => {
     expect(message.endsWith('…')).toBe(true)
   })
 
-  test('buildJvPostedMessage includes account route', () => {
+  test('buildJvPostedMessage includes account route and narration', () => {
     const message = buildJvPostedMessage({
       vocNo: 'Jv/2026/0020',
       amount: 3000,
       currency: 'USD',
       debitLabel: 'advance payment-payroll (620001)',
       creditLabel: 'LOOP C Creditor (2308)',
+      narration: 'Salary advance',
     })
-    expect(message).toBe('Jv/2026/0020 · $3,000.00 USD · advance payment-payroll (620001) → LOOP C Creditor (2308)')
+    expect(message).toBe(
+      'Jv/2026/0020 · $3,000.00 USD · advance payment-payroll (620001) → LOOP C Creditor (2308) · Salary advance',
+    )
   })
 
   test('buildVoucherNotificationTitle maps voucher actions', () => {
