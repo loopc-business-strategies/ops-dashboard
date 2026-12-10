@@ -350,7 +350,7 @@ export function useJournalVoucher(props) {
           })
           const rows = Array.isArray(searched?.entries) ? searched.entries : []
           const matched = rows.filter((row) => {
-            const head = String(row?.description || '').split(/\s+[—\-]\s+/)[0]?.trim() || ''
+            const head = String(row?.description || '').split(/\s+[—-]\s+/)[0]?.trim() || ''
             return head.toLowerCase() === String(docNo).toLowerCase()
               || String(row?.description || '').toLowerCase().startsWith(String(docNo).toLowerCase())
           })
@@ -410,7 +410,7 @@ export function useJournalVoucher(props) {
 
     const matchDocHead = (row) => {
       if (!docNo) return false
-      const head = String(row?.description || '').split(/\s+[—–\-]\s+/)[0]?.trim() || ''
+      const head = String(row?.description || '').split(/\s+[—–-]\s+/)[0]?.trim() || ''
       return head.toLowerCase() === docNo.toLowerCase()
         || String(row?.description || '').toLowerCase().startsWith(docNo.toLowerCase())
     }

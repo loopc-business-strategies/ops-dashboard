@@ -327,10 +327,17 @@ export function useErpTabPresentationSlice(scope) {
     baseCurrencyCode,
   })
 
-  useEffect(() => {
-    const jumpId = typeof jumpToTransactionId === 'object' && jumpToTransactionId
+  const jumpTxnKeyId =
+    jumpToTransactionId && typeof jumpToTransactionId === 'object'
       ? jumpToTransactionId.id
       : jumpToTransactionId
+  const jumpTxnKeyNonce =
+    jumpToTransactionId && typeof jumpToTransactionId === 'object'
+      ? jumpToTransactionId._t
+      : jumpToTransactionId
+
+  useEffect(() => {
+    const jumpId = jumpTxnKeyId
     if (!jumpId || typeof onJumpToTransactionConsumed !== 'function') return undefined
     let cancelled = false
     // Navigate + select immediately; list refresh runs in the background inside handleJumpToTransaction.
@@ -341,12 +348,8 @@ export function useErpTabPresentationSlice(scope) {
       cancelled = true
     }
     // One-shot deep link from notification bell — key on id + nonce.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    typeof jumpToTransactionId === 'object' ? jumpToTransactionId?.id : jumpToTransactionId,
-    typeof jumpToTransactionId === 'object' ? jumpToTransactionId?._t : jumpToTransactionId,
-    onJumpToTransactionConsumed,
-  ])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally omit handleJumpToTransaction
+  }, [jumpTxnKeyId, jumpTxnKeyNonce, onJumpToTransactionConsumed])
 
   useEffect(() => {
     if (!jumpToJv || typeof onJumpToJvConsumed !== 'function') return undefined
