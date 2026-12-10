@@ -151,11 +151,64 @@ async function upsertBridgeRatesForTenant({ MetalRateModel, normalized, symbols 
   }
 }
 
+const GRAMS_PER_KG = 1000
+
+/** Convert a stored MetalRate gold price to USD (or tenant currency) per gram. */
+function goldPricePerGram(goldPrice, priceUnit = 'G') {
+  const n = Number(goldPrice)
+  if (!(n > 0)) return 0
+  return normalizeUnit(priceUnit) === 'TOZ' ? n / TROY_OUNCE_GRAMS : n
+}
+
+function formatMoneyAmount(n, digits = 2) {
+  return Number(n).toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+}
+
+/**
+ * Push / inbox copy with 1g, 1oz (troy), and 1kg prices.
+ * Stored MetalRate goldPrice is usually per gram (priceUnit G).
+ */
+function formatGoldPriceAlertMessage(goldPrice, { priceUnit = 'G', currency = 'USD', changePct } = {}) {
+  const perG = goldPricePerGram(goldPrice, priceUnit)
+  if (!(perG > 0)) return 'Gold price alert'
+  const cur = normalizeCurrency(currency)
+  const perOz = perG * TROY_OUNCE_GRAMS
+  const perKg = perG * GRAMS_PER_KG
+  const units = `1g ${cur} ${formatMoneyAmount(perG)} · 1oz ${cur} ${formatMoneyAmount(perOz)} · 1kg ${cur} ${formatMoneyAmount(perKg)}`
+  if (Number.isFinite(Number(changePct)) && Number(changePct) !== 0) {
+    const pct = Number(changePct)
+    return `Gold ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% · ${units}`
+  }
+  return `Gold · ${units}`
+}
+
+function buildGoldPriceAlertPayload(goldPrice, opts = {}) {
+  const perG = goldPricePerGram(goldPrice, opts.priceUnit)
+  const cur = normalizeCurrency(opts.currency)
+  return {
+    price: perG,
+    unit: 'G',
+    currency: cur,
+    pricePerGram: perG,
+    pricePerOz: perG > 0 ? perG * TROY_OUNCE_GRAMS : 0,
+    pricePerKg: perG > 0 ? perG * GRAMS_PER_KG : 0,
+    changePct: opts.changePct,
+    message: formatGoldPriceAlertMessage(goldPrice, opts),
+  }
+}
+
 module.exports = {
   TROY_OUNCE_GRAMS,
+  GRAMS_PER_KG,
   normalizeBridgeMetalRates,
   buildMetalRatesResponse,
   getBridgeTokenFromRequest,
   resolveBridgeFanoutTenants,
   upsertBridgeRatesForTenant,
+  goldPricePerGram,
+  formatGoldPriceAlertMessage,
+  buildGoldPriceAlertPayload,
 }

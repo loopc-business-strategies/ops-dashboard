@@ -2,6 +2,8 @@ const {
   normalizeBridgeMetalRates,
   buildMetalRatesResponse,
   TROY_OUNCE_GRAMS,
+  formatGoldPriceAlertMessage,
+  buildGoldPriceAlertPayload,
 } = require('../services/erpAccounting/metalRateBridgeService')
 
 describe('metal rate bridge service', () => {
@@ -58,5 +60,22 @@ describe('metal rate bridge service', () => {
     }, {
       platinumPrice: 42,
     })).toThrow('Gold, silver, and platinum prices are required')
+  })
+
+  test('formats gold alerts with 1g, 1oz, and 1kg prices', () => {
+    const perG = 121.08
+    const msg = formatGoldPriceAlertMessage(perG, { priceUnit: 'G', currency: 'USD' })
+    expect(msg).toContain('1g USD 121.08')
+    expect(msg).toContain(`1oz USD ${(perG * TROY_OUNCE_GRAMS).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+    expect(msg).toContain('1kg USD 121,080.00')
+
+    const moved = formatGoldPriceAlertMessage(perG, { priceUnit: 'G', currency: 'USD', changePct: 0.75 })
+    expect(moved.startsWith('Gold +0.75%')).toBe(true)
+
+    const payload = buildGoldPriceAlertPayload(perG, { currency: 'USD' })
+    expect(payload.pricePerGram).toBeCloseTo(121.08, 2)
+    expect(payload.pricePerOz).toBeCloseTo(perG * TROY_OUNCE_GRAMS, 2)
+    expect(payload.pricePerKg).toBeCloseTo(121080, 2)
+    expect(payload.message).toBe(msg)
   })
 })

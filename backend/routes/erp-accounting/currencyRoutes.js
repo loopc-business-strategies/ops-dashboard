@@ -12,6 +12,7 @@ const {
   getBridgeTokenFromRequest,
   resolveBridgeFanoutTenants,
   upsertBridgeRatesForTenant,
+  buildGoldPriceAlertPayload,
 } = require('../../services/erpAccounting/metalRateBridgeService')
 const { notifyErpUsers } = require('../../services/notificationDispatch')
 const { timingSafeEqualString } = require('../../utils/timingSafeEqualString')
@@ -410,11 +411,15 @@ function registerCurrencyRoutes(deps) {
           const changePct = ((newGold - oldGold) / oldGold) * 100
           const threshold = Number(process.env.GOLD_ALERT_PCT || 0.5)
           if (Math.abs(changePct) >= threshold) {
-            void notifyErpUsers(targetTenant, 'gold_price_alert', {
-              price: newGold,
-              changePct,
-              message: `Gold moved ${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}% to ${newGold.toFixed(2)}`,
-            }).catch((err) => console.warn('[notify] gold_price_alert', err?.message || err))
+            void notifyErpUsers(
+              targetTenant,
+              'gold_price_alert',
+              buildGoldPriceAlertPayload(newGold, {
+                priceUnit: rate.priceUnit || rates?.priceUnit || 'G',
+                currency: rate.priceCurrency || rates?.priceCurrency || 'USD',
+                changePct,
+              }),
+            ).catch((err) => console.warn('[notify] gold_price_alert', err?.message || err))
           }
         }
       }

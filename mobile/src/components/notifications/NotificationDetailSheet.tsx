@@ -35,15 +35,30 @@ function DetailRow({ label, value, styles }: { label: string; value: string; sty
   )
 }
 
+const TROY_OZ_GRAMS = 31.1034768
+
 function goldDetailRows(item: AppNotificationItem): Array<{ label: string; value: string }> {
   const data = item.data || {}
   const rows: Array<{ label: string; value: string }> = []
-  const price = Number(data.price)
-  const unit = String(data.unit || '').trim()
-  const changePct = Number(data.changePct)
-  if (Number.isFinite(price) && price > 0) {
-    rows.push({ label: 'Price', value: unit ? `${price.toFixed(2)} ${unit}` : price.toFixed(2) })
+  const currency = String(data.currency || 'USD').trim().toUpperCase() || 'USD'
+  const unit = String(data.unit || 'G').trim().toUpperCase()
+  const raw = Number(data.pricePerGram || data.price)
+  const perG =
+    Number.isFinite(raw) && raw > 0
+      ? unit === 'TOZ' || unit === 'OZ'
+        ? raw / TROY_OZ_GRAMS
+        : raw
+      : 0
+  const perOz = Number(data.pricePerOz) > 0 ? Number(data.pricePerOz) : perG * TROY_OZ_GRAMS
+  const perKg = Number(data.pricePerKg) > 0 ? Number(data.pricePerKg) : perG * 1000
+  const fmt = (n: number) =>
+    n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (perG > 0) {
+    rows.push({ label: '1 g', value: `${currency} ${fmt(perG)}` })
+    rows.push({ label: '1 oz', value: `${currency} ${fmt(perOz)}` })
+    rows.push({ label: '1 kg', value: `${currency} ${fmt(perKg)}` })
   }
+  const changePct = Number(data.changePct)
   if (Number.isFinite(changePct) && changePct !== 0) {
     rows.push({
       label: 'Change',

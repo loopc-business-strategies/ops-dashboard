@@ -3,6 +3,7 @@ const { forEachConfiguredTenantTaskDb } = require('./tenantTaskSweep')
 const { notifyErpUsers } = require('../services/notificationDispatch')
 const { setOnce } = require('../utils/sharedCoordination')
 const { isGoldMarketClosed } = require('./mt4FeedWatchJob')
+const { buildGoldPriceAlertPayload } = require('../services/erpAccounting/metalRateBridgeService')
 
 const INTERVAL_MS = Math.max(
   5 * 60 * 1000,
@@ -13,7 +14,10 @@ const DEDUPE_TTL_MS = INTERVAL_MS + 5 * 60 * 1000
 async function sweepGoldPriceAlerts(tenantKey, { notify = notifyErpUsers, now = new Date() } = {}) {
   if (isGoldMarketClosed(now)) return { skipped: 'market_closed' }
 
-  const latest = await MetalRate.findOne({}).sort({ updatedAt: -1 }).select('goldPrice priceUnit updatedAt source').lean()
+  const latest = await MetalRate.findOne({})
+    .sort({ updatedAt: -1 })
+    .select('goldPrice priceUnit priceCurrency updatedAt source')
+    .lean()
   const gold = Number(latest?.goldPrice || 0)
   if (!(gold > 0)) return { skipped: 'no_price' }
 
@@ -21,13 +25,12 @@ async function sweepGoldPriceAlerts(tenantKey, { notify = notifyErpUsers, now = 
   const key = `gold-price-alert:${tenantKey}:${slot}`
   if (!(await setOnce(key, DEDUPE_TTL_MS))) return { skipped: 'deduped' }
 
-  const unit = String(latest?.priceUnit || 'USD/oz')
-  await notify(tenantKey, 'gold_price_alert', {
-    price: gold,
-    unit,
-    message: `Gold ${gold.toFixed(2)} ${unit}`,
+  const payload = buildGoldPriceAlertPayload(gold, {
+    priceUnit: latest?.priceUnit || 'G',
+    currency: latest?.priceCurrency || 'USD',
   })
-  return { sent: true, price: gold }
+  await notify(tenantKey, 'gold_price_alert', payload)
+  return { sent: true, price: payload.pricePerGram }
 }
 
 function startGoldPriceAlertJob() {
