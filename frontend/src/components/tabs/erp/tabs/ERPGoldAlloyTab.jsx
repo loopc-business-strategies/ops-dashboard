@@ -32,6 +32,8 @@ import {
   listAvailableFinishedAlloyStock,
   listFinishedAlloyOptionsForKarat,
   displayAlloyMixBatchNo,
+  indexAlloyMixJobsByReasonAndMixCode,
+  resolveAlloyMixJobForPostedRow,
   normalizeAlloyMixBatchNo,
   normalizeAlloyPurity,
   patchInventoryCategoryPurity,
@@ -127,8 +129,10 @@ export default function ERPGoldAlloyTab({
   const [availableStockGrossById, setAvailableStockGrossById] = useState({})
   /** Optional metals (cadmium…) to include with Balance when posting from Available stock. */
   const [availableWashExtras, setAvailableWashExtras] = useState([])
-  /** Open Floor/Ops mix jobs keyed by ERP reasonBase (Update Mix only in vault). */
+  /** Floor/Ops mix jobs keyed by ERP reasonBase (Update Mix / vault). */
   const [mixJobsByReason, setMixJobsByReason] = useState({})
+  /** Same jobs keyed by BMG batch (fallback when ledger reason drifts from reasonBase). */
+  const [mixJobsByMixCode, setMixJobsByMixCode] = useState({})
   /** All mix codes (incl. archived) — used to suggest next Batch No. */
   const [mixJobCodes, setMixJobCodes] = useState([])
   const postingEnabled = String(tenantKey || '').toLowerCase() === 'mg'
@@ -139,39 +143,21 @@ export default function ERPGoldAlloyTab({
   }, [activeTab, token, loadInventory])
 
   const applyMixJobs = (jobs = []) => {
-    const map = {}
+    const { byReason, byMixCode } = indexAlloyMixJobsByReasonAndMixCode(jobs)
     const codes = []
-    const isClosedJob = (job) => (
-      String(job?.status || '').toLowerCase() === 'closed' || Boolean(job?.isDeleted)
-    )
-    const isRevCode = (job) => /__REV__/i.test(String(job?.mixCode || ''))
     for (const job of jobs || []) {
       const code = String(job.mixCode || '').trim().toUpperCase()
       if (code) codes.push(code)
-      const key = String(job.reasonBase || '').trim()
-      if (!key) continue
-      const existing = map[key]
-      if (!existing) {
-        map[key] = job
-        continue
-      }
-      // Prefer live over closed/deleted, then prefer BMG-#### over __REV__ archives.
-      if (isClosedJob(existing) && !isClosedJob(job)) {
-        map[key] = job
-        continue
-      }
-      if (isClosedJob(existing) === isClosedJob(job) && isRevCode(existing) && !isRevCode(job)) {
-        map[key] = job
-      }
     }
-    setMixJobsByReason(map)
+    setMixJobsByReason(byReason)
+    setMixJobsByMixCode(byMixCode)
     setMixJobCodes(codes)
-    return map
+    return { byReason, byMixCode }
   }
 
-  const enrichPostedWithFloorJobs = (rows = [], jobsByReason = {}) => {
+  const enrichPostedWithFloorJobs = (rows = [], jobsByReason = {}, jobsByMixCode = {}) => {
     const enriched = (Array.isArray(rows) ? rows : []).map((row) => {
-      const job = jobsByReason[String(row?.reason || '').trim()] || null
+      const job = resolveAlloyMixJobForPostedRow(row, jobsByReason, jobsByMixCode)
       const merged = mergePostedMixWithFloorJob(row, job)
       if (!job) return merged
       const jobLoss = Number(job.metalLossGross)
@@ -207,10 +193,11 @@ export default function ERPGoldAlloyTab({
       const jobsData = postingEnabled
         ? await erpAccountingAPI.listAlloyMixJobs(token, { includeClosed: true }).catch(() => ({ jobs: [] }))
         : { jobs: [] }
-      const jobsMap = applyMixJobs(jobsData?.jobs || [])
+      const { byReason, byMixCode } = applyMixJobs(jobsData?.jobs || [])
       setPostedMixes(enrichPostedWithFloorJobs(
         buildPostedAlloyMixListFromMovements(data?.movements || []),
-        jobsMap,
+        byReason,
+        byMixCode,
       ))
     } catch {
       setPostedMixes([])
@@ -235,16 +222,18 @@ export default function ERPGoldAlloyTab({
     ])
       .then(([data, jobsData]) => {
         if (cancelled) return
-        const jobsMap = applyMixJobs(jobsData?.jobs || [])
+        const { byReason, byMixCode } = applyMixJobs(jobsData?.jobs || [])
         setPostedMixes(enrichPostedWithFloorJobs(
           buildPostedAlloyMixListFromMovements(data?.movements || []),
-          jobsMap,
+          byReason,
+          byMixCode,
         ))
       })
       .catch(() => {
         if (!cancelled) {
           setPostedMixes([])
           setMixJobsByReason({})
+          setMixJobsByMixCode({})
           setMixJobCodes([])
         }
       })
@@ -529,7 +518,7 @@ export default function ERPGoldAlloyTab({
   }
 
   const hydratePostedMixForm = (posted) => {
-    const job = mixJobsByReason[String(posted?.reason || '').trim()]
+    const job = resolveAlloyMixJobForPostedRow(posted, mixJobsByReason, mixJobsByMixCode)
     const recipe = resolveKaratRecipe(posted.karat)
     const nextLines = buildAlloyLinesFromPostedMix(posted)
     const goldLine = nextLines.find((line) => line.role === 'gold')
@@ -590,7 +579,7 @@ export default function ERPGoldAlloyTab({
       if (typeof setError === 'function') setError('This mix cannot be edited (missing reason)')
       return
     }
-    const job = mixJobsByReason[String(posted.reason || '').trim()]
+    const job = resolveAlloyMixJobForPostedRow(posted, mixJobsByReason, mixJobsByMixCode)
     if (job && !job.canUpdateMix && !posted.isHistory) {
       if (typeof setError === 'function') {
         setError(
@@ -930,7 +919,7 @@ export default function ERPGoldAlloyTab({
       if (typeof setError === 'function') setError('This mix cannot be updated (missing finished product or reason)')
       return
     }
-    const job = mixJobsByReason[String(posted.reason || '').trim()]
+    const job = resolveAlloyMixJobForPostedRow(posted, mixJobsByReason, mixJobsByMixCode)
     if (job && !job.canUpdateMix) {
       if (typeof setError === 'function') {
         setError(
@@ -1063,7 +1052,7 @@ export default function ERPGoldAlloyTab({
 
       // Capture batch before reverse so Update reuses BMG-0001 instead of minting BMG-0002.
       const reuseMixCode = String(
-        mixJobsByReason[String(updatePosted.reason || '').trim()]?.mixCode
+        resolveAlloyMixJobForPostedRow(updatePosted, mixJobsByReason, mixJobsByMixCode)?.mixCode
         || updatePosted.mixCode
         || updatePosted.batchNumber
         || '',
@@ -1202,7 +1191,7 @@ export default function ERPGoldAlloyTab({
       const reuseMixCode = normalizeAlloyMixBatchNo(batchNo)
         || (editingPosted
           ? normalizeAlloyMixBatchNo(
-            mixJobsByReason[String(editingPosted.reason || '').trim()]?.mixCode
+            resolveAlloyMixJobForPostedRow(editingPosted, mixJobsByReason, mixJobsByMixCode)?.mixCode
             || editingPosted.mixCode
             || editingPosted.batchNumber
             || '',
@@ -1505,14 +1494,19 @@ export default function ERPGoldAlloyTab({
                       const isUpdated = String(row.status || '').toLowerCase() === 'updated'
                       const isHistory = Boolean(row.isHistory)
                       const canAct = postingEnabled
-                      const floorJob = mixJobsByReason[String(row.reason || '').trim()] || null
+                      const floorJob = resolveAlloyMixJobForPostedRow(
+                        row,
+                        mixJobsByReason,
+                        mixJobsByMixCode,
+                        group.batchCode,
+                      )
                       const floorStatus = String(floorJob?.status || '').toLowerCase()
                       const floorJobLive = Boolean(
                         floorJob
                         && !floorJob.isDeleted
                         && floorStatus !== 'closed',
                       )
-                      // Completed closed job (jewelry / vault remain closed) — not a failed reverse.
+                      // Completed closed job (jewelry / vault remain / Balance close) — not a failed reverse.
                       const jobClosedDone = Boolean(
                         floorJob
                         && !floorJob.isDeleted
@@ -1550,7 +1544,8 @@ export default function ERPGoldAlloyTab({
                       const closedDoneNote = (() => {
                         if (!jobClosedDone) return null
                         const hit = [...(floorJob?.history || [])].reverse().find((h) => (
-                          /Vault remain closed|Finished jewelry|transfer_finished/i.test(`${h.action || ''} ${h.note || ''}`)
+                          /Vault remain closed|Closed to Balance|Finished jewelry|transfer_finished/i
+                            .test(`${h.action || ''} ${h.note || ''}`)
                         ))
                         if (hit?.note) return String(hit.note)
                         return 'Completed · closed'

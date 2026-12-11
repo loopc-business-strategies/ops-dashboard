@@ -35,6 +35,8 @@ import {
   listAvailableFinishedAlloyStock,
   suggestAvailableStockAddGross,
   displayAlloyMixBatchNo,
+  indexAlloyMixJobsByReasonAndMixCode,
+  resolveAlloyMixJobForPostedRow,
   injectLinkedMixVersionsFromFloor,
   normalizeAlloyMixBatchNo,
   suggestNextAlloyMixBatchNo,
@@ -570,6 +572,30 @@ describe('goldAlloyCalculator', () => {
 
     expect(suggestNextAlloyMixBatchNo(['BMG-0001', 'BMG-0001__REV__9'])).toBe('BMG-0002')
     expect(suggestNextAlloyMixBatchNo(['BMG-0003'])).toBe('BMG-0004')
+  })
+
+  test('resolveAlloyMixJobForPostedRow falls back to mix code when reason drifts', () => {
+    const job = {
+      mixCode: 'BMG-0002',
+      reasonBase: 'Gold alloy mix (22K 538.63 g · updated)',
+      status: 'closed',
+      history: [{ action: 'transfer_finished', note: 'Closed to Balance 22K Alloy (536.95 g)' }],
+    }
+    const { byReason, byMixCode } = indexAlloyMixJobsByReasonAndMixCode([job])
+    expect(byReason[job.reasonBase]).toBe(job)
+    expect(byMixCode['BMG-0002']).toBe(job)
+
+    const drifted = resolveAlloyMixJobForPostedRow(
+      {
+        reason: 'Gold alloy mix (22K 538.49 g · updated)',
+        mixCode: 'BMG-0002',
+        batchNumber: 'BMG-0002',
+      },
+      byReason,
+      byMixCode,
+    )
+    expect(drifted).toBe(job)
+    expect(drifted.status).toBe('closed')
   })
 
   test('injectLinkedMixVersionsFromFloor restores Posted → Updated linked rows', () => {

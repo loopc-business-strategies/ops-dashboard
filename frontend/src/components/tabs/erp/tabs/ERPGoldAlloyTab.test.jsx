@@ -204,6 +204,73 @@ describe('ERPGoldAlloyTab custody + purge', () => {
     expect(screen.queryByText(/BMG-0009__REV__/i)).toBeNull()
   })
 
+  test('closed mix still shows Closed when ledger reason drifts from job reasonBase', async () => {
+    // BMG-0002 case: job reasonBase stays on an older Updated weight; newest ledger row differs.
+    const jobReason = 'Gold alloy mix (22K 538.63 g · updated)'
+    const ledgerReason = 'Gold alloy mix (22K 538.49 g · updated)'
+    getStockLedger.mockResolvedValue({
+      movements: [
+        {
+          itemId: 'fin1',
+          itemName: '22k alloyed gold',
+          change: 538.49,
+          quantityAfter: 538.49,
+          reason: `${ledgerReason} — receive 22k alloyed gold`,
+          actorName: 'Nan',
+          createdAt: '2026-11-27T14:56:00.000Z',
+          isDeleted: false,
+          mixCode: 'BMG-0002',
+          batchNumber: 'BMG-0002',
+        },
+        {
+          itemId: 'au1',
+          itemName: 'Gold 24K Bar',
+          change: -493,
+          reason: `${ledgerReason} — consume gold`,
+          createdAt: '2026-11-27T14:55:00.000Z',
+          isDeleted: false,
+          mixCode: 'BMG-0002',
+        },
+      ],
+    })
+    listAlloyMixJobs.mockResolvedValue({
+      jobs: [{
+        id: 'job-2',
+        mixCode: 'BMG-0002',
+        reasonBase: jobReason,
+        status: 'closed',
+        isDeleted: false,
+        currentDepartment: 'finished_goods',
+        canUpdateMix: false,
+        targetGross: 0,
+        metalLossGross: 0,
+        karat: 22,
+        finishedProductName: '22k alloyed gold',
+        history: [{
+          action: 'transfer_finished',
+          note: 'Closed to Balance 22K Alloy (536.95 g) · label corrected 2026-12-11 (was Finished jewelry → Balance)',
+        }],
+      }],
+    })
+
+    render(
+      <ERPGoldAlloyTab
+        activeTab="gold-alloy"
+        token="t"
+        tenantKey="mg"
+        inventoryProducts={[]}
+        mappings={[]}
+        loadInventory={vi.fn()}
+        showNotification={vi.fn()}
+        setError={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByText('Closed')).toBeTruthy()
+    expect(screen.getByText(/Closed to Balance 22K Alloy \(536\.95 g\)/i)).toBeTruthy()
+    expect(screen.queryByText('Reversed')).toBeNull()
+  })
+
   test('completed closed mix shows Closed, not Reversed', async () => {
     const bmgReason = 'Gold alloy mix (22K 564.2 g)'
     getStockLedger.mockResolvedValue({

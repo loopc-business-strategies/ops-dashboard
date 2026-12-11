@@ -32,6 +32,57 @@ export function displayAlloyMixBatchNo(raw = '') {
   return normalizeAlloyMixBatchNo(stripped) || stripped.toUpperCase()
 }
 
+/** Canonical batch key for floor-job maps (BMG-0002__REV__… → BMG-0002). */
+export function alloyMixBatchKey(raw = '') {
+  return String(displayAlloyMixBatchNo(raw) || '').trim().toUpperCase()
+}
+
+/**
+ * Index AlloyMixJobs by ERP reasonBase and by BMG batch code.
+ * Reason can drift after later Updated Mix ledger rows (e.g. BMG-0002 538.63 vs 538.49);
+ * mix-code fallback still finds the closed job for Closed status / finish notes.
+ */
+export function indexAlloyMixJobsByReasonAndMixCode(jobs = []) {
+  const byReason = {}
+  const byMixCode = {}
+  const isClosedJob = (job) => (
+    String(job?.status || '').toLowerCase() === 'closed' || Boolean(job?.isDeleted)
+  )
+  const isRevCode = (job) => /__REV__/i.test(String(job?.mixCode || ''))
+
+  const preferJob = (existing, job) => {
+    if (!existing) return job
+    if (isClosedJob(existing) && !isClosedJob(job)) return job
+    if (isClosedJob(existing) === isClosedJob(job) && isRevCode(existing) && !isRevCode(job)) return job
+    return existing
+  }
+
+  for (const job of jobs || []) {
+    const reasonKey = String(job?.reasonBase || '').trim()
+    if (reasonKey) byReason[reasonKey] = preferJob(byReason[reasonKey], job)
+
+    const mixKey = alloyMixBatchKey(job?.rootMixCode || job?.mixCode || job?.batchNumber || '')
+    if (mixKey) byMixCode[mixKey] = preferJob(byMixCode[mixKey], job)
+  }
+  return { byReason, byMixCode }
+}
+
+/** Resolve floor/ops job for a Posted mixes row (reason first, then BMG code). */
+export function resolveAlloyMixJobForPostedRow(
+  row = {},
+  byReason = {},
+  byMixCode = {},
+  batchCodeFallback = '',
+) {
+  const reason = String(row?.reason || '').trim()
+  if (reason && byReason[reason]) return byReason[reason]
+  const mixKey = alloyMixBatchKey(
+    row?.mixCode || row?.batchNumber || batchCodeFallback || '',
+  )
+  if (mixKey && byMixCode[mixKey]) return byMixCode[mixKey]
+  return null
+}
+
 export function isValidAlloyMixBatchNo(raw = '') {
   return Boolean(normalizeAlloyMixBatchNo(raw))
 }
@@ -1016,6 +1067,8 @@ export function buildPostedAlloyMixListFromMovements(movements = []) {
         consumed: [],
         status: alloyMixStatusFromReason(base),
         actorName: move.actorName || '',
+        mixCode: '',
+        batchNumber: '',
         activeMoveCount: 0,
         deletedMoveCount: 0,
         deletedAt: deleted ? (delAt || null) : null,
@@ -1025,6 +1078,14 @@ export function buildPostedAlloyMixListFromMovements(movements = []) {
     const when = move.createdAt || move.updatedAt || ''
     if (when && (!entry.at || String(when) > String(entry.at))) entry.at = when
     if (move.actorName) entry.actorName = move.actorName
+    // Carry BMG code from ledger when present so Closed jobs still resolve if reasonBase drifted.
+    if (!entry.mixCode) {
+      const fromMove = displayAlloyMixBatchNo(move.mixCode || move.batchNumber || '')
+      if (fromMove) {
+        entry.mixCode = fromMove
+        entry.batchNumber = fromMove
+      }
+    }
     if (deleted) entry.deletedMoveCount += 1
     else entry.activeMoveCount += 1
 
@@ -1127,6 +1188,8 @@ export function buildPostedAlloyMixListFromMovements(movements = []) {
         isHistory,
         deletedAt: entry.deletedAt,
         actorName: entry.actorName,
+        mixCode: entry.mixCode || '',
+        batchNumber: entry.batchNumber || entry.mixCode || '',
       }
     })
     .filter((entry) => entry.finishedName || entry.consumed.length)
