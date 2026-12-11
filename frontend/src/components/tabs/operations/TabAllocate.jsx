@@ -1132,7 +1132,7 @@ export default function TabAllocate({ showToast, tenantKey = 'mg' }) {
 
             {finishedMode === 'existing' ? (
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700, color: C.t3, marginBottom: 10 }}>
-                Inventory product (Jewelry / Balance alloy / …)
+                Inventory product (jewelry SKU, or mix product for vault remain only)
                 <select
                   value={finishedProductId}
                   disabled={Boolean(busyId)}
@@ -1144,7 +1144,19 @@ export default function TabAllocate({ showToast, tenantKey = 'mg' }) {
                 >
                   <option value="">Select product…</option>
                   {inventoryProducts
-                    .filter((p) => !p.isDeleted)
+                    .filter((p) => {
+                      if (p.isDeleted) return false
+                      const mixId = String(finishedJob.finishedProductId || '')
+                      const id = String(p._id || p.id || '')
+                      // Mix finished product stays selectable for same-product vault remain (+0).
+                      if (mixId && id === mixId) return true
+                      const type = String(p.type || '').toLowerCase()
+                      const name = String(p.name || '')
+                      if (type === 'wip') return false
+                      if (/\bbalance\b/i.test(name) && /\balloy\b/i.test(name)) return false
+                      if (/alloy\s*mix/i.test(name)) return false
+                      return true
+                    })
                     .slice()
                     .sort((a, b) => {
                       // Prefer the mix finished product (e.g. Balance 22K Alloy remain return) first.

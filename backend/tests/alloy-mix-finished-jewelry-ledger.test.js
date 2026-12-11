@@ -234,6 +234,89 @@ describe('Vault → Finished Jewelry metal transfer (no Ledger JV)', () => {
     expect(lots.every((l) => l.status === 'FINISHED')).toBe(true)
   })
 
+  test('blocks Finished jewelry booking onto Balance/alloy WIP (allows same-product remain +0)', async () => {
+    const { user, fineGold, silver, wipItem, service } = await seedWipMixFixture()
+    const balance = await InventoryItem.create({
+      name: 'Balance 22K Alloy',
+      sku: 'BAL-22K',
+      type: 'raw_material',
+      category: 'mainStock=gold;metalType=gold;recordType=product;productPurity=0.916',
+      quantity: 100,
+      unit: 'g',
+      unitCost: 40,
+      createdBy: user._id,
+      updatedBy: user._id,
+    })
+    await StockMovement.create({
+      itemId: balance._id,
+      itemName: balance.name,
+      change: 100,
+      quantityBefore: 0,
+      quantityAfter: 100,
+      reason: 'seed balance',
+      actorId: user._id,
+      actorName: user.name,
+    })
+
+    const postedWip = await service.postAlloyMix({
+      user,
+      tenant: 'mg',
+      karat: 22,
+      targetGross: 50,
+      finishedProductId: String(wipItem._id),
+      lines: [
+        { itemId: String(fineGold._id), gross: 30, role: 'gold', label: 'gold' },
+        { itemId: String(silver._id), gross: 20, role: 'silver', label: 'silver' },
+      ],
+    })
+    const wipMixId = postedWip.mixJob?.id || postedWip.mixJob?._id
+
+    await expect(
+      transferVaultMixToFinishedJewelry({
+        user,
+        mixId: wipMixId,
+        productId: String(balance._id),
+        gross: 50,
+        pcs: 0,
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringMatching(/Cannot book Finished jewelry to "Balance 22K Alloy"/i),
+    })
+
+    const balJobPosted = await service.postAlloyMix({
+      user,
+      tenant: 'mg',
+      karat: 22,
+      targetGross: 40,
+      finishedProductId: String(balance._id),
+      lines: [
+        { itemId: String(fineGold._id), gross: 25, role: 'gold', label: 'gold' },
+        { itemId: String(silver._id), gross: 15, role: 'silver', label: 'silver' },
+      ],
+    })
+    const balMixId = balJobPosted.mixJob?.id || balJobPosted.mixJob?._id
+    const balBefore = Number((await InventoryItem.findById(balance._id)).quantity)
+
+    const remain = await transferVaultMixToFinishedJewelry({
+      user,
+      mixId: balMixId,
+      productId: String(balance._id),
+      gross: 40,
+      pcs: 0,
+    })
+    expect(remain.isFullTransfer).toBe(true)
+    const balAfter = Number((await InventoryItem.findById(balance._id)).quantity)
+    expect(balAfter).toBe(balBefore)
+
+    const zeroMoves = await StockMovement.find({
+      itemId: balance._id,
+      reason: /Vault remain closed/i,
+      change: 0,
+    }).lean()
+    expect(zeroMoves.length).toBeGreaterThanOrEqual(1)
+  })
+
   test('partial transfers book one metal_transfer per transfer and close job on final transfer', async () => {
     const { user, fineGold, silver, wipItem, service } = await seedWipMixFixture()
 

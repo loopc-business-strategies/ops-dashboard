@@ -27,6 +27,20 @@ function toQty(n) {
   return Math.round(Number(n || 0) * 10000) / 10000
 }
 
+/**
+ * Balance / alloy WIP destinations are for vault remain close (+0 same product),
+ * not for "Finished jewelry" stock booking (historical BMG misbooks).
+ */
+function isBalanceOrAlloyWipDestination(item) {
+  if (!item) return false
+  const type = String(item.type || '').toLowerCase()
+  const name = String(item.name || '')
+  if (type === 'wip') return true
+  if (/\bbalance\b/i.test(name) && /\balloy\b/i.test(name)) return true
+  if (/alloy\s*mix/i.test(name)) return true
+  return false
+}
+
 function sumInputComponentGross(components = []) {
   return toQty(
     (Array.isArray(components) ? components : [])
@@ -3266,6 +3280,17 @@ async function transferVaultMixToFinishedJewelry({
   const sameProductReturn = Boolean(
     job.finishedProductId && String(job.finishedProductId) === String(targetItem._id),
   )
+  // Finished jewelry must land on a jewelry SKU. Same-product remain onto Balance/WIP
+  // is allowed (+0) — that is vault close, not a jewelry stock IN.
+  if (!sameProductReturn && isBalanceOrAlloyWipDestination(targetItem)) {
+    const remainHint = job.finishedProductName
+      ? ` To close vault remain without moving stock, select the mix product "${job.finishedProductName}".`
+      : ''
+    throw httpError(
+      400,
+      `Cannot book Finished jewelry to "${targetItem.name}" (Balance/alloy WIP). Pick a jewelry product.${remainHint}`,
+    )
+  }
   if (job.finishedProductId && !sameProductReturn) {
     sourceItem = await withSession(
       InventoryItem.findOne({ _id: job.finishedProductId, isDeleted: { $ne: true } }),
@@ -3598,6 +3623,7 @@ module.exports = {
   receiveMixJob,
   addMetalToVaultMix,
   transferVaultMixToFinishedJewelry,
+  isBalanceOrAlloyWipDestination,
   listMixJobs,
   serializeJob,
   serializeJobs,
